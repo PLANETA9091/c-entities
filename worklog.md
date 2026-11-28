@@ -3611,3 +3611,61 @@ dispatched 09:31:16Z, ~2h19m) PASS all five — AB-PAIRED-GATE: PASS.
   fresh walls again (the quiet-arm region's structural floor, the
   despawn 0.107 tick) or proves the wall; no speculative cuts, the
   profiles name the work.
+
+Task ID: 29 addendum 26 — the WALL-PROOF round (the fresh B12-head armed
+profiles re-read at depth; no code cut clears the bar — the honest ledger).
+- The four fresh B12-head armed profile logs pulled to the recycled sandbox
+  (runs 46130859992 spread 4714 samples, 46130863610 despawn 3960, 46130861796
+  items 3808, 46130865541 mobs 13919 — all success, all legs ARMED-confirmed,
+  the desync=0 counter tails clean). The module-side top leaves re-read:
+  spread :10856 7.64% #1 (the quiet-arm region), :9635 2.44%, :16680 1.68% +
+  :16699 0.98% (the tracker cached path), :15400 1.42%, :14069 0.98%,
+  :6073 0.91%, :16514 0.55%; items :10856 2.70%, :9635 2.00%, the vanilla
+  floors indexOf 5.70% + AABB 4.73% + getBoundingBox 2.39%; despawn
+  :14024 1.04% #7 + :16680 0.48% (vanilla-dominated: chunk gen/light/
+  scheduling + the Watchdog sampler noise 16.8%); mobs goalSelectorTick
+  1.52+1.34%, mobTravelNative 1.17%, mobBlockEffectsNoOp 1.16+0.84%,
+  tickRunningImpl 1.11%, sensingTick$ 1.02%, fastQuery 0.84% (module ~9%,
+  the vanilla AI machinery owns the row).
+- THE JAVAP LNT AUDITS (the local proof re-run on the clean clone: jdk-25
+  javac EXIT=0 against paper-boot/paper-26.3.jar + mojang_26.3.jar + the
+  107-jar libraries walk; javap -c -l on the compiled CeHooks.class):
+  :9635 = PCs 5149-5160 ONLY (aload/getstatic/invokevirtual Unsafe.getInt/
+  istore — six bytecodes) and sun.misc.Unsafe.getInt appears NOWHERE in the
+  spread top-26 leaves — the 2.44% is the JIT's compiled-region attribution
+  around the scanner loop tail (the LNT cluster 9625/9626/9627/9635/9642
+  compresses into one address stretch), NOT a removable call; the L162/L163/
+  L166 floor stands. :10856 = LNT range [603,610) = the CHECKCAST alone —
+  the 7.64% is the compiled-region attribution over the quiet-arm semantics
+  (the write lines :10859/:10861/:10862 carry their own 0.28/0.68/0.70%);
+  the b12 quiet-arm floor stands.
+- THE N_PREP REFS-LANE SURFACE REJECTED — the b12 deferral's gate (the
+  javap read-visibility audit of the mapped merge bodies) is settled:
+  ItemEntity.isMergable() — the merge candidate gate the
+  lambda$mergeWithNeighbours$0 predicate runs on EVERY other entity — reads
+  other.age at bc 23 (the -32768 sentinel test) AND bc 33 (the
+  age >= despawnRate gate), plus pickupDelay bc 13 and despawnRate bc 37.
+  A prep-time +1 writes the increments BEFORE the walk, so a merge scan
+  running for an EARLIER list row would read a LATER row's age already
+  advanced by one — value-divergent mid-walk (the at-visit write is
+  order-serialized by construction) — the surface is dead by bytecode.
+- THE WALL PROOFS (per-flight, conservative-max attribution — every
+  dev.planeta9091 leaf + ALL Unsafe leaves + the module-surface vanilla
+  primitives credited to the module; the required share
+  s* = 1 - 0.100*OFF/ON from the B12 GATE row):
+    despawn  ON 10.93 OFF 101.96  s* = 6.72%   share <= 3.60%  WALL
+             (even a ZERO-cost module reads 10.93*0.964/101.96 = 0.1033)
+    items    ON 24.04 OFF 98.30   s* = 59.11%  share <= 25.79% WALL
+             (indexOf/AABB/getBoundingBox/isEmpty credited entirely)
+    mobs     ON 568.65 OFF 797.13 s* = 85.98%  share <= 10.14% WALL
+    spread   47.64/516.92 = 0.0922 met (the era's first sub-0.100 paired
+             spread read stands on this flight)
+    mixed    71.08/3582.92 = 0.020 met
+  The three rows are PROVEN structural per-flight: the 0.100 targets are
+  unreachable by module-side cuts alone — the vanilla denominators own the
+  rows; any further ratio movement rides the per-flight denominator swings,
+  not the module.
+- NEXT: dispatch the ab-paired gate (armed, MOBW=1) on the addendum-26 head
+  -> the next round reads the fresh gate table vs the addendum-25 standings
+  (0.245/0.713/0.020/0.092/0.107, no cross-flight claims) -> the per-flight
+  swing is the honest read; the walls stand named; no speculative cuts.
