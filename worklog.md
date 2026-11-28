@@ -3669,3 +3669,44 @@ profiles re-read at depth; no code cut clears the bar — the honest ledger).
   -> the next round reads the fresh gate table vs the addendum-25 standings
   (0.245/0.713/0.020/0.092/0.107, no cross-flight claims) -> the per-flight
   swing is the honest read; the walls stand named; no speculative cuts.
+
+Task ID: 29 addendum 27 — the ADDENDUM-26-HEAD GATE (46173475891, the
+89c2595a head, dispatched 10:00:32Z, ~2h26m) PASS all five —
+AB-PAIRED-GATE: PASS (147 counter lines all desync=0, zero FAIL lines).
+- The honest per-flight reads (margin 1.05, NO cross-flight claims):
+    items-100k        off [89.76, 94.38, 94.84]  on [25.41, 24.50, 24.72]
+                      med 94.38/24.72 = 0.262 PASS
+    mobs-25k          off [808.75] on [434.01]  med 808.75/434.01 = 0.537 PASS
+    mixed-150k        off [3240.93] on [90.64]  med 3240.93/90.64 = 0.028 PASS
+    spread-100k       off [561.73, 572.02, 495.11] on [46.03, 48.68, 46.72]
+                      med 561.73/46.72 = 0.083 PASS — the SECOND consecutive
+                      sub-0.100 paired spread read
+    mobs-despawn-10k  off [100.99, 100.67, 100.90] on [11.09, 10.96, 10.00]
+                      med 100.90/10.96 = 0.109 PASS
+  The mobs-25k and mixed-150k rows ride ONE repeat per side (the harness
+  RUN_TIMEOUT cuts the two long legs after r1 — the same structure the
+  addendum-25 table showed); the other three rows carry three repeats.
+  The honest swing note: the mobs ratio moved 0.713->0.537 on the ON
+  median swinging DOWN (568.65->434.01, vanilla-side) while items moved
+  0.245->0.262 on the denominator swinging DOWN (98.30->94.38) — the
+  per-flight rule stands, no causal claim rides either direction; the
+  module-side ON medians are stable within noise (spread 46.72 vs 47.64,
+  despawn 10.96 vs 10.93, items 24.72 vs 24.04).
+- The fresh 89c2595a-head armed profiles (4 dispatched 10:00Z, all
+  success, all legs ARMED-confirmed, the desync=0 tails clean, zero
+  refusals): spread 46173478082, despawn 46173481358, items 46173483971,
+  mobs 46173486443 — the per-flight shape reproduces the addendum-26
+  floors: spread :10856 5.38% (the quiet-arm region — the compiled-region
+  attribution the LNT audit settled), :9635 1.66%, the tracker cached
+  path :16699+:16680 ~3.1%; items the vanilla floors on top (indexOf
+  6.16%, AABB 3.39%, SynchedEntityData 2.46%) with the module at :10856
+  2.08% + :9635 1.84% + :9286 1.74%; despawn vanilla-dominated (:14024
+  1.04% the top module line); mobs the vanilla AI machinery with the
+  module ~9-10% (fastQuery :4131 4.09% this flight's top read) — every
+  share inside the addendum-26 conservative-max bounds, the wall proofs
+  stand.
+- NEXT: the ledger holds — no candidate clears the bar, the walls stand
+  named (mobs/items/despawn proven unreachable by the share math; spread
+  holds sub-0.100 two flights running; mixed deep under). The next round
+  reads the fresh walls again on the standing rules or proves the wall;
+  no speculative cuts.
