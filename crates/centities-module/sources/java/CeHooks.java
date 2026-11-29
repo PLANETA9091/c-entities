@@ -367,14 +367,25 @@ public final class CeHooks {
     /** L172: the woven getItem() body — the javap-exact plain-load replay
      *  of the vanilla SynchedEntityData chain, belt-judged. */
     @SuppressWarnings("unchecked")
+    // L172d: EntityDataAccessor became a RECORD in 26.3 (javap: public
+    // final class ... extends java.lang.Record) — sun.misc.Unsafe.
+    // objectFieldOffset REFUSES record classes (the AccIdProbe proof:
+    // UnsupportedOperationException "can't get field offset on a record
+    // class") — O_ACC_ID can never resolve and the L172c igetGate read
+    // (245: every conjunct set EXCEPT bit3) named exactly that. The fast
+    // path therefore reads the id through the accessor's OWN id() — the
+    // EXACT hop the vanilla getItem(accessor) makes (javap: invokevirtual
+    // EntityDataAccessor.id:()I), a monomorphic virtual on the final
+    // record (no override can exist), JIT-inlined to the same field load.
+    // The belt (the 1024 identity judge) stays the exactness arbiter.
     public static net.minecraft.world.item.ItemStack igetMirror(ItemEntity e) {
         SynchedEntityData sd = e.getEntityData();
-        if (IGET_ON && !IGET_OFF && O_ED_ITEMS >= 0 && O_ACC_ID >= 0
+        if (IGET_ON && !IGET_OFF && O_ED_ITEMS >= 0
                 && O_DI_STATIC_OFF >= 0 && O_DI_STATIC_BASE != null) {
             try {
                 Object[] items = (Object[]) U.getObject(sd, O_ED_ITEMS);
                 Object acc = U.getObject(O_DI_STATIC_BASE, O_DI_STATIC_OFF);
-                int id = U.getInt(acc, O_ACC_ID);
+                int id = ((net.minecraft.network.syncher.EntityDataAccessor<?>) acc).id();
                 if (items != null && id >= 0 && id < items.length) {
                     Object di = items[id];
                     if (di != null) {
