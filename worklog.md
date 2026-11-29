@@ -4149,3 +4149,50 @@ Task ID: 29 addendum 33 — the wall-assault round 4: the b15 EDGET cut
   (the liveness proof: edFast in the millions on every leg, edBelt the
   EXACT 1/1024 cadence, edFails=0/edResync=0/EDGET_OFF=0) + the iget=
   counters (the b14 cut must stay live). No speculative cuts.
+
+Task ID: 29 addendum 34 — the B15 GATE (46286184770, the d9c58968 edget
+  head, ~2h20m) PASS all five — AB-PAIRED-GATE: PASS.
+- The honest per-flight reads (NO cross-flight claims):
+    items-100k        off [93.205, 89.22, 96.871] on [23.388, 23.594, 23.87]
+                      med 93.20/23.59 = 0.253 PASS
+    mobs-25k          off [826.307] on [509.318] med 826.31/509.32 = 0.616 PASS
+    mixed-150k        off [3878.659] on [68.518] med 3878.66/68.52 = 0.018 PASS
+    spread-100k       off [525.77, 536.306, 532.741] on [47.528, 51.86, 50.281]
+                      med 532.74/50.28 = 0.094 PASS — the FIFTH consecutive
+                      sub-0.100 paired spread read
+    mobs-despawn-10k  off [100.533, 104.361, 100.492] on [14.248, 13.006,
+                      13.232] med 100.53/13.23 = 0.132 PASS
+- THE EDGET LIVENESS AT GATE SCALE (the L173 proof): edArm=103 on 146/148
+  hook lines (the weave APPLIED everywhere; the 2 misses are the pre-arm
+  boot lines); ZERO hook lines carry edFails>0 or EDGET_OFF=1 — the belt
+  NEVER mismatched across the whole gate; the max cumulative edFast
+  401,991,211 (the mobs gate leg — 402M plain-load serves in one leg).
+  iget stays live beside it (max 13,295,224, igetArm=103/0 everywhere);
+  bl fails=0 BL_OFF=0 (the b13 cut live).
+- The profile quartet (46286186845/46287163147/46287160576/46287157950,
+  all ARMED): the ed= counters with the EXACT 1/1024 belt cadence per leg
+  (396,262,869/386,976 mobs; 2,131,856/2,082 despawn; 2,742,899/2,679
+  spread; 318,386/311 items — each = edFast/1024 within rounding), all
+  fails=0/resync=0/EDGET_OFF=0; the vanilla accessor cluster GONE from
+  every leg's top-14 (mobs had DataItem.getValue 1.92% + getItem 0.53%;
+  despawn getItem 0.46%); the mirror's own cost rides Unsafe.getObject
+  (mobs 2.11% with the edGetMirror share 1.23%; items 5.49% = igetMirror
+  2.15 + quietFuseDelta 1.13 + the inlined mirror loads) — the
+  two-plain-load floor (javap hop count).
+- The push flights on d9c58968 green: parity PARITY-A-B-GATE PASS 12/12
+  bit-identical (seed 4242, zero MISMATCH lines), e2e OK, module OK,
+  baseline OK.
+- The walls on the fresh table (the conservative per-flight arithmetic):
+  items s* = 1 − 0.100·93.20/23.59 = 60.5% vs the module-side max ~40%;
+  mobs s* = 83.8% vs ~10-12%; despawn s* = 24.0% vs ~2-3% — the three
+  0.100 targets stay structurally out of reach on these denominators
+  (the vanilla AI/chunk-gen/pickup machinery owns the rows); spread
+  (0.094, s* = −6.0% — met with headroom) and mixed (0.018) stay met.
+  The b15a remove-scan dead-end stands (the arraycopy shift demands
+  exact positions — addendum 33).
+- NEXT: the surface hunt keeps reading the fresh profiles at caller
+  depth; the remaining module surfaces are at the plain-load floors
+  (ttlCachedPath's one sync-byte check = the vanilla semantics, the
+  mirrors' two loads = the javap hop count); any NEXT cut needs a new
+  javap-exact surface name, no speculative cuts; the gate dispatch cycle
+  continues on any landed cut.
