@@ -3797,3 +3797,46 @@ Task ID: 29 addendum 28b — the b13 bl-hash LIVE VERIFICATION (the parity
   46245198672, items 46245203396, mobs 46245207829) dispatched on this head;
   the next round reads the fresh table vs 0.262/0.537/0.028/0.083/0.109 (no
   cross-flight claims) + the items leaf table.
+Task ID: 29 addendum 29 — the B13 GATE (46245188795, the 7ffc5dc5 bl-hash
+  head, ~2h09m) PASS all five — AB-PAIRED-GATE: PASS.
+- The honest per-flight reads (margin 1.05, NO cross-flight claims):
+    items-100k        off [88.9, 89.0, 89.7]  on [24.4, 24.4, 22.5]
+                      med 88.97/24.38 = 0.274 PASS
+    mobs-25k          off [826.1] on [463.4]  med 826.07/463.39 = 0.561 PASS
+    mixed-150k        off [4324.3] on [66.4]  med 4324.33/66.41 = 0.015 PASS
+                      (the era's deepest mixed read)
+    spread-100k       off [581.9, 500.1, 515.7] on [47.3, 46.3, 48.3]
+                      med 515.71/47.34 = 0.092 PASS — the THIRD consecutive
+                      sub-0.100 paired spread read
+    mobs-despawn-10k  off [93.3, 102.8, 102.9] on [13.6, 11.7, 10.8]
+                      med 102.76/11.66 = 0.114 PASS pop off=10009 on=10010
+                      delta=1 OK
+  The honest swing note: the items ratio moved 0.262->0.274 on the OFF
+  denominator swinging DOWN (94.38->88.97) while the ON median improved
+  (24.72->24.38, the legs [24.4, 24.4, 22.5]) — the per-flight rule stands,
+  no causal claim rides the ratio direction; the CUT's structural evidence
+  rides the profiles, not the per-flight ratio: the items indexOf leaf
+  6.16% #1 -> 2.83% #4 (the has->indexOf 4.58% share off the table, the
+  remove-scan + the fresh-list spawn scans stay by design — the exact
+  order-preserving shift keeps the scan), with the bl counters at scale:
+  items 200,017 has / 200,040 add / 98,140 rm / 23 backfill; despawn
+  112,161/120,109/100,078/7,948; mobs 184,807/184,955/149,167/148; spread
+  298,529/312,498/135,145/13,969 — blFails=0 + BL_OFF=0 on every leg,
+  desync=0 on all arms, ARMED x4.
+- The push flights on 7ffc5dc5 (parity 46245154196 / e2e 46245154276 /
+  module 46245154317): PARITY-A-B-GATE: PASS 12/12 bit-identical (seed
+  4242), e2e OK, module OK — the side-index exact under the full parity
+  load.
+- The walls after the cut (the honest ledger): despawn = the vanilla chunk
+  gen infrastructure + the Watchdog sampler noise own the row (the
+  StaticCache2D 7.08%-inclusive generation read stands — no provable
+  module-side skip of vanilla chunk gen exists); mobs = the vanilla AI
+  machinery (the attribute/goal/navigation stack); items moved by the cut
+  and the 0.100 target stays structurally out of reach (the vanilla
+  per-item tail owns the rest); spread holds sub-0.100 three gates running;
+  mixed deep under.
+- NEXT: the ledger holds — the b13 bl-hash cut is the era's first
+  wall-assault cut landed and proven; the next honest surface hunt reads
+  the fresh profiles for the remaining remove-scan (the 1.86% share) and
+  the SynchedEntityData cluster (2.46%+2.91% caller) callers; no
+  speculative cuts; the gate dispatch cycle continues on any landed cut.
