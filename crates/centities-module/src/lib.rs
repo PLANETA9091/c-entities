@@ -1856,22 +1856,56 @@ fn precompute_item(loader: jni::jobject) {
             // the pickup). Best-effort: a refusal keeps the vanilla body;
             // the woven body's own guards route the exact chain (the
             // IGET_OFF latch — the safe direction).
-            match cplug_sdk::jni_util::with_attached(|env| {
+            //
+            // L172b diagnostics: the helper's failure paths are INVISIBLE
+            // in the CI sink (the arm-sequence log::info calls never reach
+            // it, a helper throw only rides stderr LAST_ERROR) while the
+            // B14 profiles read iget=0/0/0/0/0 with the vanilla chain alive
+            // — so the outcome is bit-packed into CeHooks.igetArm and read
+            // off the hook line: bit0/1 the stash has the "getItem" name /
+            // the method desc UTF8; bit2 the post-step bytes carry the
+            // igetMirror bridge (the weave APPLIED); bit3 the helper
+            // returned null/empty (a throw — LAST_ERROR rode stderr);
+            // bit4 Some-but-byte-identical (the SILENT PASSTHROUGH — the
+            // helper did not match the method); bit5/6 the post-guard
+            // input bytes have the name / the desc UTF8. The local probe
+            // (scripts/iget_probe) proves the helper + spec + serialization
+            // weave the jar bytes (delta=+214) and the output VERIFIES.
+            fn has_ascii(hay: &[u8], needle: &[u8]) -> bool {
+                hay.windows(needle.len()).any(|w| w == needle)
+            }
+            let mut iget_bits: i32 = if has_ascii(&bytes, b"getItem") { 1 } else { 0 }
+                | if has_ascii(&bytes, b"()Lnet/minecraft/world/item/ItemStack;") { 2 } else { 0 }
+                | if has_ascii(&b, b"getItem") { 32 } else { 0 }
+                | if has_ascii(&b, b"()Lnet/minecraft/world/item/ItemStack;") { 64 } else { 0 };
+            let iget_res = cplug_sdk::jni_util::with_attached(|env| {
                 cplug_sdk::asm::replace_body(env, loader, &b, &item_iget_spec())
-            }) {
+            });
+            match iget_res {
                 Some(Some(b3)) if !b3.is_empty() => {
+                    let woven = has_ascii(&b3, b"igetMirror");
+                    let passthrough = b3 == b;
+                    if woven {
+                        bits |= 4;
+                        IGET_WOVEN.store(true, Ordering::Release);
+                    } else if passthrough {
+                        bits |= 16;
+                    } else {
+                        bits |= 4;
+                    }
                     b = b3;
-                    IGET_WOVEN.store(true, Ordering::Release);
-                    cplug_sdk::log::info(
-                        "[c-entities] precomputed ItemEntity iget floor (L172)",
-                    );
+                    cplug_sdk::log::info(&format!(
+                        "[c-entities] iget floor step done, bits={bits}",
+                    ));
                 }
                 _ => {
-                    cplug_sdk::log::info(
-                        "[c-entities] iget floor refused — vanilla getItem kept (arm continues)",
-                    );
+                    bits |= 8;
+                    cplug_sdk::log::info(&format!(
+                        "[c-entities] iget floor step refused, bits={bits}",
+                    ));
                 }
             }
+            let _ = set_java_int("igetArm", bits);
             if let Ok(mut pc) = PRECOMPUTED.lock() {
                 pc.insert(ITEM_ENTITY_CLASS, b);
             }

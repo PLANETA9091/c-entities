@@ -3926,3 +3926,47 @@ Task ID: 29 addendum 30 — the WALL-ASSAULT round 2 (the L172 IGET cut, the
   IGET_OFF=0) + the items getItem-leaf collapse read; a red
   PARITY-GATE/ORDER-MISMATCH/TLO-MISMATCH reads the diverge line as-is,
   no rollback.
+Task ID: 29 addendum 31a — the B14 liveness read (the iget floor INERT on
+  every leg; the honest read; the diagnostics dispatched forward).
+- The four fresh B14 profile flights (0d97aafe, run ids 46261453537/
+  46261462184/46261470571/46261478885 — note the API lists newest-first;
+  the run-to-file map was corrected by the in-log scenario strings):
+  ALL FOUR read iget=0/0/0/0/0 — including the items-100k leg where the
+  vanilla SynchedEntityData chain IS ALIVE (the leaf SynchedEntityData
+  getItem :49 2.55% #5 + ItemEntity.playerTouch :421 0.96% #14 +
+  Player.aiStep :513 1.77% #9 — the exact callers the L172 cut targets).
+  THE IGET BODY IS NOT SERVED — the cut is inert this head.
+- The liveness judge chain (the honest elimination): the parity flight
+  (46259276089) reads iget=0 EXPECTED (no bench bot — no playerTouch, the
+  native dispatch, the mirror answers the consults); the PROFILE legs HAVE
+  the caller chain alive and still iget=0 — the served ItemEntity class is
+  vanilla-getItem. The serve message ("patched ItemEntity.tick guard +
+  hurt/setItem/pickupDelay probes") fires repeatedly (the verifier's
+  re-apply cadence) — PRECOMPUTED[ItemEntity] is non-empty and served — so
+  the precomputed bytes lack the iget body: the replace_body step inside
+  precompute_item did NOT take effect in CI.
+- The local reproduction (scripts/iget_probe): the embedded SdkAsmHelper +
+  the EXACT Rust serialization (version/op/5 UTFs/argcount/Local{0,L})
+  weave the paper-boot jar's ItemEntity bytes through the FULL precompute
+  chain (the tick/inactiveTick/mergeWithNeighbours guards THEN the iget
+  replace_body) — delta=+214 bytes, the igetMirror bridge in the constant
+  pool, and the output class VERIFIES in jdk-25 (the probe's define+
+  resolve runs to the clinit — the registry bootstrap error is the
+  server-context expectation, the bytecode verification PASSED). The
+  helper's silent-passthrough shape (a non-matching spec returns
+  byte-identical bytes with no error) was read out of the javap'd helper
+  (SdkAsmHelper$1.visitMethod returns the unwrapped visitor on a name/desc
+  miss) — a CI-side passthrough or throw is INVISIBLE (the arm-sequence
+  log::info never reaches the CI sink; a helper throw rides stderr
+  LAST_ERROR which the sink also drops).
+- THE DIAGNOSTIC (b14b, this push): the iget step's outcome is bit-packed
+  into CeHooks.igetArm and read off the hook line (igetArm=): bit0/1 the
+  stash has the "getItem" name / the desc UTF8; bit2 the post-step bytes
+  carry the igetMirror bridge (the weave APPLIED); bit3 the helper
+  returned null/empty (a throw); bit4 Some-but-byte-identical (the SILENT
+  PASSTHROUGH — the helper did not match the method); bit5/6 the
+  post-guard input bytes have the name / the desc UTF8. javac EXIT=0.
+  NEXT: the push flights green -> re-dispatch the items profile FIRST
+  (the fastest read) -> the igetArm bits name the failure -> the fix rides
+  the bits, not a guess; the gate 46261445221 on 0d97aafe (the inert head)
+  still runs and lands as the honest inert-head read.

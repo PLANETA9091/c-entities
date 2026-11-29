@@ -301,6 +301,19 @@ public final class CeHooks {
     public static volatile boolean IGET_OFF = false;
     public static volatile long igetFast = 0, igetBelt = 0, igetFails = 0,
             igetResync = 0;
+    // L172b diagnostics: the arm-time bitfield the Rust side pushes after
+    // the iget step (bit0 the stash has the "getItem" UTF8, bit1 the stash
+    // has the method desc UTF8, bit2 the post-step bytes carry the
+    // "igetMirror" bridge (the weave APPLIED), bit3 the helper returned
+    // null/empty (the throw path — its LAST_ERROR rides stderr), bit4 the
+    // Some-but-byte-identical SILENT PASSTHROUGH (the helper did not match
+    // the method — the served class stays vanilla, the honest read), bit5
+    // the post-guard input bytes have the "getItem" UTF8, bit6 the
+    // post-guard input bytes have the desc UTF8). The B14 profiles read
+    // iget=0/0/0/0/0 with the vanilla chain ALIVE on the items leg — the
+    // bits name where the chain lost the body.
+    public static volatile int igetArm = 0;
+    public static void igetArm(int v) { igetArm = v; }
     private static volatile long O_DI_STATIC_OFF = -1;
     private static volatile Object O_DI_STATIC_BASE;
     private static volatile boolean IGET_ARM_TRIED = false;
@@ -2084,6 +2097,7 @@ public final class CeHooks {
                 + "/" + blBackfill + "/" + blFails + "/" + (BL_OFF ? 1 : 0)
                 + " iget=" + igetFast + "/" + igetBelt + "/" + igetFails
                 + "/" + igetResync + "/" + (IGET_OFF ? 1 : 0)
+                + " igetArm=" + igetArm
                 + " restF=" + restFailGround + "/" + restFailDelay + "/" + restFailAge
                 + "/" + restFailFluid + "/" + restFailVel + "/" + restFailChurn
                 + " merge=" + mergeChecks + "/" + mergeSelf + "/" + mergeFast
