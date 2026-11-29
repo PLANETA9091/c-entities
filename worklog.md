@@ -4090,3 +4090,62 @@ Task ID: 29 addendum 32 — the B14d GATE (46270298795, the 7d6a2483
   layers already ride id()); the b13 bl-hash + b14 iget cuts are the era's
   two wall-assault cuts; the gate dispatch cycle continues on any landed
   cut; no speculative cuts.
+
+Task ID: 29 addendum 33 — the wall-assault round 4: the b15 EDGET cut
+  (the L173 accessor floor) + the fresh-B14d caller-depth surface hunt +
+  the honest b15a dead-end. The surface hunt (scripts/surface_hunt.py,
+  the four fresh 7d6a2483 profile legs pulled from the artifacts
+  15314535224/15314107170/15313999192/15315295155):
+  - items ON: the BasicEntityList.remove->indexOf leaf 2.77% #4 IS the
+    b13 bl-hash's unfinished business — but the remove() body (javap
+    26.3: indexOf -> the arraycopy shift of every entity after idx)
+    requires EXACT positions; maintaining entity->index through the
+    shift costs ~50k hash decrements per remove vs the ~50k identity
+    compares the scan already pays — a NET LOSS (hash update ≫ ref
+    compare). The b15a "side-index serves remove" is HONESTLY DEAD; the
+    remove-scan is structural (the vanilla array layout owns it).
+  - mobs ON: the vanilla accessor-read cluster SynchedEntityData
+    DataItem.getValue 1.92% (getHealth/isAlive/isSleeping/getSleepingPos
+    under baseTick) + getItem 0.53% + the hop shares ≈ 2.5-3% — THE
+    record-fact-ledger cut the addendum-32 NEXT named; the despawn leg
+    rides getItem 0.46%; the spread leg's getObject under standMirror/
+    itemDispatch reads the same shape.
+  - the walk-bridge floor reads (items): Unsafe.getObject 4.74% split —
+    the igetMirror woven body ~2.3 (the b14 cut DOING its job) +
+    quietFuseDelta 1.09 + the playerTouch pickup (vanilla, structural).
+    goalSelectorTick + WrappedGoal.getFlags + the set-iterator ≈ 7.3% on
+    mobs — the module surface RE-IMPLEMENTING the vanilla goal walk (the
+    AI machinery wall stands).
+- THE CUT (L173 edget, b15): SynchedEntityData.get(EntityDataAccessor)
+  replace_body — the javap-exact two-hop replay (get = getItem(acc).
+  getValue(); getItem = itemsById[acc.id()] aaload L49; getValue =
+  getfield L216), the offsets the merge mirror already resolves
+  (O_ED_ITEMS/O_DI_VALUE), the id through acc.id() ITSELF (the record
+  refuses objectFieldOffset — the L172d ledger), NO cached value (every
+  writer visible by construction), the 1024-belt identity judge riding
+  the UNWOVEN getItem+getValue hops (an independent resolution route —
+  no recursion), the EDGET_OFF latch (any guard/belt failure routes the
+  exact vanilla chain forever — a vanilla throw stays a throw from the
+  fallback hop), centities.edget=false the kill switch, the ed= counters
+  + edArm bitfield on the hook line. Class-load shape: the stash/
+  precompute/retransform dance (the class boots pre-arm; precompute_
+  synched runs after precompute_item so the offsets are resolved; the
+  arm-time retransform serves the woven bytes; the byte hook owns the
+  late-load case). The bridge is UNTYPED (erasure: get returns Object —
+  no cast at bytecode level); the helper matches name+desc EXACTLY (one
+  get method — javap).
+- Local proofs: cargo check EXIT=0 (the build.rs javac gate compiled the
+  edited CeHooks against paper-boot + 105 libraries); the probe
+  (scripts/edget_probe EdgetProbe) feeds the EXACT serialized spec the
+  Rust edget_spec builds — the real SynchedEntityData bytes weave
+  (delta=+124, edGetMirror in the pool, absent from the original);
+  EdgetVerify defines the woven bytes into a fresh loader — VERIFY: OK
+  loaded+verified in jdk-25, the bridge resolves on the compiled
+  CeHooks. The serialize shape (version=1/op=1/5 UTF/argCount=2/2 Local
+  slots) byte-verified against cplug_sdk::asm::serialize.
+- NEXT: the gate + the 4 profiles dispatch on the b15 head — the next
+  round reads the fresh table vs the B14d standings (0.275/0.533/0.015/
+  0.091/0.128, no cross-flight claims) + the ed= counters at gate scale
+  (the liveness proof: edFast in the millions on every leg, edBelt the
+  EXACT 1/1024 cadence, edFails=0/edResync=0/EDGET_OFF=0) + the iget=
+  counters (the b14 cut must stay live). No speculative cuts.

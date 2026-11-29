@@ -533,6 +533,9 @@ pub unsafe extern "C" fn cplugin_init(
     // b13 bl-hash: the BasicEntityList side-index (the has/add/remove triple).
     cplug_sdk::hooks::register_bytes(BASIC_LIST_CLASS, |_n, b| patch_basic_list(b));
     cplug_sdk::hooks::register_bytes(ITEM_ENTITY_CLASS, |_n, b| patch_item(b));
+    // b15 edget floor: the SynchedEntityData accessor-read weave (the
+    // stash/precompute/retransform dance — the class loads at boot).
+    cplug_sdk::hooks::register_bytes(SYNCHED_CLASS, |_n, b| patch_synched(b));
     cplug_sdk::hooks::register_bytes(SERVER_LEVEL_CLASS, |_n, b| patch_serverlevel(b));
     cplug_sdk::hooks::register_bytes(LIVING_ENTITY_CLASS, |_n, b| patch_livingentity(b));
     cplug_sdk::hooks::register_bytes(SERVER_ENTITY_CLASS, |_n, b| patch_serverentity(b));
@@ -862,6 +865,13 @@ fn arm_module() {
     // BEFORE the arm; the stash/precompute/retransform dance applies the
     // triple weave at arm (the verifier block owns the late-load case).
     precompute_basic_list(loader);
+    // b15 edget floor: SynchedEntityData loads at boot (the first entity
+    // construction) — BEFORE the arm; the stash/precompute/retransform
+    // dance applies the get() weave at arm (the byte hook owns the
+    // late-load case). Runs AFTER precompute_item: the O_ED_ITEMS /
+    // O_DI_VALUE offsets ride initMergeMirror inside precompute_item, and
+    // the mirror's guards read them (a -1 keeps vanilla forever).
+    precompute_synched(loader);
     // B23/T1: the syncVelocity census precompute (the pre-arm-loaded lazy
     // classes — ApplyEntityImpulse rides the bootstrap enchant registry).
     precompute_sv_probes(loader);
@@ -897,6 +907,11 @@ fn arm_module() {
         // weave (a not-yet-loaded class retransform failing is benign — the
         // verifier block owns the late-load case).
         BASIC_LIST_CLASS,
+        // b15 edget floor: the get() weave rides the same arm-time
+        // retransform (the class loads at boot, pre-arm; the byte hook owns
+        // the late-load case). A failed retransform leaves the class
+        // vanilla — the honest no-op, the counters stay the judge.
+        SYNCHED_CLASS,
         SENSING_CLASS,
         NAVIGATION_CLASS,
         MOVE_CONTROL_CLASS,
@@ -1920,6 +1935,87 @@ fn precompute_item(loader: jni::jobject) {
             );
         }
     }
+}
+
+/// b15 edget floor: the SynchedEntityData.get(accessor) weave — the
+/// javap-exact two-hop replay (get = getItem(acc).getValue(), the L173
+/// block in CeHooks). The class loads at boot (pre-arm): the byte hook
+/// stashes the original bytes; this step weaves at arm and the retransform
+/// pass serves them (the ItemEntity shape). The bridge is UNTYPED
+/// (get returns Object at erasure — no cast needed at bytecode level):
+/// invokestatic CeHooks.edGetMirror(SynchedEntityData,EntityDataAccessor)
+/// Object, COMPUTE_FRAMES rebuilds the stack map. Best-effort: a refusal
+/// keeps the vanilla body; the mirror's guards route the exact chain (the
+/// EDGET_OFF latch — the safe direction).
+fn precompute_synched(loader: jni::jobject) {
+    fn has_ascii(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|mut s| s.remove(SYNCHED_CLASS))
+    else {
+        // The class never booted pre-arm (no entity constructed yet) — the
+        // byte hook owns its first load (BRIDGE_READY is stored right after
+        // this step... it is NOT: precompute_synched runs BEFORE the
+        // BRIDGE_READY store, so a not-yet-loaded class would stash-and-
+        // serve-vanilla forever). The bench boots construct entities before
+        // the arm (the world load); a fully-lazy boot keeps vanilla get()
+        // — the honest no-op, the hook-line edArm=0 names it.
+        PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+        cplug_sdk::log::info(
+            "[c-entities] edget precompute guard: SynchedEntityData bytes not seen at boot",
+        );
+        set_java_int("edArm", 0);
+        return;
+    };
+    let mut bits: i32 = if has_ascii(&bytes, b"get") { 1 } else { 0 }
+        | if has_ascii(
+            &bytes,
+            b"(Lnet/minecraft/network/syncher/EntityDataAccessor;)Ljava/lang/Object;",
+        ) {
+            2
+        } else {
+            0
+        };
+    let res = cplug_sdk::jni_util::with_attached(|env| {
+        cplug_sdk::asm::replace_body(env, loader, &bytes, &edget_spec())
+    });
+    match res {
+        Some(Some(b3)) if !b3.is_empty() => {
+            let woven = has_ascii(&b3, b"edGetMirror");
+            let passthrough = b3 == bytes;
+            if woven {
+                bits |= 4;
+                EDGET_WOVEN.store(true, Ordering::Release);
+            } else if passthrough {
+                bits |= 16;
+            } else {
+                bits |= 4;
+            }
+            // bits 5/6: the helper INPUT bytes carry the name/desc (the
+            // shape-parity with the iget arm bits; the input is the stash).
+            bits |= if has_ascii(&bytes, b"get") { 32 } else { 0 }
+                | if has_ascii(
+                    &bytes,
+                    b"(Lnet/minecraft/network/syncher/EntityDataAccessor;)Ljava/lang/Object;",
+                ) {
+                    64
+                } else {
+                    0
+                };
+            cplug_sdk::log::info(&format!("[c-entities] edget floor step done, bits={bits}"));
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(SYNCHED_CLASS, b3);
+            }
+        }
+        _ => {
+            bits |= 8;
+            cplug_sdk::log::info(&format!("[c-entities] edget floor step refused, bits={bits}"));
+        }
+    }
+    set_java_int("edArm", bits);
 }
 
 /// L7 dispatch takeover: the tick is suppressed ONE LEVEL HIGHER — a
@@ -4969,6 +5065,15 @@ const CHUNK_SLICES_CLASS: &str =
 const BASIC_LIST_CLASS: &str =
     "ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices$BasicEntityList";
 
+/// b15 edget floor: the SynchedEntityData class — the accessor-read surface
+/// EVERY entity rides (getHealth/isAlive/isSleeping/flags/fuse — the fresh
+/// B14d mobs profile: DataItem.getValue 1.92% + getItem 0.53% of the ON
+/// samples). Loaded at boot (the first entity construction), so the
+/// stash/precompute/retransform dance applies the weave (the ItemEntity
+/// shape). get() is the single class-level read surface (javap: get =
+/// getItem(acc).getValue(), two plain hops).
+const SYNCHED_CLASS: &str = "net/minecraft/network/syncher/SynchedEntityData";
+
 /// PARITY ORDER (doc 36b): the ChunkEntitySlices.addEntity PREFIX probe —
 /// the exact vanilla re-append point. Woven INSTEAD of relying on the
 /// moveEntity prefix for the seq stamp: between removeEntity and addEntity
@@ -5115,6 +5220,11 @@ fn basic_list_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
 // vanilla body; the tick guards ride unchanged.
 static IGET_WOVEN: AtomicBool = AtomicBool::new(false);
 
+/// b15 edget floor: set once the SynchedEntityData.get body carries the
+/// edGetMirror bridge (the weave APPLIED) — the honest-serve marker the
+/// diagnostics read.
+static EDGET_WOVEN: AtomicBool = AtomicBool::new(false);
+
 fn item_iget_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
     cplug_sdk::asm::ReplaceBody {
         method_name: "getItem",
@@ -5123,6 +5233,26 @@ fn item_iget_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
         bridge_name: "igetMirror",
         bridge_desc: "(Lnet/minecraft/world/entity/item/ItemEntity;)Lnet/minecraft/world/item/ItemStack;",
         args: &[cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' }],
+    }
+}
+
+// b15 edget floor target — SynchedEntityData.get(EntityDataAccessor)
+// replace_body. Erasure makes the descriptor Object-returning; the bridge
+// is UNTYPED (no cast at bytecode level): invokestatic
+// CeHooks.edGetMirror(SynchedEntityData,EntityDataAccessor)Object — the
+// two plain-load replay of getItem(acc).getValue(), belt-judged against
+// the UNWOVEN getItem+getValue hops (see the L173 block in CeHooks).
+fn edget_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "get",
+        method_desc: "(Lnet/minecraft/network/syncher/EntityDataAccessor;)Ljava/lang/Object;",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "edGetMirror",
+        bridge_desc: "(Lnet/minecraft/network/syncher/SynchedEntityData;Lnet/minecraft/network/syncher/EntityDataAccessor;)Ljava/lang/Object;",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
+        ],
     }
 }
 
@@ -5249,6 +5379,31 @@ fn patch_item(bytes: &[u8]) -> Option<Vec<u8>> {
     std::panic::catch_unwind(|| patch_item_inner(bytes))
         .ok()
         .flatten()
+}
+
+/// b15 edget floor: the boot-time SynchedEntityData hook — stashes the
+/// original bytes pre-arm (the class loads with the first entity, long
+/// before the arm); post-arm (the retransform pass) serves the PRECOMPUTED
+/// woven bytes (the patch_item shape). A missing PRECOMPUTED entry keeps
+/// the class vanilla — the honest no-op.
+fn patch_synched(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_synched_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_synched_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        let mut st = STASH.lock().ok()?;
+        st.entry(SYNCHED_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    let pre = PRECOMPUTED.lock().ok()?.get(SYNCHED_CLASS).cloned();
+    match pre {
+        Some(b) if !b.is_empty() => Some(b),
+        _ => None,
+    }
 }
 
 fn patch_item_inner(bytes: &[u8]) -> Option<Vec<u8>> {

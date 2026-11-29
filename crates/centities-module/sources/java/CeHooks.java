@@ -449,6 +449,94 @@ public final class CeHooks {
             throw new IllegalStateException("c-entities iget: DATA_ITEM unresolvable", t);
         }
     }
+
+    // ------------------------------------------------------------------
+    // L173: the edget floor — the woven SynchedEntityData.get(accessor)
+    // body (b15). The fresh B14d profiles put the vanilla accessor-read
+    // cluster at the mobs ON tick: SynchedEntityData$DataItem.getValue
+    // 1.92% (getHealth/isAlive/isSleeping/getSleepingPos under baseTick)
+    // + SynchedEntityData.getItem 0.53% + the map/array hop shares; the
+    // despawn leg rides getItem 0.46%; the items leg's getEntityData 0.33%.
+    // The vanilla chain (javap, 26.3) is EXACTLY two plain hops:
+    //   get(acc): return getItem(acc).getValue();
+    //   getItem(acc): return this.itemsById[acc.id()];   (aaload, L49)
+    //   getValue(): return this.value;                   (getfield, L216)
+    // EntityDataAccessor is a FINAL RECORD (the L172d ledger) — id() IS
+    // the field (no override can exist), the monomorphic virtual the JIT
+    // inlines to the same load. The woven body replays the SAME hops as
+    // plain loads via the offsets the merge mirror already resolves
+    // (O_ED_ITEMS itemsById / O_DI_VALUE DataItem.value), NO cached value
+    // (every writer visible by construction), NO accessor offset (the
+    // record refuses objectFieldOffset — the id rides acc.id() itself,
+    // the EXACT hop vanilla makes).
+    // STRUCTURAL EXACTNESS: the fast path reads the same fields the
+    // vanilla chain reads, on the same thread. The belt: every 1024th
+    // fast call ALSO runs getItem(acc).getValue() — the UNWOVEN vanilla
+    // hops one level below the woven method (no recursion), an
+    // INDEPENDENT resolution route (the JVM's own field/array access vs
+    // the Unsafe offsets); an identity mismatch means the offset model
+    // drifted: EDGET_OFF flips and the fallback routes the exact
+    // getItem+getValue chain forever (the safe direction — the belt's
+    // own read is returned for that call). The guards (items null, id
+    // out of bounds, DataItem null) route the exact chain per call — the
+    // natural NPE/AIOOBE semantics preserved through it (a vanilla throw
+    // stays a throw, just from the fallback hop). centities.edget=false
+    // keeps the woven body inert (the exact chain always).
+    // ------------------------------------------------------------------
+    public static final boolean EDGET_ON =
+            !"false".equals(System.getProperty("centities.edget", "true"));
+    public static volatile boolean EDGET_OFF = false;
+    public static volatile long edFast = 0, edBelt = 0, edFails = 0,
+            edResync = 0;
+    // L173 arm diagnostics: bit0 the stash has the "get" name UTF8, bit1
+    // the stash has the erased desc UTF8, bit2 the post-step bytes carry
+    // the edGetMirror bridge (the weave APPLIED), bit3 the helper
+    // returned null/empty (a throw — LAST_ERROR rode stderr), bit4 the
+    // Some-but-byte-identical SILENT PASSTHROUGH, bit5/6 the post-guard
+    // input bytes have the name / the desc UTF8. Read off the hook line.
+    public static volatile int edArm = 0;
+    public static void edArm(int v) { edArm = v; }
+
+    /** L173: the woven SynchedEntityData.get(accessor) body — the
+     *  javap-exact plain-load replay of the two vanilla hops, belt-judged
+     *  against the unwoven getItem+getValue chain. */
+    public static Object edGetMirror(net.minecraft.network.syncher.SynchedEntityData sd,
+            net.minecraft.network.syncher.EntityDataAccessor<?> acc) {
+        if (EDGET_ON && !EDGET_OFF && O_ED_ITEMS >= 0 && O_DI_VALUE >= 0) {
+            try {
+                Object[] items = (Object[]) U.getObject(sd, O_ED_ITEMS);
+                int id = acc.id();
+                if (items != null && id >= 0 && id < items.length) {
+                    Object di = items[id];
+                    if (di != null) {
+                        Object val = U.getObject(di, O_DI_VALUE);
+                        if ((edFast++ & 1023) == 0) {
+                            Object beltVal = sd.getItem(acc).getValue();
+                            edBelt++;
+                            if (beltVal != val) {
+                                edResync++;
+                                EDGET_OFF = true;
+                                return beltVal;
+                            }
+                        }
+                        return val;
+                    }
+                }
+            } catch (Throwable t) {
+                edFails++;
+                EDGET_OFF = true;
+            }
+        }
+        return edGetVanilla(sd, acc);
+    }
+
+    /** L173 fallback: the exact vanilla chain (javap-verified: get = 
+     *  getItem(acc).getValue(), two plain hops). Every guard routes here;
+     *  the natural NPE/AIOOBE throw rides this hop. */
+    public static Object edGetVanilla(net.minecraft.network.syncher.SynchedEntityData sd,
+            net.minecraft.network.syncher.EntityDataAccessor<?> acc) {
+        return sd.getItem(acc).getValue();
+    }
     // L182 SLOT-CAP DIET: every id&mask-keyed slot array was sized 1 << 22
     // (4,194,304 slots — a 4M-entity id-lifetime) while the heaviest scenario
     // indexes ~150k entities: ~756MB of live zero-initialized statics (TT_REF
@@ -2134,6 +2222,9 @@ public final class CeHooks {
                 + " iget=" + igetFast + "/" + igetBelt + "/" + igetFails
                 + "/" + igetResync + "/" + (IGET_OFF ? 1 : 0)
                 + " igetArm=" + igetArm + "/" + igetGate
+                + " ed=" + edFast + "/" + edBelt + "/" + edFails
+                + "/" + edResync + "/" + (EDGET_OFF ? 1 : 0)
+                + " edArm=" + edArm
                 + " restF=" + restFailGround + "/" + restFailDelay + "/" + restFailAge
                 + "/" + restFailFluid + "/" + restFailVel + "/" + restFailChurn
                 + " merge=" + mergeChecks + "/" + mergeSelf + "/" + mergeFast
