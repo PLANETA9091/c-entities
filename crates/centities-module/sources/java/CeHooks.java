@@ -314,6 +314,18 @@ public final class CeHooks {
     // bits name where the chain lost the body.
     public static volatile int igetArm = 0;
     public static void igetArm(int v) { igetArm = v; }
+    // L172c: the gate-conjunct bitfield sampled ONCE on the first fallback
+    // (igetVanilla) call — the B14b profile read the woven body serving
+    // (ItemEntity.getItem -> igetMirror -> igetVanilla -> the exact chain
+    // at 1.36% inclusive) with igetFast=0 forever: the fast-path gate is
+    // FALSE on every call and lastErr stays EMPTY. The bits name the false
+    // conjunct: bit0 IGET_ON, bit1 IGET_OFF (the disarm latch), bit2
+    // O_ED_ITEMS>=0, bit3 O_ACC_ID>=0, bit4 O_DI_STATIC_OFF>=0, bit5
+    // O_DI_STATIC_BASE!=null, bit6 ITEM_ACCESSOR!=null, bit7 the fallback
+    // taken (the sample marker). igetArm= the arm-side bits (the B14b
+    // read: 103 = the stash + the post-guard input + the weave APPLIED).
+    public static volatile int igetGate = 0;
+    public static void igetGate(int v) { igetGate = v; }
     private static volatile long O_DI_STATIC_OFF = -1;
     private static volatile Object O_DI_STATIC_BASE;
     private static volatile boolean IGET_ARM_TRIED = false;
@@ -386,7 +398,20 @@ public final class CeHooks {
                 IGET_OFF = true;
             }
         }
+        igetGateSample();
         return igetVanilla(e);
+    }
+
+    /** L172c: sample the gate conjuncts once — the first fallback call
+     *  freezes the live state for the hook-line read. */
+    private static void igetGateSample() {
+        if (igetGate == 0) {
+            igetGate = (IGET_ON ? 1 : 0) | (IGET_OFF ? 2 : 0)
+                    | (O_ED_ITEMS >= 0 ? 4 : 0) | (O_ACC_ID >= 0 ? 8 : 0)
+                    | (O_DI_STATIC_OFF >= 0 ? 16 : 0)
+                    | (O_DI_STATIC_BASE != null ? 32 : 0)
+                    | (ITEM_ACCESSOR != null ? 64 : 0) | 128;
+        }
     }
 
     /** L172 fallback: the exact vanilla chain (javap-verified) — the fresh
@@ -2097,7 +2122,7 @@ public final class CeHooks {
                 + "/" + blBackfill + "/" + blFails + "/" + (BL_OFF ? 1 : 0)
                 + " iget=" + igetFast + "/" + igetBelt + "/" + igetFails
                 + "/" + igetResync + "/" + (IGET_OFF ? 1 : 0)
-                + " igetArm=" + igetArm
+                + " igetArm=" + igetArm + "/" + igetGate
                 + " restF=" + restFailGround + "/" + restFailDelay + "/" + restFailAge
                 + "/" + restFailFluid + "/" + restFailVel + "/" + restFailChurn
                 + " merge=" + mergeChecks + "/" + mergeSelf + "/" + mergeFast
