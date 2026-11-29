@@ -3772,3 +3772,28 @@ Task ID: 29 addendum 28 — the WALL-ASSAULT round (the b13 BL-HASH cut, the
   cross-flight claims) and re-reads the fresh profile for the bl= counter
   truth (blHasFast vs blHasScan vs the BL_OFF tail) — a red PARITY-GATE /
   ORDER-MISMATCH / TLO-MISMATCH reads the diverge line as-is, no rollback.
+Task ID: 29 addendum 28b — the b13 bl-hash LIVE VERIFICATION (the parity
+  push flight 46245154196 on the 7ffc5dc5 stash-fix head, PARITY-A-B-GATE:
+  PASS, 12/12 bit-identical state legs, PARITY_SEED 4242).
+- The fix-LESS head (5a575856) read PARITY-A-B-GATE: PASS with bl=0/0/0/0/0/0/0
+  — the weave never served (the slices family loads with the first chunks
+  AFTER the arm; the replace_body needs env+loader, the ClassFileLoadHook
+  callback carries neither, and the ASM loadClass deadlocks inside one) —
+  the honest no-op (vanilla kept) that exposed the missing middle branch.
+- The 28a fix (the ServerEntity pattern): the byte hook stashes the
+  BasicEntityList bytes post-arm, the verifier thread (2s cadence) completes
+  the triple weave OUTSIDE the callback and retransforms. The fresh parity
+  legs prove the path LIVE: blAdds 21,494-25,228, blRemoves 3,276,
+  blBackfill 1,520+ (the one-time pre-arm-entities backfills), blFails=0,
+  BL_OFF=0 on every leg — the side-index maintained under the full parity
+  load with ZERO failures.
+- The counter-shape note (the honest read): blHasFast=0 across the legs is
+  EXPECTED — the has() call site is the addEntity dedup guard, which queries
+  an entity that is NOT yet in the list (a miss by construction); both the
+  untracked and the tracked-miss paths increment blHasScan (19,888-25,028).
+  The perf proof rides the fresh profile leaf (the has->indexOf share
+  collapse), not blHasFast.
+- The gate (46245188795) + the 4 profiles (spread 46245193896, despawn
+  46245198672, items 46245203396, mobs 46245207829) dispatched on this head;
+  the next round reads the fresh table vs 0.262/0.537/0.028/0.083/0.109 (no
+  cross-flight claims) + the items leaf table.
