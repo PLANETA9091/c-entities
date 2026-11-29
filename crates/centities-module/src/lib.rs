@@ -5076,6 +5076,25 @@ fn patch_basic_list_inner(bytes: &[u8]) -> Option<Vec<u8>> {
             );
             Some(b)
         }
+        _ if !BL_WOVEN.load(Ordering::Acquire)
+            && !BL_DECLINED.load(Ordering::Acquire) =>
+        {
+            // Post-arm load (the slices family loads with the first chunks —
+            // AFTER the arm on every bench boot): the bytes are stashed here
+            // and the verifier completes the weave OUTSIDE any
+            // ClassFileLoadHook callback (the ASM helper's loadClass
+            // deadlocks inside one — the ServerEntity pattern). Vanilla
+            // until then (the prefixes-only shape stays safe if it ever
+            // happens: the map maintenance is additive, has() keeps the
+            // scan).
+            let mut st = STASH.lock().ok()?;
+            st.entry(BASIC_LIST_CLASS)
+                .or_insert_with(|| bytes.to_vec());
+            cplug_sdk::log::info(
+                "[c-entities] BasicEntityList bytes stashed post-arm — verifier will weave",
+            );
+            None
+        }
         _ => None,
     }
 }
