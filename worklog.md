@@ -3710,3 +3710,65 @@ AB-PAIRED-GATE: PASS (147 counter lines all desync=0, zero FAIL lines).
   holds sub-0.100 two flights running; mixed deep under). The next round
   reads the fresh walls again on the standing rules or proves the wall;
   no speculative cuts.
+Task ID: 29 addendum 28 — the WALL-ASSAULT round (the b13 BL-HASH cut, the
+  deep stack re-read of the flight-73 jfr artifacts, no cross-flight claims).
+- The user order: "destroy the walls". The assault opened with the DEEPEST
+  read available: the three flight-73 ON-leg jfr files pulled from the
+  profile artifacts (15274164630 items / 15274947260 despawn / 15274623185
+  mobs, 7.4+7.5+12.4 MB) and aggregated by full stacks (the new
+  scripts/stacks.py over jdk-25 jfr print — 4186/4137/4188 ExecutionSamples).
+- THE DESPAWN WALL DEEPENED — the vanilla side is INFRASTRUCTURE, not item
+  work: StaticCache2D.<init> 7.08% inclusive is chunk GENERATION (the
+  WorldGenRegion init under generateFeatures/buildTerrain/
+  generateStructureReferences/generateBiomes + the ChunkTaskScheduler
+  schedule lambda), plus StarLightEngine.performLightIncrease 1.02% + the
+  chunk-holder cluster — the harness world keeps generating; the Watchdog
+  sampler rows own ~17.8% of the samples (measurement noise, not tick
+  latency) and the log-compression bzip2 ~3.2%. The item-side work in the ON
+  leg is a rounding error against that — no provable module-side skip of
+  vanilla chunk gen exists (the chunks must generate identically). The wall
+  proof stands with a DEEPER foundation.
+- THE MOBS WALL DEEPENED — the vanilla AI machinery owns the row (the
+  attribute map, the goal selectors, the PalettedContainer reads, the
+  navigation stack); the module ~9-10%. No proven-equivalent skip of the AI
+  outcome is reachable without replicating the RNG stream — the wall stands.
+- THE ITEMS ASSAULT — the entity-list cluster traced to the ground: the
+  BasicEntityList.indexOf identity scan (has->indexOf 4.58% via
+  EntityCollectionBySection.addEntity's dedup guard + remove->indexOf 1.86%
+  via removeEntity) runs against ~50k-entity section lists in the compact
+  arena — every has() is a multi-thousand-slot scan. THE B13 BL-HASH CUT
+  (landed this round, the first wall-assault cut of the era):
+    - CeHooks: the side IdentityHashMap-backed set per list (BL_MEMBERS),
+      the woven has(E) body (blHas — O(1) membership read), the woven
+      add(E)/remove(E) prefixes (blAddProbe/blRemoveProbe — the membership
+      maintenance + the ONE-TIME backfill of the pre-arm boot entities under
+      the list monitor), the exact vanilla-scan fallback (blVanillaHas — the
+      min(storage.length, size) bound javap-verified), the BL_OFF self-heal
+      (any probe/offset failure routes the exact scan forever), the
+      centities.blhash=false kill switch, the bl= counter segment on the
+      hook line.
+    - lib.rs: the BASIC_LIST_CLASS registration + the precompute/retransform
+      dance (arm sequence + the verifier block — the slices-family timing),
+      the ALL-OR-NOTHING triple weave (replace_body has + the add/remove
+      prefixes; any refused member keeps the whole class vanilla — the
+      side-index invariant is atomic), the bridge descriptors compiled and
+      javap-verified ((Ljava/lang/Object;Ljava/lang/Object;)Z / V / V);
+      javac EXIT=0 on the full 105-jar classpath.
+    - THE EXACTNESS PROOF (26.3 bytecode): the ONLY storage mutators are
+      add/remove/ctor/resize; the ONLY add call site is has()-guarded, so
+      the storage never holds duplicates and has(E) == membership; every
+      mutation rides the woven prefixes; the false degrade direction is the
+      safe one (a false negative may append a duplicate — vanilla stays
+      self-consistent; a false positive would SKIP an add — a player-visible
+      break). The order semantics untouched (the array ops stay vanilla —
+      the shift-arraycopy keeps the scan order exact).
+  The expected read: ~4.6% of the items ON samples off the table (the
+  has->indexOf leaf) plus the remove-probe scan kept (the 1.86% stays —
+  the exact shift requires the index). The bigbox adaptive surface was
+  re-examined and left standing (the 5.56M-refusal history: the native walk
+  loses on huge boxes — the budget IS the verdict).
+- NEXT: push this head, dispatch the ab-paired gate (armed, MOBW=1) — the
+  next round reads the fresh table vs 0.262/0.537/0.028/0.083/0.109 (no
+  cross-flight claims) and re-reads the fresh profile for the bl= counter
+  truth (blHasFast vs blHasScan vs the BL_OFF tail) — a red PARITY-GATE /
+  ORDER-MISMATCH / TLO-MISMATCH reads the diverge line as-is, no rollback.

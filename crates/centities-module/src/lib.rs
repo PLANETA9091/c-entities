@@ -530,6 +530,8 @@ pub unsafe extern "C" fn cplugin_init(
     cplug_sdk::hooks::register_bytes(ENTITY_CLASS, |_n, b| patch_entity(b));
     cplug_sdk::hooks::register_bytes(LOOKUP_CLASS, |_n, b| patch_lookup(b));
     cplug_sdk::hooks::register_bytes(CHUNK_SLICES_CLASS, |_n, b| patch_chunk_slices(b));
+    // b13 bl-hash: the BasicEntityList side-index (the has/add/remove triple).
+    cplug_sdk::hooks::register_bytes(BASIC_LIST_CLASS, |_n, b| patch_basic_list(b));
     cplug_sdk::hooks::register_bytes(ITEM_ENTITY_CLASS, |_n, b| patch_item(b));
     cplug_sdk::hooks::register_bytes(SERVER_LEVEL_CLASS, |_n, b| patch_serverlevel(b));
     cplug_sdk::hooks::register_bytes(LIVING_ENTITY_CLASS, |_n, b| patch_livingentity(b));
@@ -856,6 +858,10 @@ fn arm_module() {
     precompute_chunkmap(loader);
     precompute_naturalspawner(loader);
     precompute_inventory(loader);
+    // b13 bl-hash: BasicEntityList loads with the first chunks — usually
+    // BEFORE the arm; the stash/precompute/retransform dance applies the
+    // triple weave at arm (the verifier block owns the late-load case).
+    precompute_basic_list(loader);
     // B23/T1: the syncVelocity census precompute (the pre-arm-loaded lazy
     // classes — ApplyEntityImpulse rides the bootstrap enchant registry).
     precompute_sv_probes(loader);
@@ -887,6 +893,10 @@ fn arm_module() {
         CHUNKMAP_CLASS,
         NATURALSPAWNER_CLASS,
         INVENTORY_CLASS,
+        // b13 bl-hash: the arm-time retransform of the precomputed side-index
+        // weave (a not-yet-loaded class retransform failing is benign — the
+        // verifier block owns the late-load case).
+        BASIC_LIST_CLASS,
         SENSING_CLASS,
         NAVIGATION_CLASS,
         MOVE_CONTROL_CLASS,
@@ -1115,6 +1125,28 @@ fn arm_module() {
                         let rc = cplug_sdk::retransform_class(CHUNK_SLICES_CLASS);
                         cplug_sdk::log::info(&format!(
                             "[c-entities] verifier: deferred ChunkEntitySlices weave applied, rc={rc}"
+                        ));
+                    }
+                }
+                // b13 bl-hash: the BasicEntityList triple rides the same
+                // slices-family timing (the first chunks). The arm sequence
+                // owns the pre-arm stash; this block owns the late load.
+                if !BL_WOVEN.load(Ordering::Acquire)
+                    && !BL_DECLINED.load(Ordering::Acquire)
+                    && STASH
+                        .lock()
+                        .map(|s| s.contains_key(BASIC_LIST_CLASS))
+                        .unwrap_or(false)
+                {
+                    precompute_basic_list(loader as jni::jobject);
+                    if PRECOMPUTED
+                        .lock()
+                        .map(|p| p.get(BASIC_LIST_CLASS).map(|b| !b.is_empty()).unwrap_or(false))
+                        .unwrap_or(false)
+                    {
+                        let rc = cplug_sdk::retransform_class(BASIC_LIST_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred BasicEntityList weave applied, rc={rc}"
                         ));
                     }
                 }
@@ -4874,6 +4906,13 @@ fn patch_lookup_inner(bytes: &[u8]) -> Option<Vec<u8>> {
 const CHUNK_SLICES_CLASS: &str =
     "ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices";
 
+/// b13 bl-hash: the inner BasicEntityList class — its own class file, loaded
+/// with the first chunks (the slices family timing). The O(n) identity scan
+/// in has()/indexOf() is the items-100k top leaf (the flight-73 profile:
+/// has->indexOf 4.58% + remove->indexOf 1.86% of the ON samples).
+const BASIC_LIST_CLASS: &str =
+    "ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices$BasicEntityList";
+
 /// PARITY ORDER (doc 36b): the ChunkEntitySlices.addEntity PREFIX probe —
 /// the exact vanilla re-append point. Woven INSTEAD of relying on the
 /// moveEntity prefix for the seq stamp: between removeEntity and addEntity
@@ -4977,6 +5016,126 @@ fn precompute_chunk_slices(loader: jni::jobject) {
             set_java_int("setSectionStampScheme", 0);
             cplug_sdk::log::info(
                 "[c-entities] FAILED to precompute ChunkEntitySlices probe — moveEntity stamp scheme kept",
+            );
+        }
+    }
+    let _ = loader;
+}
+
+// ---------------------------------------------------------------------------
+// b13 bl-hash: the BasicEntityList has/add/remove triple weave.
+//
+// The side-index invariant is ATOMIC across the three weaves: has() serving
+// from the set while the add/remove prefixes miss a mutation would return a
+// false negative and the has()-guarded caller would append a duplicate.
+// The weave is therefore ALL-OR-NOTHING — any refused member keeps the whole
+// class vanilla (the prefixes-only shape stays safe if it ever needs to
+// exist: the map maintenance is additive, has() keeps the scan).
+// ---------------------------------------------------------------------------
+
+static BL_WOVEN: AtomicBool = AtomicBool::new(false);
+static BL_DECLINED: AtomicBool = AtomicBool::new(false);
+
+fn basic_list_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "has",
+        method_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "blHas",
+        bridge_desc: "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
+        ],
+    }
+}
+
+fn patch_basic_list(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_basic_list_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_basic_list_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        // Boot load: stash the original bytes and stay vanilla — the rewrite
+        // happens at arm time / at the verifier, never inside this callback.
+        let mut st = STASH.lock().ok()?;
+        st.entry(BASIC_LIST_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    // Retransform serve: the verifier / arm precomputed the weave.
+    let pre = PRECOMPUTED.lock().ok()?.get(BASIC_LIST_CLASS).cloned();
+    match pre {
+        Some(b) if !b.is_empty() => {
+            PATCHES_OK.fetch_add(1, Ordering::AcqRel);
+            BL_WOVEN.store(true, Ordering::Release);
+            cplug_sdk::log::info(
+                "[c-entities] patched BasicEntityList side-index (has/add/remove)",
+            );
+            Some(b)
+        }
+        _ => None,
+    }
+}
+
+fn precompute_basic_list(loader: jni::jobject) {
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|mut s| s.remove(BASIC_LIST_CLASS))
+    else {
+        return;
+    };
+    let patched = cplug_sdk::jni_util::with_attached(|env| {
+        // 1) has(E) -> blHas: the side-index read.
+        let one = cplug_sdk::asm::replace_body(env, loader, &bytes, &basic_list_spec());
+        let one = match one {
+            Some(b) if !b.is_empty() => b,
+            _ => return None, // all-or-nothing: the invariant needs all three
+        };
+        // 2) add(E) prefix -> blAddProbe: the membership maintenance.
+        let two = match patch::insert_static_call_at_start(
+            one,
+            "add",
+            "(Lnet/minecraft/world/entity/Entity;)V",
+            HOOKS_CLASS,
+            "blAddProbe",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        ) {
+            Ok(b) => b,
+            Err(_) => return None,
+        };
+        // 3) remove(E) prefix -> blRemoveProbe.
+        match patch::insert_static_call_at_start(
+            two,
+            "remove",
+            "(Lnet/minecraft/world/entity/Entity;)Z",
+            HOOKS_CLASS,
+            "blRemoveProbe",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        ) {
+            Ok(b) => Some(b),
+            Err(_) => None,
+        }
+    });
+    match patched {
+        Some(Some(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(BASIC_LIST_CLASS, b);
+            }
+            cplug_sdk::log::info(
+                "[c-entities] precomputed BasicEntityList side-index weave (has/add/remove)",
+            );
+        }
+        _ => {
+            BL_DECLINED.store(true, Ordering::Release);
+            PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] FAILED to precompute BasicEntityList weave — vanilla kept",
             );
         }
     }

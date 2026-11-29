@@ -228,6 +228,35 @@ public final class CeHooks {
     // ------------------------------------------------------------------
     public static final boolean REST_ON =
             !"false".equals(System.getProperty("centities.rest", "true"));
+
+    // ------------------------------------------------------------------
+    // b13 BL-HASH: the ChunkEntitySlices$BasicEntityList side-index. The
+    // has(E)/indexOf(E) identity scan is the items-100k top leaf (the
+    // 2026-11-28 flight-73 profile: has->indexOf 4.58% + remove->indexOf
+    // 1.86% of the ON samples — ~50k entities in the compact arena make
+    // every has() a multi-thousand-slot scan). The side set mirrors the
+    // vanilla membership EXACTLY, proven on the 26.3 bytecode:
+    //   - the ONLY storage mutators are add/remove/ctor/resize (javap);
+    //   - the ONLY add call site (EntityCollectionBySection.addEntity) is
+    //     has()-guarded, so the storage never holds duplicates and
+    //     has(E) == (>=1 copy) == membership;
+    //   - the ONLY has/remove call sites ride the same collection, so the
+    //     woven prefixes see every mutation; the FIRST add on a list
+    //     backfills the set from the storage under the list monitor (the
+    //     pre-arm boot entities), keeping the invariant
+    //     (set maintained AND !BL_OFF) -> exact membership;
+    //   - any probe/offset failure flips BL_OFF and blHas routes the exact
+    //     vanilla scan forever (the (else) branch is the scan -> exact).
+    // centities.blhash=false keeps the weave inert (scan + no-op probes).
+    // ------------------------------------------------------------------
+    public static final boolean BLHASH_ON =
+            !"false".equals(System.getProperty("centities.blhash", "true"));
+    public static volatile boolean BL_OFF = false;
+    public static final java.util.concurrent.ConcurrentHashMap<Object, java.util.Set<Object>> BL_MEMBERS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    public static volatile long blHasFast = 0, blHasScan = 0, blBackfill = 0,
+            blAdds = 0, blRemoves = 0, blFails = 0;
+    private static volatile long O_BL_STORAGE = -1, O_BL_SIZE = -1;
     // L182 SLOT-CAP DIET: every id&mask-keyed slot array was sized 1 << 22
     // (4,194,304 slots — a 4M-entity id-lifetime) while the heaviest scenario
     // indexes ~150k entities: ~756MB of live zero-initialized statics (TT_REF
@@ -1906,6 +1935,8 @@ public final class CeHooks {
                 + "/w" + rowWinSkip + "/n" + rowNarrow
                 + " rest=" + restFast + "/" + restMarks + "/" + restWakes + "/" + restChecks + "/" + hurtProbes
                 + " wakes=" + wakesDelta + "/" + wakesBox + "/" + wakesSelf
+                + " bl=" + blHasFast + "/" + blHasScan + "/" + blAdds + "/" + blRemoves
+                + "/" + blBackfill + "/" + blFails + "/" + (BL_OFF ? 1 : 0)
                 + " restF=" + restFailGround + "/" + restFailDelay + "/" + restFailAge
                 + "/" + restFailFluid + "/" + restFailVel + "/" + restFailChurn
                 + " merge=" + mergeChecks + "/" + mergeSelf + "/" + mergeFast
@@ -2642,6 +2673,157 @@ public final class CeHooks {
             t.printStackTrace();
             ACTIVE = false;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // b13 bl-hash bridges (the BasicEntityList has/add/remove weaves).
+    // ------------------------------------------------------------------
+
+    private static boolean blInitOffsets(Object list) {
+        try {
+            Class<?> c = list.getClass();
+            O_BL_STORAGE = U.objectFieldOffset(c.getDeclaredField("storage"));
+            O_BL_SIZE = U.objectFieldOffset(c.getDeclaredField("size"));
+            return O_BL_STORAGE != -1 && O_BL_SIZE != -1;
+        } catch (Throwable t) {
+            BL_OFF = true;
+            blFails++;
+            lastError = System.nanoTime();
+            lastErrorText = "blHash: " + t;
+            return false;
+        }
+    }
+
+    /** The exact vanilla indexOf scan (the blHas fallback and the backfill
+     *  bound: min(storage.length, size) — javap-verified on 26.3). The null
+     *  target reads false (the acmp never fires on a null — matches). The
+     *  FALSE direction on unusable offsets is the SAFE degrade: has()==false
+     *  lets the caller add a duplicate (vanilla structure stays
+     *  self-consistent; remove drops the first occurrence) — has()==true on a
+     *  missing entity would SKIP an add (the entity vanishes from the
+     *  section — a player-visible break). */
+    private static boolean blVanillaHas(Object list, Object e) {
+        try {
+            long oSt = O_BL_STORAGE;
+            long oSz = O_BL_SIZE;
+            if (oSt == -1 || oSz == -1) {
+                if (!blInitOffsets(list)) return false;
+                oSt = O_BL_STORAGE;
+                oSz = O_BL_SIZE;
+            }
+            Object[] storage = (Object[]) U.getObject(list, oSt);
+            int size = U.getInt(list, oSz);
+            if (storage == null || size <= 0) return false;
+            int bound = Math.min(storage.length, size);
+            for (int i = 0; i < bound; i++) {
+                if (storage[i] == e) return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            BL_OFF = true;
+            blFails++;
+            lastError = System.nanoTime();
+            lastErrorText = "blHash: " + t;
+            return false;
+        }
+    }
+
+    /** The woven has(E) body: the side-index read, the exact vanilla scan on
+     *  any anomaly (the set is trusted only while the probes maintain it —
+     *  BL_OFF or an untracked list routes the scan). The read rides the list
+     *  monitor against the probe writers (chunk load tasks may not be
+     *  server-thread — the monitor makes the order exact either way). */
+    public static boolean blHas(Object list, Object e) {
+        if (e == null) return false;
+        if (!BLHASH_ON || BL_OFF || list == null) return blVanillaHas(list, e);
+        try {
+            java.util.Set<Object> s = BL_MEMBERS.get(list);
+            if (s == null) {
+                blHasScan++;
+                return blVanillaHas(list, e);
+            }
+            boolean hit;
+            synchronized (list) {
+                hit = s.contains(e);
+            }
+            if (hit) blHasFast++; else blHasScan++;
+            return hit;
+        } catch (Throwable t) {
+            blFail(t);
+            return blVanillaHas(list, e);
+        }
+    }
+
+    /** The woven add(E) prefix: the membership maintenance + the one-time
+     *  backfill. The probe runs BEFORE the vanilla append, so the backfill
+     *  (the pre-arm storage scan) plus the explicit add covers the post-add
+     *  membership exactly (the append is unconditional — javap). */
+    public static void blAddProbe(Object list, Object e) {
+        if (e == null || list == null || !BLHASH_ON || BL_OFF) return;
+        try {
+            java.util.Set<Object> s = BL_MEMBERS.get(list);
+            if (s == null) {
+                synchronized (list) {
+                    s = BL_MEMBERS.get(list);
+                    if (s == null) {
+                        java.util.Set<Object> fresh = java.util.Collections.newSetFromMap(
+                                new java.util.IdentityHashMap<>());
+                        long oSt = O_BL_STORAGE;
+                        long oSz = O_BL_SIZE;
+                        if (oSt == -1 || oSz == -1) {
+                            if (!blInitOffsets(list)) return;
+                            oSt = O_BL_STORAGE;
+                            oSz = O_BL_SIZE;
+                        }
+                        Object[] storage = (Object[]) U.getObject(list, oSt);
+                        int size = U.getInt(list, oSz);
+                        if (storage != null && size > 0) {
+                            int bound = Math.min(storage.length, size);
+                            for (int i = 0; i < bound; i++) {
+                                Object o = storage[i];
+                                if (o != null) fresh.add(o);
+                            }
+                        }
+                        BL_MEMBERS.put(list, fresh);
+                        blBackfill++;
+                        s = fresh;
+                    }
+                }
+            }
+            synchronized (list) {
+                s.add(e);
+            }
+            blAdds++;
+        } catch (Throwable t) {
+            blFail(t);
+        }
+    }
+
+    /** The woven remove(E) prefix: the membership drop. The vanilla body
+     *  keeps its exact arraycopy shift; the set drop is exact for the
+     *  no-duplicates storage (the has()-guarded add call site — javap).
+     *  A remove on an untracked list no-ops (the set is absent -> blHas
+     *  routes the scan for that list until its first tracked add). */
+    public static void blRemoveProbe(Object list, Object e) {
+        if (e == null || list == null || !BLHASH_ON || BL_OFF) return;
+        try {
+            java.util.Set<Object> s = BL_MEMBERS.get(list);
+            if (s != null) {
+                synchronized (list) {
+                    s.remove(e);
+                }
+            }
+            blRemoves++;
+        } catch (Throwable t) {
+            blFail(t);
+        }
+    }
+
+    private static void blFail(Throwable t) {
+        BL_OFF = true; // the side-index is untrusted from now on — the scan owns has()
+        blFails++;
+        lastError = System.nanoTime();
+        lastErrorText = "blHash: " + t;
     }
 
     /** L38f: LivingEntity.die(DamageSource) prefix. javap-verified 26.3:
