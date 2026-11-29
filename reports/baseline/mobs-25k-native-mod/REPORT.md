@@ -6,31 +6,31 @@ Server: `26.3-270-98df9e0 (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 25065 -> 25053) |
+| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 25058 -> 25053) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 22.828 / 43.552 / 107.289 / 176.825 |
-| MSPT mean, ms | 30.356 |
+| MSPT p50 / p90 / p99 / max, ms | 20.196 / 42.635 / 115.462 / 210.934 |
+| MSPT mean, ms | 28.475 |
 | TPS estimate (1000/p50) | 20.0 |
-| heap used / max, MB | 1319.3 / 4096.0 |
+| heap used / max, MB | 1417.9 / 4096.0 |
 | measured ticks | 600 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 4.57% | `dev.planeta9091.centities.CeHooks.ttlCachedPath(Entity, int, boolean) line: 17150` |
-| 2 | 4.45% | `dev.planeta9091.centities.CeHooks.nativeMobBoundary(Level) line: 14494` |
-| 3 | 2.24% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.CRC.updateCRC(int) line: 119` |
-| 4 | 2.15% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 5 | 1.96% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 17428` |
-| 6 | 1.90% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
-| 7 | 1.81% | `dev.planeta9091.centities.CeHooks.spawnerCreateState$(int, Object, Object, Object, boolean) line: 15870` |
-| 8 | 1.69% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 11283` |
-| 9 | 1.69% | `sun.misc.Unsafe.getByte(Object, long) line: 279` |
-| 10 | 1.60% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 742` |
-| 11 | 1.41% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() line: 122` |
-| 12 | 1.26% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
-| 13 | 0.95% | `net.minecraft.world.entity.Mob.isPersistenceRequired() line: 1308` |
-| 14 | 0.77% | `net.minecraft.world.entity.Entity.getPassengers() line: 4812` |
-| 15 | 0.68% | `net.minecraft.world.entity.Entity.setPosRaw(double, double, double, boolean) line: 5219` |
+| 1 | 4.73% | `dev.planeta9091.centities.CeHooks.ttlCachedPath(Entity, int, boolean) line: 17180` |
+| 2 | 3.67% | `dev.planeta9091.centities.CeHooks.nativeMobBoundary(Level) line: 14524` |
+| 3 | 1.97% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
+| 4 | 1.94% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
+| 5 | 1.91% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 6 | 1.85% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 742` |
+| 7 | 1.50% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.CRC.updateCRC(int) line: 119` |
+| 8 | 1.50% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() line: 122` |
+| 9 | 1.50% | `dev.planeta9091.centities.CeHooks.spawnerCreateState$(int, Object, Object, Object, boolean) line: 15900` |
+| 10 | 1.44% | `sun.misc.Unsafe.getByte(Object, long) line: 279` |
+| 11 | 1.19% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 11313` |
+| 12 | 0.78% | `net.minecraft.world.entity.Mob.isPersistenceRequired() line: 1308` |
+| 13 | 0.69% | `java.lang.invoke.VarHandleReferences$FieldInstanceReadOnly.getVolatile(VarHandle, Object) line: 99` |
+| 14 | 0.69% | `net.minecraft.world.entity.Mob.getLeashData() line: 1487` |
+| 15 | 0.69% | `net.minecraft.world.entity.Entity.setPosRaw(double, double, double, boolean) line: 5186` |
 
