@@ -4039,3 +4039,54 @@ Task ID: 29 addendum 31 — the WALL-ASSAULT round 3 (the B14 liveness hunt:
   0d97aafe (the inert head) lands as the honest inert-read datapoint; the
   OTHER O_ACC_ID consumers (the flagR/conv gates ride their own fallbacks)
   are the NEXT surface hunt's named targets — the record fact opens them.
+Task ID: 29 addendum 32 — the B14d GATE (46270298795, the 7d6a2483
+  record-fix head, ~2h35m) PASS all five — AB-PAIRED-GATE: PASS.
+- The honest per-flight reads (margin 1.05, NO cross-flight claims):
+    items-100k        off [93.44, 90.62, 90.16] on [24.90, 22.87, 27.83]
+                      med 90.62/24.90 = 0.275 PASS
+    mobs-25k          off [867.28] on [462.29] med 867.28/462.29 = 0.533 PASS
+    mixed-150k        off [4157.36] on [61.12] med 4157.36/61.12 = 0.015 PASS
+    spread-100k       off [493.28, 507.56, 521.28] on [45.79, 46.65, 46.25]
+                      med 507.56/46.25 = 0.091 PASS — the FOURTH
+                      consecutive sub-0.100 paired spread read
+    mobs-despawn-10k  off [108.66, 101.71, 98.09] on [13.03, 11.91, 13.59]
+                      med 101.71/13.03 = 0.128 PASS pop off=10013 on=10015
+                      delta=2 OK
+- The iget counters at gate scale (the L172d proof): igetArm=103/0 on ALL
+  151 hook lines across every leg (the arm woven + the fallback NEVER
+  taken); the ON items-related legs read igetFast 9,655,260 / 9,578,889 /
+  9,423,345 (items/mixed/spread-on) + 986,616 / 99,730 / 99,122 (the
+  consult-side legs), igetBelt the EXACT 1/1024 cadence (9655260/1024 =
+  9429 ✓), igetFails=0, igetResync=0, IGET_OFF=0 everywhere — the belt
+  never mismatched across ~30M identity judges in the gate alone. The
+  fresh profile legs (7d6a2483): items 14,495,129/14,156, spread
+  617,595/604, mobs 33,814/34 — all fails=0.
+- The inert-head gate (46261445221, 0d97aafe, the L172d-fix-less head)
+  ALSO PASS all five: items 112.36/33.02=0.294, mixed 7736.31/97.74=0.013,
+  mobs 890.15/782.12=0.879, despawn 111.08/16.73=0.151, spread
+  584.81/55.02=0.094 — the honest inert-config read (the record fix rides
+  76392d47+, not that head; the per-flight noise swings both tables — no
+  causal claims).
+- The push flights on 76392d47 (the record-fix head): parity
+  PARITY-A-B-GATE PASS 12/12 bit-identical (seed 4242, desync=0 x152), e2e
+  OK, module OK; the gate head 7d6a2483 is the worklog-only delta on top.
+- The structural read (the profile-vs-profile, the honest shape): the B13
+  vanilla SynchedEntityData chain (getItem :49 3.26% #3 + DataItem.getValue
+  :216 0.94% + ItemEntity.getItem :513 1.07% ≈ 5.3% with the map-lookup
+  share) is GONE from the B14d top-20 entirely; the woven body's own cost
+  reads Unsafe.getObject igetMirror :386 1.90% + :392 0.22% ≈ 2.12% (the
+  plain-load replay + the amortized belt) — the net ≈ −3.2% of the items
+  ON tick; the remove-scan indexOf leaf 0.98% #11 (2.83% at the B13 gate).
+- The walls after the cut (the conservative per-flight math): items
+  s* = 1 − 0.100·90.62/24.90 = 63.6% vs the module-side max ~40% (dev
+  inclusive 34.6% + the module-surface vanilla); mobs s* = 81.2% vs
+  ~10-12%; despawn s* = 21.9% vs ~2-3% — the 0.100 targets stay
+  structurally out of reach on these denominators, the walls stand;
+  spread (0.091) and mixed (0.015) met.
+- NEXT: the surface hunt reads the fresh B14d profiles at caller depth
+  (the Unsafe.getObject 5.00% #1 split: iget 2.12 / quietFuseDelta 1.11 /
+  isMergableMirror 0.63 / canHold$ 0.35 — the walk bridge floor); the
+  record fact is now the LEDGER for every accessor read (the flagR/edv
+  layers already ride id()); the b13 bl-hash + b14 iget cuts are the era's
+  two wall-assault cuts; the gate dispatch cycle continues on any landed
+  cut; no speculative cuts.
