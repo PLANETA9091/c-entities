@@ -3840,3 +3840,89 @@ Task ID: 29 addendum 29 — the B13 GATE (46245188795, the 7ffc5dc5 bl-hash
   the fresh profiles for the remaining remove-scan (the 1.86% share) and
   the SynchedEntityData cluster (2.46%+2.91% caller) callers; no
   speculative cuts; the gate dispatch cycle continues on any landed cut.
+Task ID: 29 addendum 30 — the WALL-ASSAULT round 2 (the L172 IGET cut, the
+  B13-profile surface hunt, no cross-flight claims).
+- The user order: "пробивай дальше стены". The round opened with the four
+  fresh B13-gate profile artifacts pulled back from the CI (spread
+  15303712857 / despawn 15303128742 / items 15303108808 / mobs 15303783467,
+  the 7ffc5dc5 head, 5220/2829/3924/13382 ExecutionSamples) and re-read at
+  the caller depth the addendum-29 NEXT named.
+- THE REMOVE-SCAN SURFACE RESOLVED — DEAD: the remaining indexOf leaf
+  (items 2.83% #4) is 95.8% BasicEntityList.remove(Entity) :456 via
+  EntityCollectionBySection.removeEntity :509 <- ChunkEntitySlices :301/:317
+  <- EntityLookup.removeEntity :487 — the removals are for PRESENT members
+  (the owning section list; the miss rate ~0), so the O(1) miss-skip shape
+  has nothing to serve; the exact order-preserving shift keeps the scan
+  (the addendum-28 proof stands — the structural floor of the array
+  storage).
+- THE SYNCHEDENTITYDATA CLUSTER SURFACE RESOLVED — THE CUT: the 4.33%
+  target is ItemEntity.getItem() :513 1.07% + SynchedEntityData.getItem
+  :49 3.26% + DataItem.getValue :216 0.87% under the vanilla playerTouch
+  pickup (ItemEntity.getItem is the accessor EVERY caller rides — the
+  pickup, the harness CraftItem reads, the walk consults). The L172 IGET
+  CUT landed this round (the second wall-assault cut of the era):
+    - the javap proof chain (26.3): getItem() = getEntityData();
+      getstatic DATA_ITEM; get(); checkcast; areturn; get() =
+      getItem(accessor).getValue(); getItem(accessor) =
+      itemsById[accessor.id()] (getfield/aaload); getValue() = value
+      (getfield/areturn); EntityDataAccessor is a FINAL RECORD — id() IS
+      the field, no override can diverge.
+    - the woven body (replace_body, the typed bridge descriptor
+      (Lnet/minecraft/world/entity/item/ItemEntity;)Lnet/minecraft/world/
+      item/ItemStack; — the level_spec shape, javap-verified): the
+      plain-load replay of the SAME hops — entityData via the SAME virtual
+      getEntityData() vanilla calls, itemsById by the NAME-resolved offset,
+      the DATA_ITEM static read FRESH per call (exact even under a
+      pathological post-arm reassignment), the accessor id by offset
+      (final record), the array slot, the value field. NO cached value —
+      every writer (setItem, ctors, packet sync, plugins) is visible to
+      the next read by construction.
+    - the belt: every 1024th fast call also runs the exact vanilla chain
+      (sd.get(fresh accessor)) and identity-compares — a mismatch flips
+      IGET_OFF and igetVanilla routes the exact chain forever (the safe
+      direction; the belt's own read returned for that call). The
+      bounds/null checks route the exact chain per call (the natural
+      NPE/AIOOBE semantics preserved — a vanilla throw stays a throw).
+    - igetVanilla: the exact vanilla chain (the fresh static read + get());
+      the arm-less tail (initIgetMirror latched retry, then reflection)
+      is unreachable-in-practice (the body only serves when the precompute
+      ran initMergeMirror -> initIgetMirror).
+    - the kill switch: centities.igetmirror=false keeps the woven body
+      inert (the exact chain always). The iget= counter segment on the
+      hook line (igetFast/igetBelt/igetFails/igetResync + the IGET_OFF
+      bit) — the counters stay the judge.
+    - the arm: initIgetMirror rides initMergeMirror's tail (its own
+      failure domain); the replace_body step is BEST-EFFORT in
+      precompute_item (a refusal keeps the vanilla body, the tick guards
+      ride unchanged); the bridge carries the SAME precomputed bytes the
+      hurtServer/setItem/pickupDelay prefixes ride (both serve paths: the
+      pre-arm retransform list + the post-arm byte hook).
+    - local proof: javac EXIT=0 on the 107-jar classpath
+      (paper-boot/paper-26.3.jar + mojang_26.3.jar + the libraries walk).
+- THE OTHER FRESH SURFACES (the honest reads): the items AABB/getEntities
+  cluster (5.86% matched) rides the module's own mirror :2428 -> the
+  vanilla EntityLookup.getEntities callee — the box test IS the semantics,
+  no provable skip; canHold$ ~2% is the L171 memoized floor already; the
+  despawn leg: the Watchdog sampler rows 11.8% + bzip2 3.9% (measurement
+  noise) + the chunk-gen cluster ~6.7% (StaticCache2D/getChunkHolder/
+  PalettedContainer/StarLight) own the row, the module leaves ttlCachedPath
+  0.67 + Unsafe.putInt 0.95; the mobs leg: the vanilla AI machinery
+  (PalettedContainer 1.34/AttributeMap 1.08/WrappedGoal 0.94/EnumMap 0.75)
+  owns the denominator, the module fastQuery 3.28 + mobTravelNative 2.92;
+  spread: tickListForEach :11038 9.08 + the Unsafe bridge leaves — the row
+  is MET (0.092, the third consecutive sub-0.100).
+- THE WALL MATH ON THE FRESH FLIGHT (conservative, per-flight): items
+  s* = 1 - 0.100*88.97/24.38 = 63.51% vs the module-side max ~40%
+  (dev-inclusive 34.61% + the module-surface vanilla — the remove-scan
+  2.96 + the mirror callees); mobs s* = 82.17% vs ~10-12%; despawn
+  s* = 11.84% vs ~2-3% — the 0.100 targets stay structurally out of reach
+  on these denominators, the walls stand; spread/mixed met. The L172 cut
+  squeezes the reachable surface (~4.13% of the items ON tick is the
+  theoretical max read).
+- NEXT: push this head, dispatch the ab-paired gate (armed, MOBW=1) + the
+  4 profiles — the next round reads the fresh table vs
+  0.274/0.561/0.015/0.092/0.114 (no cross-flight claims) + the iget=
+  counter segment (igetFast>0, igetBelt>0, igetFails=0, igetResync=0,
+  IGET_OFF=0) + the items getItem-leaf collapse read; a red
+  PARITY-GATE/ORDER-MISMATCH/TLO-MISMATCH reads the diverge line as-is,
+  no rollback.

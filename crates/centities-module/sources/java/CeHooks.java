@@ -2,6 +2,7 @@ package dev.planeta9091.centities;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -257,6 +258,148 @@ public final class CeHooks {
     public static volatile long blHasFast = 0, blHasScan = 0, blBackfill = 0,
             blAdds = 0, blRemoves = 0, blFails = 0;
     private static volatile long O_BL_STORAGE = -1, O_BL_SIZE = -1;
+
+    // ------------------------------------------------------------------
+    // L172: the iget floor — the woven ItemEntity.getItem() body (b14).
+    // The B13-gate items leg (7ffc5dc5) put the vanilla SynchedEntityData
+    // read chain at 4.13% of the ON tick: ItemEntity.getItem() :513 1.07%
+    // + SynchedEntityData.getItem :49 3.26% + DataItem.getValue :216 0.87%
+    // under the vanilla playerTouch pickup — getItem() is the accessor
+    // EVERY caller rides (the pickup path, the harness CraftItem reads,
+    // the walk consults, the remaining VANILLA_NEXT ticks).
+    //
+    // javap (26.3) — the vanilla body is exactly:
+    //   getItem(): getEntityData(); getstatic DATA_ITEM; get(); checkcast; areturn
+    //   get():     getItem(accessor).getValue()
+    //   getItem(): itemsById[accessor.id()]        (getfield/aaload)
+    //   getValue(): value                          (getfield/areturn)
+    //   EntityDataAccessor is a FINAL RECORD (javap) — id() IS the field;
+    //   no override can diverge.
+    // The woven body replays the SAME hops as plain loads (no dispatch
+    // frames): entityData via the SAME virtual getEntityData() vanilla
+    // calls, itemsById by offset (resolved by NAME at arm), the DATA_ITEM
+    // static read FRESH per call (the getstatic — exact even under a
+    // pathological post-arm static reassignment), the accessor id by
+    // offset (final record), the array slot, the value field.
+    // STRUCTURAL EXACTNESS: the fast path reads the same fields the
+    // vanilla chain reads, on the same thread — there is no cached value
+    // to go stale; every writer (setItem, the ctors, packet sync, a
+    // plugin's SynchedEntityData call) is visible to the next read by
+    // construction. The belt: every 1024th fast call ALSO runs the exact
+    // vanilla chain (sd.get(fresh accessor)) and identity-compares — a
+    // mismatch means the mirror model drifted from the jar reality
+    // (offset drift, reassignment): IGET_OFF flips and igetVanilla routes
+    // the exact chain forever (the safe direction — the belt's own read
+    // is returned for that call). The bounds/null checks route the exact
+    // chain per call — the natural NPE/AIOOBE semantics preserved through
+    // it (a vanilla throw stays a throw, just from the fallback hop).
+    // centities.igetmirror=false keeps the woven body inert (the exact
+    // chain always).
+    // ------------------------------------------------------------------
+    public static final boolean IGET_ON =
+            !"false".equals(System.getProperty("centities.igetmirror", "true"));
+    public static volatile boolean IGET_OFF = false;
+    public static volatile long igetFast = 0, igetBelt = 0, igetFails = 0,
+            igetResync = 0;
+    private static volatile long O_DI_STATIC_OFF = -1;
+    private static volatile Object O_DI_STATIC_BASE;
+    private static volatile boolean IGET_ARM_TRIED = false;
+    private static volatile
+            net.minecraft.network.syncher.EntityDataAccessor<net.minecraft.world.item.ItemStack>
+            ITEM_ACCESSOR;
+
+    /** L172 arm: the DATA_ITEM static base/offset + the accessor object.
+     *  Its own failure domain — the merge mirror's outcome never gates it. */
+    @SuppressWarnings("unchecked")
+    public static void initIgetMirror() {
+        if (IGET_ARM_TRIED) return;
+        IGET_ARM_TRIED = true;
+        try {
+            java.lang.reflect.Field f;
+            f = ItemEntity.class.getDeclaredField("DATA_ITEM");
+            f.setAccessible(true);
+            Object base = U.staticFieldBase(f);
+            long off = U.staticFieldOffset(f);
+            Object fa = U.getObject(base, off);
+            if (fa instanceof net.minecraft.network.syncher.EntityDataAccessor<?>) {
+                O_DI_STATIC_BASE = base;
+                O_DI_STATIC_OFF = off;
+                ITEM_ACCESSOR = (net.minecraft.network.syncher.EntityDataAccessor<net.minecraft.world.item.ItemStack>) fa;
+            } else {
+                O_DI_STATIC_OFF = -1;
+                O_DI_STATIC_BASE = null;
+                ITEM_ACCESSOR = null;
+            }
+        } catch (Throwable t) {
+            lastError = System.nanoTime();
+            lastErrorText = "initIgetMirror: " + t;
+            O_DI_STATIC_OFF = -1;
+            O_DI_STATIC_BASE = null;
+            ITEM_ACCESSOR = null;
+        }
+    }
+
+    /** L172: the woven getItem() body — the javap-exact plain-load replay
+     *  of the vanilla SynchedEntityData chain, belt-judged. */
+    @SuppressWarnings("unchecked")
+    public static net.minecraft.world.item.ItemStack igetMirror(ItemEntity e) {
+        SynchedEntityData sd = e.getEntityData();
+        if (IGET_ON && !IGET_OFF && O_ED_ITEMS >= 0 && O_ACC_ID >= 0
+                && O_DI_STATIC_OFF >= 0 && O_DI_STATIC_BASE != null) {
+            try {
+                Object[] items = (Object[]) U.getObject(sd, O_ED_ITEMS);
+                Object acc = U.getObject(O_DI_STATIC_BASE, O_DI_STATIC_OFF);
+                int id = U.getInt(acc, O_ACC_ID);
+                if (items != null && id >= 0 && id < items.length) {
+                    Object di = items[id];
+                    if (di != null) {
+                        Object val = U.getObject(di, O_DI_VALUE);
+                        if ((igetFast++ & 1023) == 0) {
+                            Object beltAcc = U.getObject(O_DI_STATIC_BASE, O_DI_STATIC_OFF);
+                            Object beltVal = sd.get(
+                                    (net.minecraft.network.syncher.EntityDataAccessor) beltAcc);
+                            igetBelt++;
+                            if (beltVal != val) {
+                                igetResync++;
+                                IGET_OFF = true;
+                                return (net.minecraft.world.item.ItemStack) beltVal;
+                            }
+                        }
+                        return (net.minecraft.world.item.ItemStack) val;
+                    }
+                }
+            } catch (Throwable t) {
+                igetFails++;
+                IGET_OFF = true;
+            }
+        }
+        return igetVanilla(e);
+    }
+
+    /** L172 fallback: the exact vanilla chain (javap-verified) — the fresh
+     *  DATA_ITEM static read + the get() walk. Every guard routes here. */
+    @SuppressWarnings("unchecked")
+    private static net.minecraft.world.item.ItemStack igetVanilla(ItemEntity e) {
+        SynchedEntityData sd = e.getEntityData();
+        if (O_DI_STATIC_OFF >= 0 && O_DI_STATIC_BASE != null) {
+            Object acc = U.getObject(O_DI_STATIC_BASE, O_DI_STATIC_OFF);
+            if (acc instanceof net.minecraft.network.syncher.EntityDataAccessor<?> a) {
+                return (net.minecraft.world.item.ItemStack) sd.get(
+                        (net.minecraft.network.syncher.EntityDataAccessor<net.minecraft.world.item.ItemStack>) a);
+            }
+        }
+        if (ITEM_ACCESSOR == null) initIgetMirror();
+        if (ITEM_ACCESSOR != null) return sd.get(ITEM_ACCESSOR);
+        try {
+            java.lang.reflect.Field f = ItemEntity.class.getDeclaredField("DATA_ITEM");
+            f.setAccessible(true);
+            Object o = f.get(null);
+            return (net.minecraft.world.item.ItemStack) sd.get(
+                    (net.minecraft.network.syncher.EntityDataAccessor<net.minecraft.world.item.ItemStack>) o);
+        } catch (Throwable t) {
+            throw new IllegalStateException("c-entities iget: DATA_ITEM unresolvable", t);
+        }
+    }
     // L182 SLOT-CAP DIET: every id&mask-keyed slot array was sized 1 << 22
     // (4,194,304 slots — a 4M-entity id-lifetime) while the heaviest scenario
     // indexes ~150k entities: ~756MB of live zero-initialized statics (TT_REF
@@ -639,6 +782,8 @@ public final class CeHooks {
             lastErrorText = "initMergeMirror: " + t;
             MERGP_ON = false;
         }
+        // L172: the iget floor arm — its own failure domain.
+        initIgetMirror();
     }
 
     // ---- L41 merge max-stack pre-resolution -------------------------------
@@ -1937,6 +2082,8 @@ public final class CeHooks {
                 + " wakes=" + wakesDelta + "/" + wakesBox + "/" + wakesSelf
                 + " bl=" + blHasFast + "/" + blHasScan + "/" + blAdds + "/" + blRemoves
                 + "/" + blBackfill + "/" + blFails + "/" + (BL_OFF ? 1 : 0)
+                + " iget=" + igetFast + "/" + igetBelt + "/" + igetFails
+                + "/" + igetResync + "/" + (IGET_OFF ? 1 : 0)
                 + " restF=" + restFailGround + "/" + restFailDelay + "/" + restFailAge
                 + "/" + restFailFluid + "/" + restFailVel + "/" + restFailChurn
                 + " merge=" + mergeChecks + "/" + mergeSelf + "/" + mergeFast

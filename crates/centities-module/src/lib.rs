@@ -1850,6 +1850,28 @@ fn precompute_item(loader: jni::jobject) {
                     );
                 }
             }
+            // L172: the iget floor — replace getItem()'s body with the
+            // javap-exact plain-load replay (the B13-gate items leg put the
+            // vanilla SynchedEntityData chain at 4.13% of the ON tick under
+            // the pickup). Best-effort: a refusal keeps the vanilla body;
+            // the woven body's own guards route the exact chain (the
+            // IGET_OFF latch — the safe direction).
+            match cplug_sdk::jni_util::with_attached(|env| {
+                cplug_sdk::asm::replace_body(env, loader, &b, &item_iget_spec())
+            }) {
+                Some(Some(b3)) if !b3.is_empty() => {
+                    b = b3;
+                    IGET_WOVEN.store(true, Ordering::Release);
+                    cplug_sdk::log::info(
+                        "[c-entities] precomputed ItemEntity iget floor (L172)",
+                    );
+                }
+                _ => {
+                    cplug_sdk::log::info(
+                        "[c-entities] iget floor refused — vanilla getItem kept (arm continues)",
+                    );
+                }
+            }
             if let Ok(mut pc) = PRECOMPUTED.lock() {
                 pc.insert(ITEM_ENTITY_CLASS, b);
             }
@@ -5047,6 +5069,26 @@ fn basic_list_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
             cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
             cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
         ],
+    }
+}
+
+// L172: the iget floor target — ItemEntity.getItem() replace_body. The
+// bridge is TYPED (the level_spec shape): the helper emits
+// `invokestatic CeHooks.igetMirror(ItemEntity)ItemStack` and COMPUTE_FRAMES
+// rebuilds the stack map. The Java body is the javap-exact plain-load
+// replay of the SynchedEntityData chain (belt-judged, IGET_OFF latch —
+// see the L172 block in CeHooks). Best-effort: a refusal keeps the
+// vanilla body; the tick guards ride unchanged.
+static IGET_WOVEN: AtomicBool = AtomicBool::new(false);
+
+fn item_iget_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "getItem",
+        method_desc: "()Lnet/minecraft/world/item/ItemStack;",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "igetMirror",
+        bridge_desc: "(Lnet/minecraft/world/entity/item/ItemEntity;)Lnet/minecraft/world/item/ItemStack;",
+        args: &[cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' }],
     }
 }
 
