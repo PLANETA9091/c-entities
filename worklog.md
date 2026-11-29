@@ -3970,3 +3970,72 @@ Task ID: 29 addendum 31a — the B14 liveness read (the iget floor INERT on
   (the fastest read) -> the igetArm bits name the failure -> the fix rides
   the bits, not a guess; the gate 46261445221 on 0d97aafe (the inert head)
   still runs and lands as the honest inert-head read.
+Task ID: 29 addendum 31 — the WALL-ASSAULT round 3 (the B14 liveness hunt:
+  the inert read, the L172b/c diagnostics, the RECORD discovery, the L172d
+  fix, the liveness proof; no cross-flight claims).
+- THE B14 INERT READ (the 0d97aafe head): the four fresh profile legs read
+  iget=0/0/0/0/0 with the vanilla SynchedEntityData chain ALIVE on the
+  items leg (getItem :49 2.55% #5, playerTouch :421 0.96%) — the L172 cut
+  was inert. The run-to-file map correction (the API lists newest-first)
+  documented; the honest reads re-anchored on the in-log scenario strings.
+- THE DIAGNOSTICS (b14b/b14c, the honest engineering): the local probe
+  (scripts/iget_probe) reproduced the FULL precompute chain (the 3 guards
+  + the iget replace_body — delta=+214, the igetMirror bridge in the pool)
+  and the output VERIFIED in jdk-25 — the helper + the spec + the
+  serialization all work on the jar bytes; the helper's silent-passthrough
+  shape (SdkAsmHelper$1.visitMethod returns the unwrapped visitor on a
+  name/desc miss) + the invisible failure paths (the arm log::info never
+  reaches the CI sink; a helper throw rides dropped stderr) named the
+  instrumentation: CeHooks.igetArm bitfield (bit0/1 the stash has the
+  name/desc, bit2 the weave applied, bit3 the helper null/empty, bit4 the
+  silent passthrough, bit5/6 the post-guard input). The first read:
+  igetArm=103 — THE WEAVE APPLIED at the arm (bit2 set, no passthrough, no
+  throw) while iget=0 persisted — the bytes woven, the running class
+  vanilla... until the jfr settled it: the fresh items jfr (the
+  SynchedEntityData caller chains) read ItemEntity.getItem ->
+  CeHooks.igetMirror :389 -> igetVanilla :400 -> the exact vanilla chain
+  (1.36% inclusive) — THE WOVEN BODY WAS RUNNING AND ROUTING THE FALLBACK
+  ON EVERY CALL (the exactness design held — the output correct — but the
+  fast path never opened). The second bitfield (CeHooks.igetGate, sampled
+  once on the first fallback): igetArm=103/245 — every conjunct set EXCEPT
+  bit3 O_ACC_ID.
+- THE RECORD DISCOVERY (the L172d root cause): EntityDataAccessor became a
+  RECORD in 26.3 (javap: public final class ... extends java.lang.Record)
+  — sun.misc.Unsafe.objectFieldOffset REFUSES record classes (the
+  AccIdProbe proof: UnsupportedOperationException "can't get field offset
+  on a record class") — O_ACC_ID could NEVER resolve since the record
+  change, the iget gate was false on every call, and the L27 note's
+  "the typed gates fall back to the get() chain" was the dead-catch shape
+  hiding it. THE FIX: the fast path reads the id through the accessor's
+  OWN id() — the EXACT hop the vanilla getItem(accessor) makes (javap
+  invokevirtual id:()I), a monomorphic virtual on the final record (no
+  override can exist), JIT-inlined to the same field load; the O_ACC_ID
+  conjunct dropped from the gate (dead on records); the 1024 belt stays
+  the exactness arbiter.
+- THE LIVENESS PROOF (the 76392d47 items profile leg, ~20min): igetFast
+  13,167,861 calls, igetBelt 12,860 (the 1/1024 cadence EXACT:
+  13,167,861/1024 = 12,861), igetFails=0, igetResync=0, IGET_OFF=0,
+  igetGate=0 (the fallback NEVER taken — the fast path serves everything)
+  — the belt never mismatched across 13.17M identity judges.
+- THE LEAF COLLAPSE (the structural evidence): the B13 vanilla chain
+  (getItem :49 3.26% #3 + DataItem.getValue :216 0.94% + ItemEntity.getItem
+  :513 1.07% ≈ 5.3% with the HashMap.getNode share) is GONE from the B14d
+  top-20 entirely; the top leaves are now the module bridge loads
+  (Unsafe.getObject 5.00 #1 — the iget fast-path loads folded in) + the
+  vanilla-shared tails (AABB.intersects 4.81, the walk driver :11235 3.96,
+  itemTickFlush :10014 3.80, getBoundingBox 1.84, the pickup playerTouch
+  1.30, the remove-scan indexOf 0.98 #11 — down from 1.87). The per-flight
+  ratio read rides the gate (the honest margin rule — no profile-to-gate
+  claims).
+- The b14b push-flight red pair (the bits name-mismatch E0425, 7 errors)
+  caught by the LOCAL cargo check after the rustup 1.100.1 minimal
+  toolchain install (the stack rebuild the recycled sandbox needed); the
+  serve-path replica test (tests/patch_iget_serve) proves the six prefix
+  splices survive the iget-woven bytes (the bridge intact, the JVM verify
+  passes) — the whole transform chain is locally proven end-to-end.
+- NEXT: the gate + the 4 profiles dispatch on 76392d47 — the next round
+  reads the fresh table vs 0.274/0.561/0.015/0.092/0.114 (no cross-flight
+  claims) + the iget= counters at gate scale; the gate 46261445221 on
+  0d97aafe (the inert head) lands as the honest inert-read datapoint; the
+  OTHER O_ACC_ID consumers (the flagR/conv gates ride their own fallbacks)
+  are the NEXT surface hunt's named targets — the record fact opens them.
