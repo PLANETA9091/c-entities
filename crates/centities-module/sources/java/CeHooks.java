@@ -60,7 +60,14 @@ public final class CeHooks {
     /** Kill switch. Flipped to false by any anomaly; never re-armed in-process. */
     public static volatile boolean ACTIVE = false;
 
-    public static volatile long queriesFast = 0, queriesMirror = 0;
+    // b16: PLAIN (per query, the fastQuery leaf 2.83% of the fresh mobs ON
+    // leg) — the L15b store floor: the volatile putstatic pair is NOT a
+    // vanilla hop. Written only on the server thread (the fast path itself
+    // refuses off-thread callers — mOffThread); the readers are the hooks@
+    // printer (the sync runTaskTimer = the same server thread) and the JNI
+    // verifier, which has tolerated eventual visibility on PLAIN counters
+    // (mergeChecks/itemChecks/tickListChecks) across the whole gate chain.
+    public static long queriesFast = 0, queriesMirror = 0;
     public static volatile long probesAdd = 0, probesRemove = 0, probesBox = 0;
     public static volatile long batchesFlushed = 0, batchEntries = 0;
     // Phase timings (nanos, cumulative): where the fast path spends time.
@@ -299,7 +306,13 @@ public final class CeHooks {
     public static final boolean IGET_ON =
             !"false".equals(System.getProperty("centities.igetmirror", "true"));
     public static volatile boolean IGET_OFF = false;
-    public static volatile long igetFast = 0, igetBelt = 0, igetFails = 0,
+    // b16: PLAIN (per call — the igetMirror leaf rides ItemEntity.getItem,
+    // 9.4-9.7M fast serves per items leg) — the L15b store floor: the
+    // volatile putstatic pair inside the woven body is NOT a vanilla hop
+    // (the vanilla chain = two plain loads, javap-exact). Written and read
+    // (the belt branch, stats()) only on the server thread; IGET_OFF stays
+    // volatile (the latch, not telemetry).
+    public static long igetFast = 0, igetBelt = 0, igetFails = 0,
             igetResync = 0;
     // L172b diagnostics: the arm-time bitfield the Rust side pushes after
     // the iget step (bit0 the stash has the "getItem" UTF8, bit1 the stash
@@ -486,7 +499,14 @@ public final class CeHooks {
     public static final boolean EDGET_ON =
             !"false".equals(System.getProperty("centities.edget", "true"));
     public static volatile boolean EDGET_OFF = false;
-    public static volatile long edFast = 0, edBelt = 0, edFails = 0,
+    // b16: PLAIN (per call — the edGetMirror leaf + its JIT-inlined shares
+    // under serverAiStep/getHealth/isAlive, up to 402M fast serves in the
+    // fresh mobs leg) — the L15b store floor: the volatile putstatic pair
+    // inside the woven body is NOT a vanilla hop (get = getItem(acc)
+    // .getValue(), two plain loads, javap-exact). Written and read (the
+    // belt branch, stats()) only on the server thread; EDGET_OFF stays
+    // volatile (the latch, not telemetry).
+    public static long edFast = 0, edBelt = 0, edFails = 0,
             edResync = 0;
     // L173 arm diagnostics: bit0 the stash has the "get" name UTF8, bit1
     // the stash has the erased desc UTF8, bit2 the post-step bytes carry
@@ -3806,7 +3826,11 @@ public final class CeHooks {
     private static boolean WALK_LVL_PROVEN = false;
     private static boolean WALK_LVL_CLIENT = false;
     public static volatile long walkLvlCaptures = 0;
-    public static volatile long walkLvlSkips = 0;
+    // b16: PLAIN (per dispatch visit — itemDispatchItem leaf 0.84% of the
+    // fresh items ON leg) — the L15b store floor; written/read only on the
+    // server thread. walkLvlCaptures stays volatile (once per walk — the
+    // capture stamp is not the per-item hot store).
+    public static long walkLvlSkips = 0;
     private static final int[] BATCH_GEN = new int[ARENA.length];
     // L100a: the id mirror of the ARENA — ARENA_ID[si] is the FULL id of the
     // entity ARENA[si] holds (0 when null). Every ARENA write pairs with an
@@ -7459,7 +7483,13 @@ public final class CeHooks {
     // The walk's own wid — resolved at the prep (the first live roster
     // entity's level), used by the walk-born belt events (the fuse bump).
     private static int WV_WALK_WID = -1;
-    public static volatile long wvPreps = 0, wvQuiet = 0, wvFast = 0, wvOvf = 0;
+    // b16: PLAIN (per item — wvQuiet 14.6M per items leg, the walk's
+    // per-visit verdict counters, tickListForEach leaf 10.24% self) — the
+    // L15b store floor: the volatile putstatic pair inside the walk body
+    // is NOT a vanilla hop. Written/read only on the server thread (the
+    // walk, the hooks@ printer); the async probeWake/probeAdd do NOT touch
+    // these (the WORLD_REV/bit word per-item reads stay as they were).
+    public static long wvPreps = 0, wvQuiet = 0, wvFast = 0, wvOvf = 0;
 
     /** B21: the belt append. Rare by construction (the stamp transitions
      *  and the external mutations); overflow drops the event and flags the

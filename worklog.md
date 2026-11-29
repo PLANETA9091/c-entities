@@ -4196,3 +4196,59 @@ Task ID: 29 addendum 34 — the B15 GATE (46286184770, the d9c58968 edget
   mirrors' two loads = the javap hop count); any NEXT cut needs a new
   javap-exact surface name, no speculative cuts; the gate dispatch cycle
   continues on any landed cut.
+
+Task ID: 29 addendum 35 — the wall-assault round 5: the b16 STORE-FLOOR
+  cut (the volatile telemetry counters) + the caller-depth surface hunt
+  executed on the fresh B15-era profile quartet.
+- The hunt (the addendum-34 NEXT executed verbatim): the four fresh ON-leg
+  JFRs pulled from the B15-gate-era profile flights (artifacts
+  15320258640/15320249492/15321090179/15320402718, all on the d9c58968
+  head, all ARMED, all fails=0), the caller-depth aggregation
+  (scripts/surface_hunt.py) re-named the remaining module-only extra per
+  fast serve: the PER-CALL VOLATILE COUNTER STORE PAIRS inside the woven
+  bodies — javap-exact, the vanilla chain is the two plain loads
+  (get = getItem(acc).getValue()), the volatile `putstatic <counter> :J`
+  rides EVERY serve and is NOT a vanilla hop. The volumes at gate scale:
+  edFast up to 401,991,211 in ONE mobs leg (402M volatile pairs), igetFast
+  9.4-9.7M per items leg, wvQuiet 14.6M per items leg (the walk body,
+  tickListForEach leaf 10.24% self), queriesFast the fastQuery leaf 2.83%
+  of the fresh mobs ON leg, walkLvlSkips the itemDispatchItem leaf 0.84%.
+  The cost class is the L15b MEASURED one (the mergeChecks precedent:
+  "a volatile add per call cost 1-2ms/tick on items-100k (100k merge
+  checks)" — 10-20ns per pair).
+- THE EXACTNESS LEDGER (why zero player-visible output difference):
+  every cut counter is written AND read only on the server thread — the
+  mirrors/walk/query/dispatch bodies run server-thread-only (the fast
+  path itself refuses off-thread callers — mOffThread); the hooks@
+  printer reads via the SYNC scheduler (runTaskTimer = the main thread,
+  BaselinePlugin.hookStats + the onTickEnd reads); the JNI verifier's
+  eventual-visibility tolerance is PRODUCTION-PROVEN (mergeChecks/
+  itemChecks/tickListChecks have been plain since L15b across the whole
+  gate chain — the same read_hook_counters reader); the cut set is in NO
+  cross-thread read list (lib.rs read_hook_counters enumerated — it reads
+  queriesFast/queriesMirror ONLY; iget/ed/wv/walkLvlSkips are read by
+  stats() and the belt arithmetic alone); the belt identity judge
+  (fast++ & 1023) is same-thread arithmetic — identical values, identical
+  cadence evidence. KEPT VOLATILE: IGET_OFF/EDGET_OFF (the latches),
+  probesAdd/probesRemove/probesBox (async-written — the walk comment:
+  "async probeWake/probeAdd can move them mid-walk"), CUR_TICK (the
+  native poll face), walkLvlCaptures (the per-walk capture stamp),
+  PUBLISH_SEQ/OVERSIZE_POP (the native coordination).
+- The javap field-flag read on the recompiled class: plain
+  igetFast/edFast/wvQuiet/queriesFast/walkLvlSkips; volatile
+  IGET_OFF/EDGET_OFF/probesAdd/walkLvlCaptures — exactly the design.
+- The gates: javac EXIT=0 (jdk-25, --release 17, the paper-boot CP + the
+  105-jar libraries tree), cargo check Finished (the build.rs javac gate;
+  the sandbox recycle note: work/paper-merged/paper-26.3.jar manifests
+  corrupt — PAPER_JAR rides work/paper-boot/paper-26.3.jar).
+- The dispatched gate: the ab-paired workflow_dispatch on this head —
+  the next round reads the fresh gate table vs the addendum-34 standings
+  (items 0.253, mobs 0.616, mixed 0.018, spread 0.094, despawn 0.132;
+  NO cross-flight claims).
+- The wall honesty: this cut shaves the module-side self only — the
+  three 0.100 walls (items s*=60.5% vs ~40%, mobs s*=83.8% vs ~10-12%,
+  despawn s*=24.0% vs ~2-3%) stay structurally out of reach on these
+  vanilla-owned denominators; spread/mixed stay met.
+- NEXT: read the fresh gate table; the surface hunt continues on the
+  gate-era profiles; any NEXT cut needs a new javap-exact surface name,
+  no speculative cuts.
