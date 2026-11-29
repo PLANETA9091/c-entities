@@ -6,31 +6,31 @@ Server: `26.3-265-26549c0 (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 24156 -> 24071) |
+| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 24157 -> 24130) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 502.226 / 592.364 / 699.165 / 828.049 |
-| MSPT mean, ms | 515.075 |
+| MSPT p50 / p90 / p99 / max, ms | 512.125 / 582.081 / 691.052 / 875.319 |
+| MSPT mean, ms | 519.901 |
 | TPS estimate (1000/p50) | 2.0 |
-| heap used / max, MB | 1716.8 / 4096.0 |
+| heap used / max, MB | 944.9 / 4096.0 |
 | measured ticks | 600 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 32.74% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 2 | 3.45% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
-| 3 | 2.15% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
-| 4 | 2.15% | `java.util.HashMap.getNode(Object) line: 586` |
-| 5 | 2.03% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 6 | 1.67% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
-| 7 | 1.61% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
-| 8 | 1.27% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 544` |
-| 9 | 1.09% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
-| 10 | 0.88% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
-| 11 | 0.76% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
-| 12 | 0.75% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
-| 13 | 0.70% | `java.util.AbstractCollection.containsAll(Collection) line: 310` |
-| 14 | 0.67% | `net.minecraft.world.item.ItemStack.getDamageValue() line: 574` |
-| 15 | 0.61% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
+| 1 | 32.44% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 2 | 3.28% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
+| 3 | 3.26% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
+| 4 | 2.31% | `java.util.HashMap.getNode(Object) line: 586` |
+| 5 | 2.08% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
+| 6 | 1.38% | `java.util.stream.MatchOps$MatchOp.evaluateSequential(PipelineHelper, Spliterator) line: 230` |
+| 7 | 1.23% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 544` |
+| 8 | 1.06% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
+| 9 | 1.01% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
+| 10 | 0.99% | `it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet$SetIterator.next() line: 989` |
+| 11 | 0.81% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
+| 12 | 0.81% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
+| 13 | 0.71% | `java.util.AbstractCollection.containsAll(Collection) line: 310` |
+| 14 | 0.71% | `net.minecraft.world.item.ItemStack.getDamageValue() line: 574` |
+| 15 | 0.69% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
 
