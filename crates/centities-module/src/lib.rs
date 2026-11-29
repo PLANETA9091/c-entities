@@ -1874,7 +1874,7 @@ fn precompute_item(loader: jni::jobject) {
             fn has_ascii(hay: &[u8], needle: &[u8]) -> bool {
                 hay.windows(needle.len()).any(|w| w == needle)
             }
-            let mut iget_bits: i32 = if has_ascii(&bytes, b"getItem") { 1 } else { 0 }
+            let mut bits: i32 = if has_ascii(&bytes, b"getItem") { 1 } else { 0 }
                 | if has_ascii(&bytes, b"()Lnet/minecraft/world/item/ItemStack;") { 2 } else { 0 }
                 | if has_ascii(&b, b"getItem") { 32 } else { 0 }
                 | if has_ascii(&b, b"()Lnet/minecraft/world/item/ItemStack;") { 64 } else { 0 };
