@@ -1319,7 +1319,7 @@ public final class CeHooks {
         // b20 (M2): the despawn-rate read and the three-hop chain ride the
         // plain-port handles (the RefField vh is live since b19; null
         // handles keep the exact Unsafe path).
-        VarHandle vhDr = VH_DESPAWN_RATE != null ? VH_DESPAWN_RATE.vh : null;
+        VarHandle vhDr = PP_ON && VH_DESPAWN_RATE != null ? VH_DESPAWN_RATE.vh : null;
         int despawn = vhDr != null
                 ? (int) vhDr.get(e) : U.getInt(e, O_IE_DESPAWN);
         if (e.age >= despawn) return false;
@@ -1664,7 +1664,7 @@ public final class CeHooks {
                         ? s0 : null;
             }
         }
-        VarHandle vhED = VH_ENT_DATA != null ? VH_ENT_DATA.vh : null;
+        VarHandle vhED = PP_ON && VH_ENT_DATA != null ? VH_ENT_DATA.vh : null;
         Object ed = vhED != null ? vhED.get(e) : U.getObject(e, O_ED);
         if (ed == null) return null;
         VarHandle vhItemsSF = PP_ED_ITEMS;
@@ -7929,8 +7929,25 @@ public final class CeHooks {
      *  privateLookupIn replays the SAME Field with the SAME plain access
      *  mode — the unnamed module opens all packages; the in-repo
      *  precedent is the stroll/target getter pair. */
+    /** b21: the plain-port dispatch policy. The b19 paired gate (flight
+     *  46415170129 vs 46390954326 — the same runner family, the ONLY
+     *  delta the two resolver lines) measured the LIVE vh arms at
+     *  +19-24% of the ON side across items/spread/despawn/mobs
+     *  (items 22.40->26.58, spread 43.98->52.45, despawn 10.96->13.56,
+     *  mobs ON 26.23->30.97, all three reps shifted): on this JVM the
+     *  sun.misc.Unsafe intrinsics ARE the fast path — the L16 lesson
+     *  (the captured-offset getfield compiles to the load itself,
+     *  ~1-2ns, zero extra frames) beats the handle dispatch, and the
+     *  audit's carried-bridge theory is WRONG for this JIT. The PP_
+     *  ports stay DISPATCHABLE (-Dcentities.ppPorts=true re-arms every
+     *  handle — the A/B bisect design) but the default keeps the
+     *  measured optimum: every two-path site rides the U arm, the armed
+     *  handles become the never-taken fallback. */
+    public static final boolean PP_ON =
+            Boolean.parseBoolean(System.getProperty("centities.ppPorts", "false"));
+
     private static VarHandle vhOf(java.lang.reflect.Field f) {
-        if (f == null) return null;
+        if (f == null || !PP_ON) return null;
         try {
             f.setAccessible(true);
             return MethodHandles.privateLookupIn(
@@ -8757,9 +8774,9 @@ public final class CeHooks {
          *  (a null keeps the exact Unsafe path — the b17 fallback shape). */
         VarHandle vhOrNull() { return vh; }
         int getInt(Object o) {
+            if (off >= 0) return U.getInt(o, off);
             VarHandle h = vh;
             if (h != null) return (int) h.get(o);
-            if (off >= 0) return U.getInt(o, off);
             try {
                 return f.getInt(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -8767,9 +8784,9 @@ public final class CeHooks {
             }
         }
         long getLong(Object o) {
+            if (off >= 0) return U.getLong(o, off);
             VarHandle h = vh;
             if (h != null) return (long) h.get(o);
-            if (off >= 0) return U.getLong(o, off);
             try {
                 return f.getLong(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -8777,9 +8794,9 @@ public final class CeHooks {
             }
         }
         void setInt(Object o, int v) {
+            if (off >= 0) { U.putInt(o, off, v); return; }
             VarHandle h = vh;
             if (h != null) { h.set(o, v); return; }
-            if (off >= 0) { U.putInt(o, off, v); return; }
             try {
                 f.setInt(o, v);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -8787,9 +8804,9 @@ public final class CeHooks {
             }
         }
         Object getObj(Object o) {
+            if (off >= 0) return U.getObject(o, off);
             VarHandle h = vh;
             if (h != null) return h.get(o);
-            if (off >= 0) return U.getObject(o, off);
             try {
                 return f.get(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -8797,9 +8814,9 @@ public final class CeHooks {
             }
         }
         void setObj(Object o, Object v) {
+            if (off >= 0) { U.putObject(o, off, v); return; }
             VarHandle h = vh;
             if (h != null) { h.set(o, v); return; }
-            if (off >= 0) { U.putObject(o, off, v); return; }
             try {
                 f.set(o, v);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -8810,9 +8827,9 @@ public final class CeHooks {
         // the 1-byte boolean slot via Unsafe.getByte (a raw getInt would
         // straddle into the adjacent field — the L33 1-byte rule).
         boolean getBool(Object o) {
+            if (off >= 0) return U.getByte(o, off) != 0;
             VarHandle h = vh;
             if (h != null) return (boolean) h.get(o);
-            if (off >= 0) return U.getByte(o, off) != 0;
             try {
                 return f.getBoolean(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -8820,9 +8837,9 @@ public final class CeHooks {
             }
         }
         float getFloat(Object o) {
+            if (off >= 0) return U.getFloat(o, off);
             VarHandle h = vh;
             if (h != null) return (float) h.get(o);
-            if (off >= 0) return U.getFloat(o, off);
             try {
                 return f.getFloat(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
@@ -10879,7 +10896,7 @@ public final class CeHooks {
             if (SE_DIRECT_ON) {
                 O_SE_ENTITY = en.off;
                 O_SE_TICKCOUNT = tc.off;
-                PP_SE_TICKCOUNT = tc.vh;
+                PP_SE_TICKCOUNT = PP_ON ? tc.vh : null;
                 O_SE_TRACKED_PLAYERS = tp.off;
                 O_SE_INTERP = it.off;
             }
@@ -12625,7 +12642,7 @@ public final class CeHooks {
             // offset is per-class constant; VH_ENT_DATA.off never changes).
             if (VH_ENT_DATA.off >= 0) {
                 O_ED = VH_ENT_DATA.off;
-                PP_ED = VH_ENT_DATA.vhOrNull();
+                PP_ED = PP_ON ? VH_ENT_DATA.vhOrNull() : null;
             }
             // L64a: the static accessor indices resolve via the accessor's
             // public id() METHOD (the L28d verdict: EntityDataAccessor is a
@@ -12905,8 +12922,8 @@ public final class CeHooks {
             }
             // b18 (D5'): the same Fields' handles for the two-path reads —
             // the offset and the handle replay one reflected Field.
-            PP_SN_SEEN = VH_SN_SEEN.vhOrNull();
-            PP_SN_UNSEEN = VH_SN_UNSEEN.vhOrNull();
+            PP_SN_SEEN = PP_ON ? VH_SN_SEEN.vhOrNull() : null;
+            PP_SN_UNSEEN = PP_ON ? VH_SN_UNSEEN.vhOrNull() : null;
             SENSE_HANDLES_OK = true;
         } catch (Throwable t) {
             lastError = System.nanoTime();
@@ -13188,7 +13205,7 @@ public final class CeHooks {
             }
             if (O_ED < 0 && VH_ENT_DATA.off >= 0) {
                 O_ED = VH_ENT_DATA.off;
-                PP_ED = VH_ENT_DATA.vhOrNull();
+                PP_ED = PP_ON ? VH_ENT_DATA.vhOrNull() : null;
             }
             if (O_ACC_ID < 0) {
                 initDataOffsets();
@@ -15930,7 +15947,7 @@ public final class CeHooks {
                 initDataOffsets();
                 if (VH_ENT_DATA.off >= 0) {
                     O_ED = VH_ENT_DATA.off;
-                    PP_ED = VH_ENT_DATA.vhOrNull();
+                    PP_ED = PP_ON ? VH_ENT_DATA.vhOrNull() : null;
                 }
             }
             CONV_HANDLES_OK = true;
@@ -16688,7 +16705,7 @@ public final class CeHooks {
             // b20 (M3/M4): the same Fields' handles for the reconcile walk
             // and the tracked-entity reads — the offset and the handle
             // replay one reflected Field.
-            PP_TE_SE = VH_TE_SERVERENT.vhOrNull();
+            PP_TE_SE = PP_ON ? VH_TE_SERVERENT.vhOrNull() : null;
             O_ENT_TRACKED = offOf(Entity.class, "trackedEntity");
             if (PP_ENT_TRACKED == null) {
                 PP_ENT_TRACKED = vhOf(findField(
@@ -16889,7 +16906,7 @@ public final class CeHooks {
     private static void setIterating(Object cmObj, boolean v) {
         RefField rf = VH_CM_ITERATING;
         try {
-            if (rf.vh != null) {
+            if (PP_ON && rf.vh != null) {
                 rf.vh.set(cmObj, v);
                 return;
             }
@@ -16995,7 +17012,7 @@ public final class CeHooks {
                     return false;
                 }
                 RefField rfSD1 = VH_SIT_DELTA;
-                VarHandle vhSD1 = rfSD1 != null ? rfSD1.vh : null;
+                VarHandle vhSD1 = PP_ON && rfSD1 != null ? rfSD1.vh : null;
                 if (vhSD1 != null) {
                     vhSD1.set(sitObj, net.minecraft.world.phys.Vec3.ZERO);
                 } else {
@@ -17003,7 +17020,7 @@ public final class CeHooks {
                             net.minecraft.world.phys.Vec3.ZERO);
                 }
                 RefField rfST1 = VH_SIT_TICKS;
-                VarHandle vhST1 = rfST1 != null ? rfST1.vh : null;
+                VarHandle vhST1 = PP_ON && rfST1 != null ? rfST1.vh : null;
                 if (vhST1 != null) {
                     vhST1.set(sitObj, ((int) vhST1.get(sitObj)) + 1);
                 } else {
@@ -17523,7 +17540,7 @@ public final class CeHooks {
                     return false; // the syncPosition branch is live: addStep
                 }
                 RefField rfSD = VH_SIT_DELTA;
-                VarHandle vhSD = rfSD != null ? rfSD.vh : null;
+                VarHandle vhSD = PP_ON && rfSD != null ? rfSD.vh : null;
                 if (vhSD != null) {
                     vhSD.set(sitObj, net.minecraft.world.phys.Vec3.ZERO);
                 } else {
@@ -17531,7 +17548,7 @@ public final class CeHooks {
                             net.minecraft.world.phys.Vec3.ZERO);
                 }
                 RefField rfST = VH_SIT_TICKS;
-                VarHandle vhST = rfST != null ? rfST.vh : null;
+                VarHandle vhST = PP_ON && rfST != null ? rfST.vh : null;
                 if (vhST != null) {
                     vhST.set(sitObj, ((int) vhST.get(sitObj)) + 1);
                 } else {
@@ -18407,7 +18424,7 @@ public final class CeHooks {
     private static void setTickingFlag(net.minecraft.world.entity.LivingEntity e, boolean v) {
         RefField rf = VH_LE_TICKING;
         try {
-            if (rf.vh != null) {
+            if (PP_ON && rf.vh != null) {
                 rf.vh.set(e, v);
                 return;
             }

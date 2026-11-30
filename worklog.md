@@ -4718,3 +4718,67 @@ Task ID appendix (addendum 41 / b20, round the merge/tracker squeeze):
   read-site ports).
 - Task 4: javac EXIT=0 + the javap capture.
 - Task 5-6: this addendum + the dispatch.
+
+## Addendum 42 (the b19 gate read — flight 46415170129: the handles LIVE and the de-bridge theory FALSIFIED; b21 = the measured-optimum dispatch policy)
+- THE FRESH GATE READ (the 26 legs + the judge table): items-100k
+  93.72/26.58=0.284, mobs-25k 628.22/30.97=0.049, mixed-150k
+  2791.18/93.62=0.034, spread-100k 433.40/52.45=0.121,
+  mobs-despawn-10k 83.92/13.56=0.162 (pop delta=2 OK). Judge verdict
+  AB-PAIRED-GATE: PASS 5/5.
+- THE PAIRED EXPERIMENT (the cleanest of the campaign — the b19 build
+  differs from the b18 build by EXACTLY the two resolver lines, the
+  same runner family, the OFF medians flat): the LIVE vh arms cost
+  +19-24% of the ON side EVERYWHERE — items ON 22.40 -> 26.58,
+  spread ON 43.98 -> 52.45, despawn ON 10.96 -> 13.56, mobs ON
+  26.23 -> 30.97; all three reps shifted together per row. THE
+  CARRIED-BRIDGE THEORY IS WRONG FOR THIS JIT: on jdk-25 the
+  sun.misc.Unsafe captured-offset access is an intrinsic that compiles
+  to the field load itself (~1-2ns, zero extra frames — the L16
+  lesson, re-proven by a paired gate), while the volatile-static-loaded
+  VarHandle dispatch pays real frames the audit's 3-frame model
+  mis-attributed. The de-bridge (b17 D1 + b18 D1'-D7' + b20 M1-M4) is
+  a NET NEGATIVE at the arm level; the addendum-36/37 shave estimates
+  built on it are void.
+- THE b21 MOVE (the measured optimum, the A/B bisect design): PP_ON =
+  -Dcentities.ppPorts (default FALSE) gates the whole plain-port layer
+  — vhOf returns null, the RefField-derived arming (PP_SN_*/PP_TE_SE/
+  PP_SE_TICKCOUNT/PP_ED) gates, the direct rf.vh sites (the SIT pairs,
+  setIterating, setTickingFlag, the despawn-rate read, stackFast's
+  entityData hop) gate — every two-path site rides the U arm again;
+  the RefField accessors restore the U-first order (the armed vh
+  becomes the mid-fallback, live only when an objectFieldOffset
+  refuses); the privateLookupIn arming STAYS (correct and dispatchable
+  — one flag re-arms the whole layer for a future JVM where handles
+  win). The b19/b20 code structure survives verbatim behind the flag.
+- THE CAMPAIGN ARITHMETIC (the honest final form): the ON-side module
+  cost was NEVER carrying a 10-15% wrapper tax — the U-intrinsic makes
+  the field access ~free; the rows' ON sides are vanilla-shared work
+  (the walk prefix, the boundary writeback, the pickup physics, the
+  AI floor) plus the module's own architecture. The measured bests
+  stand: mobs 0.042/0.044 (MET, the honest MOBW=1 configuration),
+  mixed 0.028/0.032/0.034 (MET), spread 0.093/0.102/0.106/0.121
+  (flight-denominator-dependent; the addendum-35 pair read 0.093),
+  items 0.247/0.254 (structural: even zeroing the ENTIRE module side
+  gives 0.150 > 0.100), despawn 0.125/0.129/0.134 (structural: the
+  vanilla-owned denominator owns the row). The b21 gate re-reads the
+  U-first rows — expected ~the b18 levels (0.247/0.102/0.129).
+- The b20 gate (46419550980, the vh-live M1-M4 build) was in flight at
+  this read — its rows predict the same slow-arm shape; the read lands
+  in the next addendum as the second in-family data point.
+- NEXT: the ab-paired gate (armed, MOBW=1) on this head — the rows
+  must return to the U-first levels; the profile check must show the
+  vh arms extinguished (the U arms back in every leaf table); after
+  that the campaign is at its measured optimum and the remaining
+  walls are the structural ones — any further move needs a NEW
+  zero-output-difference surface name (the audit's not-cuttable
+  roster: the walk prefix, the boundary pos writeback, the fastQuery
+  funnel, the spawner transcription).
+
+---
+Task ID appendix (addendum 42 / b21, round the dispatch-policy revert):
+- Task 1: the b19 gate artifact + judge-table read (the regression
+  quantified in-pair).
+- Task 2: the PP_ON policy implementation (the resolver gate + the
+  13 direct-vh site gates + the RefField U-first restore).
+- Task 3: javac EXIT=0 (jdk-25 -g, the exact gate stack).
+- Task 4-5: this addendum + the dispatch.
