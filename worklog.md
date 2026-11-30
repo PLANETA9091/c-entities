@@ -4782,3 +4782,31 @@ Task ID appendix (addendum 42 / b21, round the dispatch-policy revert):
   13 direct-vh site gates + the RefField U-first restore).
 - Task 3: javac EXIT=0 (jdk-25 -g, the exact gate stack).
 - Task 4-5: this addendum + the dispatch.
+
+## Addendum 43 (the b20 gate read — flight 46419550980, head 9149b578: the second vh-live data point on a fast runner)
+- THE FRESH GATE READ (the 26 legs + the judge table): items-100k
+  78.57/24.95=0.318, mobs-25k 753.78/29.15=0.039, mixed-150k
+  3410.76/77.05=0.023, spread-100k 479.09/46.29=0.097,
+  mobs-despawn-10k 95.60/14.01=0.147 (pop off=10010 on=10011 delta=1
+  OK). Judge verdict AB-PAIRED-GATE: PASS 5/5.
+- THE READ: this flight's runner family is the FASTEST seen (the items
+  OFF median 78.57 vs 88.3-97.2 across the four prior flights) — the
+  vh-live build on it reads spread 0.097 (sub-0.100 AGAIN — the row's
+  flight-denominator dependence is now a five-flight pattern:
+  0.093/0.106/0.102/0.121/0.097) and mobs 0.039 (the seventh
+  sub-0.100-class executor row: 0.042/0.044/0.049/0.039). The ON
+  medians stay at the slow-arm levels (items ON 24.95 vs the b18
+  dead-handle 22.40) — consistent with the b21 dispatch-policy revert
+  being the right move; its gate (46436834882, head d795a4e5) reads
+  the U-first rows next.
+- NEXT: the b21 gate read vs the addendum-35 standings (no cross-flight
+  claims) — the rows must return to the U-first levels; after that the
+  campaign is at its measured optimum and the remaining walls are the
+  structural ones (the audit's not-cuttable roster stands: the walk
+  prefix, the boundary pos writeback, the fastQuery funnel, the
+  spawner transcription).
+
+---
+Task ID appendix (addendum 43 / b20-gate read):
+- Task 1: the judge-table read from the paired job log.
+- Task 2: this addendum + the push.
