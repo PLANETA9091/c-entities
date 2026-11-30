@@ -1255,6 +1255,7 @@ public final class CeHooks {
             f = pcm.getDeclaredField("prototype");
             f.setAccessible(true);
             O_PCM_PROTO = U.objectFieldOffset(f);
+            PP_PCM_PROTO = vhOf(f);
             f = net.minecraft.core.component.DataComponents.class.getDeclaredField(
                     "MAX_STACK_SIZE");
             f.setAccessible(true);
@@ -1280,11 +1281,17 @@ public final class CeHooks {
         long o1 = O_STACK_COMPONENTS, o2 = O_PCM_PATCH, o3 = O_PCM_PROTO;
         Object mst = MSSTYPE;
         if (o1 >= 0 && o2 >= 0 && o3 >= 0 && mst != null) {
-            Object map = U.getObject(st, o1);
+            // b20 (M1): the three-header chain rides the plain-port handles
+            // (the components -> patch -> prototype hops); null handles
+            // keep the exact Unsafe path.
+            VarHandle vhC = PP_STACK_COMPONENTS;
+            VarHandle vhP = PP_PCM_PATCH;
+            VarHandle vhPr = PP_PCM_PROTO;
+            Object map = vhC != null ? vhC.get(st) : U.getObject(st, o1);
             if (map != null) {
-                Object patch = U.getObject(map, o2);
+                Object patch = vhP != null ? vhP.get(map) : U.getObject(map, o2);
                 if (patch == EMPTY_PATCH) {
-                    Object proto = U.getObject(map, o3);
+                    Object proto = vhPr != null ? vhPr.get(map) : U.getObject(map, o3);
                     if (proto == LAST_PROTO) return LAST_PROTO_MAX;
                     if (proto == PREV_PROTO) return PREV_PROTO_MAX;
                     try {
@@ -1309,16 +1316,26 @@ public final class CeHooks {
     private static boolean isMergableMirror(ItemEntity e) {
         if (e.isRemoved()) return false;                 // Entity.isAlive
         if (e.pickupDelay == 32767 || e.age == -32768) return false;
-        int despawn = U.getInt(e, O_IE_DESPAWN);
+        // b20 (M2): the despawn-rate read and the three-hop chain ride the
+        // plain-port handles (the RefField vh is live since b19; null
+        // handles keep the exact Unsafe path).
+        VarHandle vhDr = VH_DESPAWN_RATE != null ? VH_DESPAWN_RATE.vh : null;
+        int despawn = vhDr != null
+                ? (int) vhDr.get(e) : U.getInt(e, O_IE_DESPAWN);
         if (e.age >= despawn) return false;
         // item = entityData.items[IDX_ITEM].value — the L29 3-hop pattern
-        Object ed = U.getObject(e, O_ED);
+        VarHandle vhEd2 = PP_ED;
+        Object ed = vhEd2 != null ? vhEd2.get(e) : U.getObject(e, O_ED);
         if (ed == null) return isMergableFast(e);        // belt: pre-init data
-        Object[] items = (Object[]) U.getObject(ed, O_ED_ITEMS);
+        VarHandle vhIt2 = PP_ED_ITEMS;
+        Object[] items = (Object[]) (vhIt2 != null
+                ? vhIt2.get(ed) : U.getObject(ed, O_ED_ITEMS));
         if (items == null || IDX_ITEM >= items.length) return isMergableFast(e);
         Object di = items[IDX_ITEM];
         if (di == null) return isMergableFast(e);
-        Object st = U.getObject(di, O_DI_VALUE);
+        VarHandle vhVal2 = PP_DI_VALUE;
+        Object st = vhVal2 != null
+                ? vhVal2.get(di) : U.getObject(di, O_DI_VALUE);
         if (!(st instanceof net.minecraft.world.item.ItemStack stack)) {
             return isMergableFast(e);
         }
@@ -7899,7 +7916,7 @@ public final class CeHooks {
             PP_SE_TICKCOUNT,
             PP_INV_ITEMS, PP_INV_EQUIP, PP_INV_MAXSTACK,
             PP_STACK_COMPONENTS, PP_PCM_PATCH, PP_SN_SEEN, PP_SN_UNSEEN,
-            PP_ED, PP_NCOL;
+            PP_ED, PP_NCOL, PP_PCM_PROTO, PP_TE_SE, PP_ENT_TRACKED;
 
     /** b17: the plain-port resolver — the same Field, one handle, total
      *  function (a miss keeps the exact Unsafe path). b19: the bare
@@ -16668,7 +16685,15 @@ public final class CeHooks {
             Class<?> te = Class.forName("net.minecraft.server.level.ChunkMap$TrackedEntity");
             VH_TE_SERVERENT = new RefField(te, "serverEntity");
             O_TE_SE = VH_TE_SERVERENT.off;
+            // b20 (M3/M4): the same Fields' handles for the reconcile walk
+            // and the tracked-entity reads — the offset and the handle
+            // replay one reflected Field.
+            PP_TE_SE = VH_TE_SERVERENT.vhOrNull();
             O_ENT_TRACKED = offOf(Entity.class, "trackedEntity");
+            if (PP_ENT_TRACKED == null) {
+                PP_ENT_TRACKED = vhOf(findField(
+                        Entity.class, "trackedEntity"));
+            }
             // L62b: the SteppedInterpolationTracker shape (server-side
             // LivingEntity handlers) + the syncPosition flag read.
             Class<?> sit = Class.forName(
@@ -17548,7 +17573,8 @@ public final class CeHooks {
      *  direct offset when resolved, the interface call otherwise). */
     private static Object trackedEntityOf(Entity ent) {
         return (O_ENT_TRACKED >= 0 && U != null)
-                ? U.getObject(ent, O_ENT_TRACKED)
+                ? (PP_ENT_TRACKED != null
+                        ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
                 : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
                         .moonrise$getTrackedEntity();
     }
@@ -17716,13 +17742,24 @@ public final class CeHooks {
                                 int ob2 = m * 5;
                                 Object te2 = trackedEntityOf(ent);
                                 if (te2 == null || rfr[ob2] != te2) continue;
-                                Object se2 = U.getObject(te2, O_TE_SE);
+                                VarHandle vhTe = PP_TE_SE;
+                                Object se2 = vhTe != null
+                                        ? vhTe.get(te2) : U.getObject(te2, O_TE_SE);
                                 if (!(se2 instanceof net.minecraft.server.level.ServerEntity)) continue;
                                 if (cacheArm) { // re-capture: the real field is the truth
-                                    flr[m * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                                    VarHandle vhSe = PP_SE_TICKCOUNT;
+                                    flr[m * 2 + 1] = vhSe != null
+                                            ? (int) vhSe.get(se2)
+                                            : U.getInt(se2, O_SE_TICKCOUNT);
                                 } else {        // hand the mirror back
-                                    U.putInt(se2, O_SE_TICKCOUNT,
-                                            (int) flr[m * 2 + 1]);
+                                    VarHandle vhSe = PP_SE_TICKCOUNT;
+                                    if (vhSe != null) {
+                                        vhSe.set(se2,
+                                                (int) flr[m * 2 + 1]);
+                                    } else {
+                                        U.putInt(se2, O_SE_TICKCOUNT,
+                                                (int) flr[m * 2 + 1]);
+                                    }
                                 }
                             }
                             TT_ARM_VAL[cmi] = cacheArm;
@@ -17809,7 +17846,8 @@ public final class CeHooks {
                     }
                     if (te == null) {
                         te = (O_ENT_TRACKED >= 0 && U != null)
-                                ? U.getObject(ent, O_ENT_TRACKED)
+                                ? (PP_ENT_TRACKED != null
+                                        ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
                                 : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
                                         .moonrise$getTrackedEntity();
                     }
@@ -17984,7 +18022,8 @@ public final class CeHooks {
                     }
                 }
                 Object te = (O_ENT_TRACKED >= 0 && U != null)
-                        ? U.getObject(ent, O_ENT_TRACKED)
+                        ? (PP_ENT_TRACKED != null
+                                ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
                         : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
                                 .moonrise$getTrackedEntity();
                 if (te == null) continue;                     // vanilla bc 46-51

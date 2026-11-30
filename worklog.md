@@ -4655,3 +4655,66 @@ Task ID appendix (addendum 40 / b18-gate read):
 - Task 1: the artifact pull (15373683986) + the judge-table read.
 - Task 2: the 13 ON-leg belt verification (desync/igetArm/nmp shape).
 - Task 3: this addendum + the push.
+
+## Addendum 41 (b20 — the merge-scanner/tracker squeeze: the last two-path residuals from the LIVE-handle profiles)
+- THE POST-FIX PROFILE TRUTH (the four b19-head JFR legs —
+  15376798226/15377001628/15376781890/15378235051, Server-thread-only):
+  THE FIX WORKED COMPLETELY. The U-arm leaves under CeHooks collapsed:
+  spread 208 -> 36 (0.87%), items 157 -> 58 (2.33%), despawn 7 -> 3
+  (0.25%); the vh arms now dominate the leaf tables — despawn:
+  ttlCachedPath 6.78% + nativeMobBoundary 6.69% + edGetMirror 1.61% +
+  entityDataValueIdx 0.59% (the b17 de-bridge finally LIVE); spread:
+  ttlCachedPath 6.14% + standMirror 4.27% (was 140 U-arm leaves) +
+  itemTickFlush 3.04% + quietFuseDelta 1.28% + ppByteFlag 1.11% +
+  nativeMobBoundary 0.92% + edGetMirror 0.43% + entId 0.34%; items:
+  canHold$ 4.86% + igetMirror 4.29% (was 66 U-arm) + itemTickFlush
+  2.45% + quietFuseDelta 1.77% + entId 1.20%.
+- THE RESIDUAL MAP (every remaining U-arm leaf >=0.08%, the exact
+  b20 targets): items — isMergableMirror 27+5+2 (@1315/@1317/@1321: the
+  despawn-rate getInt + the ed/items/value 3-hop, 34 leaves 1.36%) +
+  mergeMaxStack 12 (@1283/@1285: the components->patch header hops) +
+  newTrackerTick$ 12; spread — newTrackerTick$ 34 (@17719/@17987/@17812:
+  the TT_MIRROR reconcile walk + the two in-loop tracked-entity reads);
+  despawn — 3 leaves (the same tracker sites). All typed-receiver
+  (the D4' CARE rule respected: no raw-offset fast paths introduced).
+- THE b20 CUTS:
+  - M1 THE MERGE-HEADER CHAIN: mergeMaxStack's components->patch->
+    prototype hops ride PP_STACK_COMPONENTS/PP_PCM_PATCH/PP_PCM_PROTO
+    (the third handle armed in initMergeMaxStack next to O_PCM_PROTO).
+  - M2 THE MERGE-GATE 3-HOP: isMergableMirror's despawn-rate read rides
+    VH_DESPAWN_RATE.vh (live since b19 — the RefField inversion at full
+    privilege) and the ed->items->value chain rides PP_ED/PP_ED_ITEMS/
+    PP_DI_VALUE (the D6' handles reused).
+  - M3 THE RECONCILE WALK: the TT_MIRROR arm-state transition walk's
+    serverEntity read (PP_TE_SE = VH_TE_SERVERENT.vhOrNull, armed next
+    to O_TE_SE) and its tickCount read/write (PP_SE_TICKCOUNT, the
+    existing handle) go two-path; the read->capture / hand-back order
+    preserved verbatim.
+  - M4 THE TRACKED-ENTITY READS: trackedEntityOf + the main walk's
+    inline copy + the sweep-chain readback ride PP_ENT_TRACKED (armed
+    next to O_ENT_TRACKED from the SAME Field); the moonrise interface
+    fallback arms untouched.
+- THE EXACTNESS LEDGER: every cut is the same two-path shape (null
+  handle keeps the exact Unsafe path); same Field, same plain access
+  mode, no fence change; the reconcile's read->capture vs hand-back
+  semantics byte-identical; the belt judges untouched. javap-verified:
+  the three PP_ENT_TRACKED fast arms with the three Unsafe fallbacks.
+- javac EXIT=0 (jdk-25 -g, the exact gate stack).
+- NEXT: the ab-paired gate (armed, MOBW=1) on this head; the next round
+  reads the fresh table vs the addendum-35 standings
+  (0.264/0.562/0.012/0.093/0.125, no cross-flight claims); the profile
+  re-check must show the U-arm leaves at the noise floor (only the
+  JIT-warmup tail remains) — after that the campaign arithmetic is
+  final: whatever row still reads >0.100 on a fully-de-bridged build is
+  vanilla-owned and honestly closed.
+
+---
+Task ID appendix (addendum 41 / b20, round the merge/tracker squeeze):
+- Task 1: the b19-head profile pull + the U-arm/vh-arm attribution
+  (the collapse proof: 208->36 / 157->58 / 7->3).
+- Task 2: the residual map (isMergableMirror 34 + mergeMaxStack 12 +
+  the tracker cluster 34+12+3).
+- Task 3: M1-M4 implementation (the four arming additions + the six
+  read-site ports).
+- Task 4: javac EXIT=0 + the javap capture.
+- Task 5-6: this addendum + the dispatch.
