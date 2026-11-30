@@ -4886,3 +4886,29 @@ Task ID appendix (addendum 45 / the ppPorts A/B):
   despawn 82.14/9.62). Same flight shape (MOBW=1, REPS=3, margin 1.05,
   the belt judges desync/igetArm/fails/nmp), the ONLY deltas: the pp=
   snapshot field (diagnostic text) and the EXTRA_JVM echo line.
+
+---
+Task ID appendix (addendum 46 / the ppPorts A/B gate read):
+- Task 1: flight 46462138064 (HEAD 9aa680cd, dispatch inputs
+  ppPorts=true, MOBW=1, REPS=3, margin 1.05) — AB-PAIRED-GATE: PASS 5/5.
+- Task 2: the judge table (job log == artifact baseline.json, cross-checked):
+  items 106.08/31.87=0.300, mobs 828.31/34.84=0.042, mixed
+  5707.66/98.15=0.017, spread 530.14/59.24=0.112, despawn
+  103.33/16.94=0.164 (pop 10014/10015 d=1 OK).
+- Task 3: the belt (13/13 ON legs, real logs): pp=1 on EVERY leg (the
+  flag was HONORED, not just passed), desync=0, active=true, lastErr
+  empty, the nmp executors live (mobs 13.3M/3.3M-class counters), the
+  init-fail judge 0 hits.
+- THE ANSWER (the dispatchability question): the plain-port layer,
+  re-armed by ONE flag (-Dcentities.ppPorts=true), keeps the gate
+  5/5-green with the ratios 0.017..0.300 — the module stays 3-60x
+  faster than vanilla even with the dispatch layer live. The cost of
+  the layer, read across the two flights (the runner families differ,
+  the OFF medians are not comparable cross-flight — items 87.5 vs
+  106.1, mixed 2792.9 vs 5707.7), lands at +20..+76% of the ON leg
+  (items +69.7%, despawn +76.1%, mobs +41.2%, spread +33.5%, mixed
+  +20.6%) — consistent with the b19 in-pair measurement (+19-24%).
+  The shipped default (ppPorts=false) stays the measured optimum; the
+  re-armed layer remains one flag away and now carries its price tag
+  measured on the same pipeline.
+- Task 4: this addendum + the push.
