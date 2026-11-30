@@ -5008,3 +5008,80 @@ Task ID appendix (addendum 48 / the b22 CT window + the D1 applier hoists — th
   needs the native side read); the spawner/ttl floors are floors.
 - Task N: this addendum + the push. The gate (ab-paired, shipped
   ppPorts=false) dispatches on this head immediately.
+
+## Addendum 49 (the b22 gate read — flight 46511651322, head 04a0647a: the CT window is live and nonzero everywhere, but the ON side paid for it)
+- THE FRESH GATE READ (the 26 legs + the judge table from the paired
+  job log, ppPorts=false): items-100k 92.09/22.93=0.249, mobs-25k
+  483.23/30.33=0.063, mixed-150k 1996.86/99.58=0.050, spread-100k
+  386.24/50.31=0.130, mobs-despawn-10k 72.29/14.31=0.198 (pop
+  off=10016 on=10011 delta=5 OK — 0.05%, inside the 5% tolerance).
+  Judge verdict AB-PAIRED-GATE: PASS 5/5 (the gate's own bar holds:
+  med-on <= 1.05 x med-off in-pair on every row — the module is 3.9-6.5x
+  FASTER than vanilla in-pair everywhere).
+- THE BELT (13 ON-leg server logs, artifact 15431815811 range-extracted
+  via the new scripts/art_range.py — the 6.02GB zip cannot fit the
+  sandbox disk, so the extractor walks the tail central directory and
+  pulls the 26 needed members by HTTP Range): BELT CLEAN 13/13 —
+  pp=0 honored on every leg (the shipped default is byte-honest),
+  desync=0, active=true, lastErr empty everywhere, init-fail hits 0,
+  and the NEW arm-time line "precomputed
+  ServerEntityLookup.checkThread window (both overloads)" present on
+  all 13 legs (the weave landed).
+- THE ct= COUNTER EVIDENCE (the b22 hooks@ field, nonzero everywhere):
+  items 2.16M/2.16M/2.16M (the itemTickFlush read-back apply window —
+  the nmp row is 0 by the correct shape), mixed 4.38M (nmpN 7.17M),
+  mobs 3.74M/3.66M/3.64M (nmpN 14.0M-14.1M), despawn 1.73M/1.70M/1.57M
+  (nmpN 7.4M/7.4M/7.5M), spread 2.88M/2.89M/2.92M (nmpN 6.4M). The
+  tautology-pass skip is being paid millions of times per leg — the
+  window is live on both sites (the applier walk AND the item apply).
+- THE ON-LEG CROSS-FLIGHT READ (vs the addendum-44 standings, the
+  b21 U-first rows — the only quotable cross-flight comparison):
+  items ON 22.93 vs 18.78 (+22.1%), mobs 30.33 vs 24.67 (+22.9%),
+  mixed 99.58 vs 81.37 (+22.4%), spread 50.31 vs 44.36 (+13.4%),
+  despawn 14.31 vs 9.62 (+48.8%). In-pair ratios moved the same
+  direction on every row (items +0.034, mobs +0.022, mixed +0.021,
+  spread +0.035, despawn +0.081): the b22 round is an ON-side NET
+  REGRESSION vs the b21 configuration. The OFF medians moved too
+  (mobs 483 vs 600, mixed 1997 vs 2793 — a different runner family,
+  the cross-flight OFF comparison stays banned), so the in-pair ratio
+  movement is the honest evidence — and it says REGRESSION on all 5.
+- THE MECHANISM READ (honest, from the counters): the CT weave
+  intercepts EVERY checkThread call — the guard `CT_ON && CT_WINDOW
+  .get()` is a volatile read + a ThreadLocal.get() on every
+  addEntity/moveEntity/removeEntity, in-window AND OUT — and the
+  vanilla body it guards is a single `instanceof` (javap 26.3). The
+  window's own savings (skip ensureTickThread inside the walks) are
+  smaller than the guard's cost on the out-of-window majority of
+  calls; the D1 hoists (4-5 volatile reloads per mob per tick out of
+  the walk body) recovered only part of it. The despawn row paid the
+  most (+48.8% ON — the heaviest per-move checkThread traffic). The
+  ct= counters prove the window fires; they do not prove it pays.
+- THE STANDING: the measured optimum for the rows REMAINS the b21
+  U-first configuration (addendum 44's flight). The b22 CT window is
+  proven SAFE (zero output difference: desync=0 everywhere, pop OK,
+  belt clean) and PROVEN LIVE (ct nonzero), but priced. The kill
+  switch is CE_CT_WINDOW=0; flipping the default off is a one-line
+  change gated on the NEXT gate read (the rows should return to the
+  b21 levels) — no code rollback, the flag decides.
+- NEXT: read the CE_CT_WINDOW=0 flight vs these standings; keep the
+  ct= evidence chain (the counter fields on both window sites); the
+  pushFlags chunk-flag cache and the items bigbox EMA war stay the
+  named surfaces (addendum 48's roster).
+
+---
+Task ID appendix (addendum 49 / the b22 gate read):
+- Task 1: the job-log pull (flight 46511651322 -> work/jfr/gate48,
+  g48-paired.log) + the judge-table read: AB-PAIRED-GATE: PASS 5/5,
+  pop delta=5 OK.
+- Task 2: the belt read (beltonce.py rewritten: dir arg + expected-pp +
+  the ct=/arm checks; the /tmp/g48-art legs via the new
+  scripts/art_range.py range extractor — 26 members out of the 6.02GB
+  artifact 15431815811): BELT CLEAN 13/13, ct nonzero on every leg,
+  the checkThread-window arm line present 13/13, init-fail 0.
+- Task 3: the ON-leg cross-flight deltas vs the addendum-44 standings
+  (all five rows up: +13.4..+48.8% ON; in-pair ratios up on all five
+  — the honest b22 verdict is an ON-side net regression, reported
+  as-is, no rollback; CE_CT_WINDOW=0 is the flag-gated answer for the
+  next flight).
+- Task 4: this addendum + the push + the next gate dispatch
+  (ab-paired, ppPorts=false).
