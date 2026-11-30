@@ -4863,3 +4863,26 @@ Task ID appendix (addendum 44 / b21-gate read):
 - Task 1: the artifact pull (15398471518) + the judge-table read.
 - Task 2: the 13 ON-leg belt verification (desync/igetArm/fails/nmp).
 - Task 3: this addendum + the push.
+
+---
+Task ID appendix (addendum 45 / the ppPorts A/B):
+- Task 1: the workflow input ppPorts (default FALSE — the dispatched-run
+  behavior is byte-identical to addendum 44's) + the EXTRA_JVM slot
+  routing: the flag rides BOTH legs (identical JVM argv — the
+  noconsole/ViaVersion pairing rule; the OFF leg never loads the module,
+  the property is inert there, so the paired delta IS the plain-port
+  dispatch layer's cost).
+- Task 2: the hooks@ snapshot grew the pp= field (the dispatch-policy
+  belt): the judge now proves the flag was HONORED straight from the
+  ON-leg log (pp=1), not merely passed (pp=0 asserted when the input is
+  off — the snapshot is on every future flight).
+- Task 3: run-baseline.sh echoes extra=[...] in its startup line.
+- THE QUESTION the flight answers: what does the DISPATCHABLE plain-port
+  layer cost if re-armed (-Dcentities.ppPorts=true) on the new JVM?
+  The b19 paired read measured the LIVE vh arms at +19-24% ON; b21
+  reverted the policy; the handle arming stayed dispatchable — this
+  flight quantifies the re-armed layer against the b21 gate
+  46436834882 baselines (items 87.54/18.78, mobs, mixed, spread,
+  despawn 82.14/9.62). Same flight shape (MOBW=1, REPS=3, margin 1.05,
+  the belt judges desync/igetArm/fails/nmp), the ONLY deltas: the pp=
+  snapshot field (diagnostic text) and the EXTRA_JVM echo line.

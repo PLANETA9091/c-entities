@@ -2401,6 +2401,11 @@ public final class CeHooks {
                 + mobAiFallbackReq + " " + mobAiFallbackMob + " refused=" + mobAiRefusedClass
                 + " wclash=" + mWorldSlotClash
                 + " indexing=" + INDEXING
+                // b21 dispatch-policy belt: the ppPorts A/B (addendum 45)
+                // proves the flag was honored straight from the log —
+                // pp=1 means the plain-port layer re-armed (the 13 rf.vh
+                // stations + the vhOf resolver are live in this leg).
+                + " pp=" + (PP_ON ? 1 : 0)
                 + " active=" + ACTIVE + " lastErr=" + lastErrorText;
     }
 

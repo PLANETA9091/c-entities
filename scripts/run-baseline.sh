@@ -180,7 +180,7 @@ AIFLOOR_PROP=""
 if [ "${MODULE:-off}" = "on" ] && [ "${CE_AI_FLOOR:-1}" != "1" ]; then
   AIFLOOR_PROP="-Dcentities.aiFloor=false"
 fi
-echo "starting server (heap $XMX) for run=$RUN scale=${SCALE:-0} hoppers=${TILE_HOPPERS:-0} furnaces=${TILE_FURNACES:-0} module=${MODULE:-off} itemTick=$CE_ITEM_TICK merge=${CE_MERGE:-1} mobAi=${MOBAI_PROP:+on}"
+echo "starting server (heap $XMX) for run=$RUN scale=${SCALE:-0} hoppers=${TILE_HOPPERS:-0} furnaces=${TILE_FURNACES:-0} module=${MODULE:-off} itemTick=$CE_ITEM_TICK merge=${CE_MERGE:-1} mobAi=${MOBAI_PROP:+on} extra=[${EXTRA_JVM:-}]"
 # stdin from /dev/null: the sandbox/pty bench gives jline a LIVE terminal and
 # the console's redisplay loop (LineReaderImpl.redisplay + AttributedString
 # churn + EnumMap.clear + getKeys/getVariable) then eats ~6% of the JFR
