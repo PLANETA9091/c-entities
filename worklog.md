@@ -4619,3 +4619,39 @@ Task ID appendix (addendum 39 / b19, round THE ARMING FIX):
   (the gate-log evidence: MH_NCOL armed).
 - Task 5: the two-resolver b19 edit + javac EXIT=0 + the javap capture.
 - Task 6-7: this addendum + the dispatch.
+
+## Addendum 40 (the b18 gate read — flight 46390954326, head 1d09958b: the clean PRE-FIX baseline)
+- THE FRESH GATE READ (the addendum-37 NEXT; the 26 result legs from
+  the 6.02GB artifact 15373683986 + the judge table from the paired job
+  log): items-100k 90.80/22.40=0.247, mobs-25k 597.28/26.23=0.044,
+  mixed-150k 2699.09/75.61=0.028, spread-100k 429.80/43.98=0.102,
+  mobs-despawn-10k 84.66/10.96=0.129 (pop off=10012 on=10014 delta=2
+  OK). Judge verdict AB-PAIRED-GATE: PASS 5/5.
+- THE KEY INTERPRETATION: this is the FIRST gate on the D1'-D7' code
+  and the rows carry NO handle effect — the addendum-39 probe proof
+  (the bare-lookup unreflectVarHandle refusal) means every b18 vh arm
+  was silently dead on this flight; the flight-to-flight movements
+  (items ON 24.32 -> 22.40, despawn ON 11.50 -> 10.96, spread 44.90 ->
+  43.98) are the same-family runner denominators and JIT noise, not
+  the cuts. The b19 gate (46415170129, the privateLookupIn resolver)
+  is the first flight with the handles LIVE — its read is the decisive
+  one, vs the addendum-35 standings per the standing rule.
+- THE BELT JUDGES (13 ON-leg server logs, artifact-extracted):
+  desync=0 on every leg, igetArm=103/0 everywhere, the nmp executor
+  liveness holds at gate scale (mobs 14.0M/14.0M/13.9M, despawn legs
+  7.4M/7.5M/7.5M, spread 6.4M/6.4M/6.4M, items 0 — the correct
+  per-scenario shape), zero init-failure text.
+- NEXT: the b19 gate read (the handles live for the first time) — the
+  per-leaf profile check on the fresh legs must show the VarHandle*
+  leaves dominating where the U arms burned (standMirror/igetMirror/
+  quietFuseDelta/canHold$/sensingTick$/the RefField callers) and the
+  despawn decision thresholds applied to the FIRST genuinely
+  de-bridged row (<=0.104 the D4'/D8' squeeze; >=0.110 honest closure);
+  no cross-flight claims — the addendum-35 standings remain the
+  reference (0.264/0.562/0.012/0.093/0.125).
+
+---
+Task ID appendix (addendum 40 / b18-gate read):
+- Task 1: the artifact pull (15373683986) + the judge-table read.
+- Task 2: the 13 ON-leg belt verification (desync/igetArm/nmp shape).
+- Task 3: this addendum + the push.
