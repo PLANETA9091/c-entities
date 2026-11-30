@@ -396,15 +396,23 @@ public final class CeHooks {
         if (IGET_ON && !IGET_OFF && O_ED_ITEMS >= 0
                 && O_DI_STATIC_OFF >= 0 && O_DI_STATIC_BASE != null) {
             try {
-                Object[] items = (Object[]) U.getObject(sd, O_ED_ITEMS);
-                Object acc = U.getObject(O_DI_STATIC_BASE, O_DI_STATIC_OFF);
+                VarHandle vhItems = PP_ED_ITEMS;
+                Object[] items = (Object[]) (vhItems != null
+                        ? vhItems.get(sd) : U.getObject(sd, O_ED_ITEMS));
+                // b17: DATA_ITEM is a static final — ITEM_ACCESSOR holds the
+                // SAME reference initIgetMirror read once through the
+                // staticField port; the per-serve Unsafe static re-read was
+                // redundant (the belt judge still rides the live accessor).
+                Object acc = ITEM_ACCESSOR;
                 int id = ((net.minecraft.network.syncher.EntityDataAccessor<?>) acc).id();
                 if (items != null && id >= 0 && id < items.length) {
                     Object di = items[id];
                     if (di != null) {
-                        Object val = U.getObject(di, O_DI_VALUE);
+                        VarHandle vhVal = PP_DI_VALUE;
+                        Object val = vhVal != null
+                                ? vhVal.get(di) : U.getObject(di, O_DI_VALUE);
                         if ((igetFast++ & 1023) == 0) {
-                            Object beltAcc = U.getObject(O_DI_STATIC_BASE, O_DI_STATIC_OFF);
+                            Object beltAcc = ITEM_ACCESSOR;
                             Object beltVal = sd.get(
                                     (net.minecraft.network.syncher.EntityDataAccessor) beltAcc);
                             igetBelt++;
@@ -524,12 +532,16 @@ public final class CeHooks {
             net.minecraft.network.syncher.EntityDataAccessor<?> acc) {
         if (EDGET_ON && !EDGET_OFF && O_ED_ITEMS >= 0 && O_DI_VALUE >= 0) {
             try {
-                Object[] items = (Object[]) U.getObject(sd, O_ED_ITEMS);
+                VarHandle vhItems = PP_ED_ITEMS;
+                Object[] items = (Object[]) (vhItems != null
+                        ? vhItems.get(sd) : U.getObject(sd, O_ED_ITEMS));
                 int id = acc.id();
                 if (items != null && id >= 0 && id < items.length) {
                     Object di = items[id];
                     if (di != null) {
-                        Object val = U.getObject(di, O_DI_VALUE);
+                        VarHandle vhVal = PP_DI_VALUE;
+                        Object val = vhVal != null
+                                ? vhVal.get(di) : U.getObject(di, O_DI_VALUE);
                         if ((edFast++ & 1023) == 0) {
                             Object beltVal = sd.getItem(acc).getValue();
                             edBelt++;
@@ -925,6 +937,7 @@ public final class CeHooks {
             f = net.minecraft.world.item.ItemStack.class.getDeclaredField("count");
             f.setAccessible(true);
             O_STACK_COUNT = U.objectFieldOffset(f);
+            PP_STACK_COUNT = vhOf(f);
             f = ItemEntity.class.getDeclaredField("DATA_ITEM");
             f.setAccessible(true);
             Object fa = U.getObject(U.staticFieldBase(f), U.staticFieldOffset(f));
@@ -1281,7 +1294,7 @@ public final class CeHooks {
         if (!(st instanceof net.minecraft.world.item.ItemStack stack)) {
             return isMergableFast(e);
         }
-        int count = U.getInt(st, O_STACK_COUNT);
+        int count = ppCount(st);
         if (count == 0) return true;   // EMPTY-map semantics: max 1, 0 < 1
         return count < mergeMaxStack(st);
     }
@@ -1295,7 +1308,7 @@ public final class CeHooks {
     private static boolean fullStackQuiet(ItemEntity e) {
         net.minecraft.world.item.ItemStack st = stackFast(e);
         if (st == null || O_STACK_COUNT < 0) return false;
-        int c = U.getInt(st, O_STACK_COUNT);
+        int c = ppCount(st);
         return c > 0 && c >= mergeMaxStack(st);
     }
 
@@ -1401,12 +1414,18 @@ public final class CeHooks {
     private static void quietFuseDelta(ItemEntity e, int q) {
         float qf = QUIET_FR[q];
         if (qf != 1.0f) {
-            Object dv = U.getObject(e, O_ENT_DELTA);
+            VarHandle vhD = PP_ENT_DELTA;
+            Object dv = vhD != null
+                    ? vhD.get(e) : U.getObject(e, O_ENT_DELTA);
             if (dv instanceof net.minecraft.world.phys.Vec3 v3) {
                 double ndx = v3.x * qf;
                 double ndz = v3.z * qf;
                 if (ndx != v3.x || ndz != v3.z) {
-                    U.putObject(e, O_ENT_DELTA, vec3Cached(q, ndx, v3.y, ndz));
+                    if (vhD != null) {
+                        vhD.set(e, vec3Cached(q, ndx, v3.y, ndz));
+                    } else {
+                        U.putObject(e, O_ENT_DELTA, vec3Cached(q, ndx, v3.y, ndz));
+                    }
                 }
             }
         }
@@ -1587,20 +1606,25 @@ public final class CeHooks {
 
     private static net.minecraft.world.item.ItemStack stackFast(ItemEntity e) {
         if (IDX_ITEM < 0 || O_ED < 0) return null;
+        VarHandle vhDV = PP_DI_VALUE;
         if (SF_DI != null) {
             int eid = entId(e);
             int slot = eid & AMASK;
             if (ARENA_ID[slot] == eid) {
                 Object di0 = SF_DI[slot];
                 if (di0 == null) return null; // belt hit + not-ready data
-                Object st0 = U.getObject(di0, O_DI_VALUE);
+                Object st0 = vhDV != null
+                        ? vhDV.get(di0) : U.getObject(di0, O_DI_VALUE);
                 return st0 instanceof net.minecraft.world.item.ItemStack s0
                         ? s0 : null;
             }
         }
-        Object ed = U.getObject(e, O_ED);
+        VarHandle vhED = VH_ENT_DATA != null ? VH_ENT_DATA.vh : null;
+        Object ed = vhED != null ? vhED.get(e) : U.getObject(e, O_ED);
         if (ed == null) return null;
-        Object[] items = (Object[]) U.getObject(ed, O_ED_ITEMS);
+        VarHandle vhItemsSF = PP_ED_ITEMS;
+        Object[] items = (Object[]) (vhItemsSF != null
+                ? vhItemsSF.get(ed) : U.getObject(ed, O_ED_ITEMS));
         if (items == null || IDX_ITEM >= items.length) return null;
         Object di = items[IDX_ITEM];
         if (di == null) return null;
@@ -1610,7 +1634,7 @@ public final class CeHooks {
                 SF_DI[eid & AMASK] = di;
             }
         }
-        Object st = U.getObject(di, O_DI_VALUE);
+        Object st = vhDV != null ? vhDV.get(di) : U.getObject(di, O_DI_VALUE);
         return st instanceof net.minecraft.world.item.ItemStack s ? s : null;
     }
 
@@ -6565,9 +6589,16 @@ public final class CeHooks {
                 // L176 HIT: the identity-guarded cached refs — four loads
                 // total (one identity + three live values).
                 if (key >= 0 && rows[key] == as) {
-                    Object fv = U.getObject(rows[key + 1], O_DI_VALUE);
-                    Object nv = U.getObject(rows[key + 2], O_DI_VALUE);
-                    Object hv = U.getObject(rows[key + 3], O_DI_VALUE);
+                    VarHandle vhDV = PP_DI_VALUE;
+                    Object fv = vhDV != null
+                            ? vhDV.get(rows[key + 1])
+                            : U.getObject(rows[key + 1], O_DI_VALUE);
+                    Object nv = vhDV != null
+                            ? vhDV.get(rows[key + 2])
+                            : U.getObject(rows[key + 2], O_DI_VALUE);
+                    Object hv = vhDV != null
+                            ? vhDV.get(rows[key + 3])
+                            : U.getObject(rows[key + 3], O_DI_VALUE);
                     if (fv instanceof Byte fb && nv instanceof Boolean nb
                             && hv instanceof Float hf) {
                         marker = (fb.byteValue() & 0x10) != 0;
@@ -6575,7 +6606,7 @@ public final class CeHooks {
                         if (O_LE_DEAD >= 0) {
                             alivePort = !as.isRemoved()
                                     && hf.floatValue() > 0.0f
-                                    && U.getByte(as, O_LE_DEAD) == 0;
+                                    && ppByteFlag(as, PP_LE_DEAD, O_LE_DEAD) == 0;
                             alivePorted = true;
                         }
                         ported = true;
@@ -6617,7 +6648,7 @@ public final class CeHooks {
                                 if (O_LE_DEAD >= 0) {
                                     alivePort = !as.isRemoved()
                                             && hf.floatValue() > 0.0f
-                                            && U.getByte(as, O_LE_DEAD) == 0;
+                                            && ppByteFlag(as, PP_LE_DEAD, O_LE_DEAD) == 0;
                                     alivePorted = true;
                                 }
                                 ported = true;
@@ -7781,7 +7812,9 @@ public final class CeHooks {
      *  fallback covers an unresolved offset (initDataOffsets order). */
     static int entId(net.minecraft.world.entity.Entity e) {
         long off = O_ENT_ID;
-        return off >= 0 ? U.getInt(e, off) : entId(e);
+        if (off < 0) return entId(e);
+        VarHandle vh = PP_ENT_ID;
+        return vh != null ? (int) vh.get(e) : U.getInt(e, off);
     }
 
     // L19: the DataItem fast read. SynchedEntityData.getItem (javap, 26.3)
@@ -7804,6 +7837,69 @@ public final class CeHooks {
     // throw — 4.5% self on the items leg across the ~9 probe/dispatch
     // reads per item per tick)
     private static long O_ENT_ID = -1;
+    // ------------------------------------------------------------------
+    // b17 DE-BRIDGE (the WALL-AUDIT-1 D1/D2 cut, fresh flight 46302807489
+    // profiles): every sun.misc.Unsafe get*/put* carries a three-frame
+    // wrapper (javap-25: invokestatic beforeMemoryAccess() + getstatic
+    // theInternalUnsafe + the forward) where the vanilla field access is
+    // ONE load. The measured carried-bridge tax: spread 15.0% / items
+    // 10.2% / despawn 10.0% / mobs 4.9% of the Server-thread samples. The
+    // plain-port handles below resolve the SAME Fields the O_ offsets
+    // capture, at the SAME arm points, with PLAIN access semantics — the
+    // exact load/store the wrapper forwards to. A null handle keeps the
+    // exact Unsafe path (the two-path bodies below); the volatile stores
+    // the module owns (the putObjectVolatile delta zero) STAY volatile.
+    // Visibility: written once at arm (server thread, pre-first-tick),
+    // the same discipline the plain O_ statics already ride.
+    // ------------------------------------------------------------------
+    private static volatile VarHandle PP_ED_ITEMS, PP_DI_VALUE,
+            PP_STACK_COUNT, PP_ENT_DELTA, PP_ENT_SYNC_VEL, PP_ENT_SYNC_POS,
+            PP_ARR_SIZE, PP_LE_DEAD, PP_ENT_DEAD, PP_MOB_NOACTION,
+            PP_ENT_TICKCOUNT, PP_ENT_YROT, PP_ENT_POS, PP_ENT_ID,
+            PP_SE_TICKCOUNT;
+
+    /** b17: the plain-port resolver — the same Field, one handle, total
+     *  function (a miss keeps the exact Unsafe path). */
+    private static VarHandle vhOf(java.lang.reflect.Field f) {
+        if (f == null) return null;
+        try {
+            f.setAccessible(true);
+            return MethodHandles.lookup().unreflectVarHandle(f);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** b17: superclass-walking field finder for the plain ports (total
+     *  function). */
+    private static java.lang.reflect.Field findField(Class<?> start,
+            String name) {
+        Class<?> k = start;
+        while (k != null) {
+            try {
+                return k.getDeclaredField(name);
+            } catch (NoSuchFieldException notHere) {
+                k = k.getSuperclass();
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /** b17: the plain-port ItemStack.count read (the merge/flush/isMergable
+     *  cluster — 5.6% of the fresh items profile rode the Unsafe wrapper). */
+    private static int ppCount(Object st) {
+        VarHandle vh = PP_STACK_COUNT;
+        return vh != null ? (int) vh.get(st) : U.getInt(st, O_STACK_COUNT);
+    }
+
+    /** b17: the boolean-as-byte plain-port read (the U.getByte ports — the
+     *  HotSpot boolean field image is 0/1, the exact mapping getByte saw). */
+    private static int ppByteFlag(Object o, VarHandle vh, long off) {
+        return vh != null ? ((boolean) vh.get(o)) ? 1 : 0
+                : U.getByte(o, off);
+    }
 
     // ---- L22b: the inside-block-effect no-op floor ----
     // Woven EarlyReturnGuard on Entity.applyEffectsFromBlocks(). Vanilla
@@ -8499,22 +8595,27 @@ public final class CeHooks {
         // every O_ existed; the same idempotent pattern applies)
         if (O_ENT_ID < 0 && U != null) {
             try {
-                O_ENT_ID = U.objectFieldOffset(
+                java.lang.reflect.Field fId =
                         net.minecraft.world.entity.Entity.class
-                                .getDeclaredField("id"));
+                                .getDeclaredField("id");
+                O_ENT_ID = U.objectFieldOffset(fId);
+                PP_ENT_ID = vhOf(fId);
             } catch (Throwable t) {
                 O_ENT_ID = -1; // entId falls back to the virtual getId()
             }
         }
         if (O_ED_ITEMS >= 0 || U == null) return;
         try {
-            O_ED_ITEMS = U.objectFieldOffset(
+            java.lang.reflect.Field fItems =
                     net.minecraft.network.syncher.SynchedEntityData.class
-                            .getDeclaredField("itemsById"));
-            O_DI_VALUE = U.objectFieldOffset(
-                    Class.forName(
-                            "net.minecraft.network.syncher.SynchedEntityData$DataItem")
-                            .getDeclaredField("value"));
+                            .getDeclaredField("itemsById");
+            O_ED_ITEMS = U.objectFieldOffset(fItems);
+            PP_ED_ITEMS = vhOf(fItems);
+            java.lang.reflect.Field fDiVal = Class.forName(
+                    "net.minecraft.network.syncher.SynchedEntityData$DataItem")
+                    .getDeclaredField("value");
+            O_DI_VALUE = U.objectFieldOffset(fDiVal);
+            PP_DI_VALUE = vhOf(fDiVal);
             // L20 quiet-travel floor: the protected stuck multiplier offset
             O_STUCK = offOf(net.minecraft.world.entity.Entity.class,
                     "stuckSpeedMultiplier");
@@ -9996,7 +10097,7 @@ public final class CeHooks {
                         // after every invokeExact below).
                         net.minecraft.world.item.ItemStack gSelfSt = stackFast(e);
                         int gSelfCnt = gSelfSt == null || O_STACK_COUNT < 0
-                                ? 0 : U.getInt(gSelfSt, O_STACK_COUNT);
+                                ? 0 : ppCount(gSelfSt);
                         java.util.UUID gSelfTg = e.target;
                         boolean gGate = gSelfSt != null && O_STACK_COUNT >= 0;
                         // L162 FULL-SELF BREAK: once the scanner's stack is at
@@ -10060,7 +10161,7 @@ public final class CeHooks {
                             if (gGate) {
                                 net.minecraft.world.item.ItemStack gOtherSt = stackFast(other);
                                 if (gOtherSt != null) {
-                                    int oc = U.getInt(gOtherSt, O_STACK_COUNT);
+                                    int oc = ppCount(gOtherSt);
                                     ocF = oc;
                                     if (gSelfCnt + oc > (oc == 0 ? 1 : mergeMaxStack(gOtherSt))) continue;
                                     java.util.UUID tg = other.target;
@@ -10132,7 +10233,7 @@ public final class CeHooks {
                                 // proved the target equality, so gSelfTg
                                 // cannot change across a fired merge (a
                                 // canceled event fires NO mutation either).
-                                gSelfCnt = U.getInt(gSelfSt, O_STACK_COUNT);
+                                gSelfCnt = ppCount(gSelfSt);
                             }
                             // L162 FULL-SELF BREAK (the post-merge arm): the
                             // winner's stack may now be at capacity — every
@@ -10675,6 +10776,7 @@ public final class CeHooks {
             if (SE_DIRECT_ON) {
                 O_SE_ENTITY = en.off;
                 O_SE_TICKCOUNT = tc.off;
+                PP_SE_TICKCOUNT = tc.vh;
                 O_SE_TRACKED_PLAYERS = tp.off;
                 O_SE_INTERP = it.off;
             }
@@ -14067,8 +14169,16 @@ public final class CeHooks {
         try {
             Class.forName("net.minecraft.world.entity.monster.zombie.Zombie");
             O_ENT_YROT = offOf(net.minecraft.world.entity.Entity.class, "yRot");
+            if (PP_ENT_YROT == null) {
+                PP_ENT_YROT = vhOf(findField(
+                        net.minecraft.world.entity.Entity.class, "yRot"));
+            }
             if (O_ENT_DELTA < 0) {
                 O_ENT_DELTA = offOf(net.minecraft.world.entity.Entity.class, "deltaMovement");
+            }
+            if (PP_ENT_DELTA == null) {
+                PP_ENT_DELTA = vhOf(findField(
+                        net.minecraft.world.entity.Entity.class, "deltaMovement"));
             }
             // N2-M2b: the direct position triple (javap 26.3: Entity.position
             // is a private Vec3 field; Vec3.x/y/z are public final doubles —
@@ -14077,6 +14187,10 @@ public final class CeHooks {
             if (O_ENT_POS < 0) {
                 O_ENT_POS = offOf(net.minecraft.world.entity.Entity.class, "position");
             }
+            if (PP_ENT_POS == null) {
+                PP_ENT_POS = vhOf(findField(
+                        net.minecraft.world.entity.Entity.class, "position"));
+            }
             if (O_VEC_X < 0) {
                 O_VEC_X = offOf(net.minecraft.world.phys.Vec3.class, "x");
                 O_VEC_Y = offOf(net.minecraft.world.phys.Vec3.class, "y");
@@ -14084,6 +14198,10 @@ public final class CeHooks {
             }
             if (O_MOB_NOACTION < 0) {
                 O_MOB_NOACTION = offOf(net.minecraft.world.entity.Mob.class, "noActionTime");
+            }
+            if (PP_MOB_NOACTION == null) {
+                PP_MOB_NOACTION = vhOf(findField(
+                        net.minecraft.world.entity.Mob.class, "noActionTime"));
             }
             if (O_ENT_TICKCOUNT < 0) {
                 // M1.5: the tick weave owns the native mob's whole Java tick
@@ -14105,6 +14223,10 @@ public final class CeHooks {
                 // and the whole wholesale wire declined to vanilla (the
                 // 26.3 Entity has no 'dead' boolean; javap-verified).
                 O_ENT_DEAD = offOf(net.minecraft.world.entity.LivingEntity.class, "dead");
+            }
+            if (PP_ENT_DEAD == null) {
+                PP_ENT_DEAD = vhOf(findField(
+                        net.minecraft.world.entity.LivingEntity.class, "dead"));
             }
             // SHARED_RANDOM resolution is SELF-CONTAINED here (the leaner
             // probe must not assume the L22a init ran): the static field +
@@ -14420,6 +14542,10 @@ public final class CeHooks {
                 NM_STAMP_Y = new double[ARENA.length];
                 NM_STAMP_Z = new double[ARENA.length];
             }
+            // b17: the stamp row and the scheme are loop-invariant across the
+            // applier walk (nothing inside the loop reallocates NM_STAMP_B or
+            // re-schemes) — the per-mob static loads leave the walk body.
+            byte[] nb0 = NM_MIRROR_SCHEME == 1 ? NM_STAMP_B : null;
             for (int i = 0; i < n; i++) {
                 int eid = (int) NM_IDS[2 * i];
                 net.minecraft.world.entity.Mob m = NM_BYID.get(eid);
@@ -14432,7 +14558,10 @@ public final class CeHooks {
                 // die() sets Entity.dead the instant health hits 0, so the
                 // predicate is exact for health deaths; isRemoved covers
                 // discard/chunk-unload.
-                if (U.getBoolean(m, O_ENT_DEAD) || m.isRemoved()) {
+                VarHandle vhDead = PP_ENT_DEAD;
+                if ((vhDead != null
+                        ? (boolean) vhDead.get(m)
+                        : U.getBoolean(m, O_ENT_DEAD)) || m.isRemoved()) {
                     nmCollectDead(eid);
                     continue;
                 }
@@ -14452,18 +14581,35 @@ public final class CeHooks {
                     continue;
                 }
                 int noAct = (int) NM_IDS[2 * i + 1];
-                if (U.getInt(m, O_MOB_NOACTION) != noAct) {
-                    U.putInt(m, O_MOB_NOACTION, noAct);
+                VarHandle vhNA = PP_MOB_NOACTION;
+                int noActCur = vhNA != null
+                        ? (int) vhNA.get(m) : U.getInt(m, O_MOB_NOACTION);
+                if (noActCur != noAct) {
+                    if (vhNA != null) {
+                        vhNA.set(m, noAct);
+                    } else {
+                        U.putInt(m, O_MOB_NOACTION, noAct);
+                    }
                 }
                 // M1.5: the tick weave owns the native mob's Java tick
                 // (Entity.tick's tickCount++ included) — the applier keeps
                 // ticksLived advancing with one increment per mob per
                 // boundary (one boundary per server tick — the appl counter
                 // grows exactly n per tick at 25k, empirically pinned).
-                U.putInt(m, O_ENT_TICKCOUNT, U.getInt(m, O_ENT_TICKCOUNT) + 1);
+                // b17: the plain increment — the same field the quiet-fuse
+                // prefix writes plainly (the in-repo javap-exact precedent),
+                // the Unsafe RMW wrapper leaves the hot path.
+                m.tickCount++;
                 float yw = (float) NM_POS[4 * i + 3];
-                if (U.getFloat(m, O_ENT_YROT) != yw) {
-                    U.putFloat(m, O_ENT_YROT, yw);
+                VarHandle vhYR = PP_ENT_YROT;
+                float ywCur = vhYR != null
+                        ? (float) vhYR.get(m) : U.getFloat(m, O_ENT_YROT);
+                if (ywCur != yw) {
+                    if (vhYR != null) {
+                        vhYR.set(m, yw);
+                    } else {
+                        U.putFloat(m, O_ENT_YROT, yw);
+                    }
                 }
                 // M0 kinematics: the native truth owns the state — the
                 // vanilla residual physics (gravity on a stale delta) must
@@ -14479,7 +14625,12 @@ public final class CeHooks {
                 // instance differs by identity; a fresh Vec3(0,0,0) is
                 // value-identical AND instance-different, so the re-store
                 // fires — Vec3 is immutable, the swap is invisible).
-                if (U.getObject(m, O_ENT_DELTA) != NM_ZERO_DELTA) {
+                VarHandle vhD2 = PP_ENT_DELTA;
+                Object curDelta = vhD2 != null
+                        ? vhD2.get(m) : U.getObject(m, O_ENT_DELTA);
+                if (curDelta != NM_ZERO_DELTA) {
+                    // the volatile store STAYS volatile (the N2-M2f contract:
+                    // any plugin reader must see the zero published)
                     U.putObjectVolatile(m, O_ENT_DELTA, NM_ZERO_DELTA);
                 }
                 if (m.fallDistance != 0.0) {
@@ -14507,20 +14658,22 @@ public final class CeHooks {
                 // without the ref load and the three double loads (the
                 // fresh CI despawn read put Unsafe.getDouble 1.80% on this
                 // exact site: the #1 module leaf, ALL nativeMobBoundary).
-                byte[] nb0 = NM_MIRROR_SCHEME == 1 ? NM_STAMP_B : null;
                 int ms = eid & AMASK;
                 if (nb0 != null && (nb0[ms] & 1) != 0
                         && NM_STAMP_X[ms] == px && NM_STAMP_Y[ms] == py
                         && NM_STAMP_Z[ms] == pz) {
                     nmpN++; // the belt owns the verdict: java == native
                 } else {
-                    Object po = O_ENT_POS >= 0 ? U.getObject(m, O_ENT_POS) : null;
+                    VarHandle vhPos = PP_ENT_POS;
+                    Object po = O_ENT_POS < 0 ? null
+                            : (vhPos != null
+                                ? vhPos.get(m) : U.getObject(m, O_ENT_POS));
                     boolean proven = po != null && Double.isFinite(px)
                             && Double.isFinite(py) && Double.isFinite(pz);
                     if (proven
-                            && (px != U.getDouble(po, O_VEC_X)
-                                || py != U.getDouble(po, O_VEC_Y)
-                                || pz != U.getDouble(po, O_VEC_Z))) {
+                            && (px != ((net.minecraft.world.phys.Vec3) po).x
+                                || py != ((net.minecraft.world.phys.Vec3) po).y
+                                || pz != ((net.minecraft.world.phys.Vec3) po).z)) {
                         m.setPos(px, py, pz); // the probe clears the bit inside
                     }
                     // the restamp: setPos landed the native truth, or the
@@ -14545,9 +14698,9 @@ public final class CeHooks {
                 // B28: the stamp row dies with the id's removal (the byte
                 // carries the mirror-valid bit — a resurrected id must never
                 // inherit a stale position stamp).
-                byte[] nb0 = NM_STAMP_B;
-                if (nb0 != null) {
-                    nb0[NM_DEAD[i] & AMASK] = 0;
+                byte[] nb1 = NM_STAMP_B;
+                if (nb1 != null) {
+                    nb1[NM_DEAD[i] & AMASK] = 0;
                 }
                 nmRemoves++;
             }
@@ -16428,8 +16581,20 @@ public final class CeHooks {
             // opens — proven live on the leg JVM). A refusal keeps -1 — the
             // exact pre-B26 helper shape.
             O_ARR_SIZE = offOfNoOpen(java.util.ArrayList.class, "size");
+            if (PP_ARR_SIZE == null) {
+                PP_ARR_SIZE = vhOf(findField(
+                        java.util.ArrayList.class, "size"));
+            }
             O_ENT_SYNC_POS = offOf(Entity.class, "syncPosition");
+            if (PP_ENT_SYNC_POS == null) {
+                PP_ENT_SYNC_POS = vhOf(findField(
+                        Entity.class, "syncPosition"));
+            }
             O_ENT_SYNC_VEL = offOf(Entity.class, "syncVelocity");
+            if (PP_ENT_SYNC_VEL == null) {
+                PP_ENT_SYNC_VEL = vhOf(findField(
+                        Entity.class, "syncVelocity"));
+            }
             // L151: the exact sendChanges fast-exit shape. needsSync is a
             // PUBLIC Entity field (direct read); the rest are ServerEntity /
             // codec / data privates read through offsets.
@@ -16460,7 +16625,10 @@ public final class CeHooks {
             // L63a: the delta field offset (the flush apply loop's direct
             // write; a miss keeps every writeback on the woven call).
             O_ENT_DELTA = offOf(Entity.class, "deltaMovement");
-            // L66: the dispatch walk's client check offsets.
+            if (PP_ENT_DELTA == null) {
+                PP_ENT_DELTA = vhOf(findField(
+                        Entity.class, "deltaMovement"));
+            }
             O_ENT_LEVEL = offOf(Entity.class, "level");
             O_LEVEL_CLIENT = offOf(net.minecraft.world.level.Level.class,
                     "isClientSide");
@@ -16515,6 +16683,10 @@ public final class CeHooks {
                         "dead");
             } catch (Throwable dFail) {
                 O_LE_DEAD = -1;
+            }
+            if (PP_LE_DEAD == null) {
+                PP_LE_DEAD = vhOf(findField(
+                        net.minecraft.world.entity.LivingEntity.class, "dead"));
             }
             // L63b: the shape-cache arrays (slot-indexed like the ARENA;
             // allocated once — the identity check tolerates stale entries,
@@ -16690,10 +16862,22 @@ public final class CeHooks {
                     ttlDeclInterp++; // the syncPosition branch is live: addStep
                     return false;
                 }
-                U.putObject(sitObj, O_SIT_DELTA,
-                        net.minecraft.world.phys.Vec3.ZERO);
-                U.putInt(sitObj, O_SIT_TICKS,
-                        U.getInt(sitObj, O_SIT_TICKS) + 1);
+                RefField rfSD1 = VH_SIT_DELTA;
+                VarHandle vhSD1 = rfSD1 != null ? rfSD1.vh : null;
+                if (vhSD1 != null) {
+                    vhSD1.set(sitObj, net.minecraft.world.phys.Vec3.ZERO);
+                } else {
+                    U.putObject(sitObj, O_SIT_DELTA,
+                            net.minecraft.world.phys.Vec3.ZERO);
+                }
+                RefField rfST1 = VH_SIT_TICKS;
+                VarHandle vhST1 = rfST1 != null ? rfST1.vh : null;
+                if (vhST1 != null) {
+                    vhST1.set(sitObj, ((int) vhST1.get(sitObj)) + 1);
+                } else {
+                    U.putInt(sitObj, O_SIT_TICKS,
+                            U.getInt(sitObj, O_SIT_TICKS) + 1);
+                }
             }
             if (ent.moonrise$isHardColliding()) {
                 ttlDeclHard++;
@@ -16720,8 +16904,13 @@ public final class CeHooks {
             // ALL conditions passed: this entity's tracker tick emits
             // nothing. Reproduce the unconditional effects:
             ent.updateDataBeforeSync();                       // sendChanges bc 19-23 (javap: an EMPTY stub — the call itself is the whole effect)
-            U.putInt(serverEntity, O_SE_TICKCOUNT,
-                    U.getInt(serverEntity, O_SE_TICKCOUNT) + 1); // bc 1106-1113
+            VarHandle vhSE2 = PP_SE_TICKCOUNT;
+            if (vhSE2 != null) {
+                vhSE2.set(serverEntity, ((int) vhSE2.get(serverEntity)) + 1);
+            } else {
+                U.putInt(serverEntity, O_SE_TICKCOUNT,
+                        U.getInt(serverEntity, O_SE_TICKCOUNT) + 1); // bc 1106-1113
+            }
             return true;
         } catch (Throwable fuseFail) {
             return false; // route the exact vanilla pair — never break tracking
@@ -16891,13 +17080,19 @@ public final class CeHooks {
      *  license the delta writeback and DL_CLIENT already carry.
      *  O_ENT_SYNC_VEL < 0 routes the volatile field shape. */
     private static boolean syncVelRead(Entity ent) {
-        return O_ENT_SYNC_VEL >= 0 && U != null
-                ? U.getBoolean(ent, O_ENT_SYNC_VEL)
-                : ent.syncVelocity;
+        VarHandle vhSV = PP_ENT_SYNC_VEL;
+        return vhSV != null
+                ? (boolean) vhSV.get(ent)
+                : (O_ENT_SYNC_VEL >= 0 && U != null
+                        ? U.getBoolean(ent, O_ENT_SYNC_VEL)
+                        : ent.syncVelocity);
     }
 
     private static void syncVelClear(Entity ent) {
-        if (O_ENT_SYNC_VEL >= 0 && U != null) {
+        VarHandle vhSV = PP_ENT_SYNC_VEL;
+        if (vhSV != null) {
+            vhSV.set(ent, false);
+        } else if (O_ENT_SYNC_VEL >= 0 && U != null) {
             U.putBoolean(ent, O_ENT_SYNC_VEL, false);
         } else {
             ent.syncVelocity = false;
@@ -17021,7 +17216,9 @@ public final class CeHooks {
             svSkips++;
             return false; // provably false: no true-writer ran since the last consume
         }
-        boolean v = U.getBoolean(ent, O_ENT_SYNC_VEL);
+        VarHandle vhSV = PP_ENT_SYNC_VEL;
+        boolean v = vhSV != null
+                ? (boolean) vhSV.get(ent) : U.getBoolean(ent, O_ENT_SYNC_VEL);
         svRealReads++;
         if (!v) {
             sv[slot >> 6] = w & ~(1L << (slot & 63));
@@ -17032,7 +17229,10 @@ public final class CeHooks {
     /** The word-served consume write: the field write + the bit clear (the
      *  pair the minimal arm's consume semantics needs). */
     private static void syncVelClearWord(Entity ent, int slot) {
-        if (O_ENT_SYNC_VEL >= 0 && U != null) {
+        VarHandle vhSV = PP_ENT_SYNC_VEL;
+        if (vhSV != null) {
+            vhSV.set(ent, false);
+        } else if (O_ENT_SYNC_VEL >= 0 && U != null) {
             U.putBoolean(ent, O_ENT_SYNC_VEL, false);
         } else {
             ent.syncVelocity = false;
@@ -17168,7 +17368,10 @@ public final class CeHooks {
                     // fallback (unresolved offset / kill switch).
                     if (SIT_SIZE_ON && O_ARR_SIZE >= 0 && U != null) {
                         sitDirect++;
-                        if (U.getInt(steps, O_ARR_SIZE) != 0) {
+                        VarHandle vhAS = PP_ARR_SIZE;
+                        if ((vhAS != null
+                                ? (int) vhAS.get(steps)
+                                : U.getInt(steps, O_ARR_SIZE)) != 0) {
                             return false; // a live step: addStep would mutate — vanilla
                         }
                     } else {
@@ -17181,13 +17384,28 @@ public final class CeHooks {
                     return false; // a live step: addStep would mutate — vanilla
                 }
                 } // B27: the non-mirror else — the exact pre-B27 chain
-                if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
+                VarHandle vhSP = PP_ENT_SYNC_POS;
+                if (vhSP != null
+                        ? (boolean) vhSP.get(ent)
+                        : U.getByte(ent, O_ENT_SYNC_POS) != 0) {
                     return false; // the syncPosition branch is live: addStep
                 }
-                U.putObject(sitObj, O_SIT_DELTA,
-                        net.minecraft.world.phys.Vec3.ZERO);
-                U.putInt(sitObj, O_SIT_TICKS,
-                        U.getInt(sitObj, O_SIT_TICKS) + 1);
+                RefField rfSD = VH_SIT_DELTA;
+                VarHandle vhSD = rfSD != null ? rfSD.vh : null;
+                if (vhSD != null) {
+                    vhSD.set(sitObj, net.minecraft.world.phys.Vec3.ZERO);
+                } else {
+                    U.putObject(sitObj, O_SIT_DELTA,
+                            net.minecraft.world.phys.Vec3.ZERO);
+                }
+                RefField rfST = VH_SIT_TICKS;
+                VarHandle vhST = rfST != null ? rfST.vh : null;
+                if (vhST != null) {
+                    vhST.set(sitObj, ((int) vhST.get(sitObj)) + 1);
+                } else {
+                    U.putInt(sitObj, O_SIT_TICKS,
+                            U.getInt(sitObj, O_SIT_TICKS) + 1);
+                }
             }
             if (syncVelReadWord(ent, m)) {
                 // the L61 consumption (same shape as the fill path)
@@ -17204,8 +17422,13 @@ public final class CeHooks {
             if (tm) {
                 fl[lb + 1] = fl[lb + 1] + 1;
             } else {
-                U.putInt(serverEntity, O_SE_TICKCOUNT,
-                        U.getInt(serverEntity, O_SE_TICKCOUNT) + 1);
+                VarHandle vhSE = PP_SE_TICKCOUNT;
+                if (vhSE != null) {
+                    vhSE.set(serverEntity, ((int) vhSE.get(serverEntity)) + 1);
+                } else {
+                    U.putInt(serverEntity, O_SE_TICKCOUNT,
+                            U.getInt(serverEntity, O_SE_TICKCOUNT) + 1);
+                }
             }
             ttlCache++;
             return true;

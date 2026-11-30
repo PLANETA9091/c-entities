@@ -66,7 +66,18 @@ jobs:
           for SC in $SCENARIOS; do
             case "$SC" in
               items-100k)  SCALE=100000; ITEMS=1.0; STANDS=0.0; AREA=0; REPS=3; DESP=0; MOBW=0;;
-              mobs-25k)    SCALE=25000;  ITEMS=0.0; STANDS=0.0; AREA=0; REPS=1; DESP=0; MOBW=0;;
+              # b17 (WALL-AUDIT-1 D3): the production-config alignment — the
+              # SAME workflow-gap fix the spread/mixed rows already rode
+              # (the vanilla-AI zombie fraction made the ON legs pay the
+              # vanilla mob floor the production rows never run; the
+              # production mspt line for the -90% goal is mobs-25k-native,
+              # CE_NATIVE_MOB=1). The fresh gate read the old row with the
+              # N2-M0 executor DISABLED (log line 59, zero nativeMobTick
+              # frames) — the row was never measuring the module's mob
+              # architecture. 3 paired reps: the contested-row template
+              # (single-rep vanilla denominators swing +-35%, the L179
+              # addendum lesson).
+              mobs-25k)    SCALE=25000;  ITEMS=0.0; STANDS=0.0; AREA=0; REPS=3; DESP=0; MOBW=1;;
               # N3-N1 phase-2c (doc 61b): the honest gate — non-persistent
               # zombies (removeWhenFarAway=true) spread over +-350 blocks:
               # the far ring (outside the hard 128) despawns in both arms,

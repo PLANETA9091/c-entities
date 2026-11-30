@@ -4252,3 +4252,113 @@ Task ID: 29 addendum 35 — the wall-assault round 5: the b16 STORE-FLOOR
 - NEXT: read the fresh gate table; the surface hunt continues on the
   gate-era profiles; any NEXT cut needs a new javap-exact surface name,
   no speculative cuts.
+
+## Addendum 36 (b17 — the WALL-AUDIT-1 de-bridge + the mobs-leg production alignment)
+- THE FRESH GATE READ (the addendum-35 NEXT, flight 46302807489, the
+  bc6fe9ae head, all 22 legs + REPORTs pulled from the 5.1GB artifact,
+  gate_table.py on the clean ART_DIR): items-100k 101.98/26.92=0.264,
+  mobs-25k 827.07/464.61=0.562, mixed-150k 7028.18/86.00=0.012,
+  spread-100k 521.45/48.45=0.093 (the SIXTH consecutive sub-0.100),
+  mobs-despawn-10k 104.77/13.13=0.125. ARMED lines on every ON leg,
+  desync=0, iget=12678976/12382/0/0/0 igetArm=103 ed=253174/248/0/0/0
+  edArm=103 fails=0 (the belt judges clean at gate scale).
+- THE FULL WALL INVENTORY (the WALL-AUDIT-1 sub-agent pass: the four
+  fresh ON profiles re-aggregated Server-thread-only — Watchdog 16.7%
+  of the despawn sample file and the paperclip/bzip2 boot noise
+  excluded — every leaf >=0.30% classified against the javap of the
+  fresh CeHooks + the unwoven paper-26.3.jar classes): MODULE-SELF
+  spread 47.1/items 32.9/mobs 23.9/despawn 15.9; CARRIED-BRIDGE
+  (the sun.misc.Unsafe wrapper: javap-25 shows every get*/put* begins
+  invokestatic beforeMemoryAccess() + getstatic theInternalUnsafe +
+  the forward — three frames where the vanilla access is ONE load)
+  spread 15.0/items 10.2/mobs 4.9/despawn 10.0; VANILLA-IN-LOOP
+  (shared, not removable) 12.9/22.0/31.9/11.5; VANILLA 24.9/35.0/39.3/62.7.
+  The floors (every MODULE-SELF sample to zero): spread 0.049 MET,
+  items 0.177 WALL, mobs 0.427 WALL, despawn 0.105 WALL — and the
+  fresh data CONTRADICTS the addendum-34 despawn claim (the module side
+  is 15.9%+10.0% carried, not the historical ~2-3%): despawn is the
+  narrow wall (gap 0.005 ratio points).
+- THE MOBS-LEG CONFIG FINDING (the audit's most material read): the
+  abp-r1-mobs-25k-on leg ran with the N2-M0 wholesale executor
+  DISABLED — log line 59 "mob AI floor disabled (centities.mobAi /
+  CE_NATIVE_MOB)", zero nativeMobTick frames, vanilla serverAiStep
+  leaves alive — the ab-paired matrix passed MOBW=0 for mobs-25k while
+  the production row (baseline.yml mobs-25k-native) boots CE_NATIVE_MOB=1
+  and the matrix comment itself already called this exact gap a fix on
+  spread/mixed ("the honest production ratio needs the production
+  config"). The row was never measuring the module's mob architecture.
+- THE b17 CUTS (all landed this round, javac EXIT=0 on the exact gate
+  stack — jdk-25 -g, the paper-26.3 + mojang_26.3 + the 104-jar gate
+  artifact libraries tree):
+  - D1 DE-BRIDGE: the plain-port VarHandle cluster (PP_*, vhOf/findField,
+    resolved at the SAME arm points as the O_ offsets, null keeps the
+    exact Unsafe two-path; the volatile putObjectVolatile delta zero
+    STAYS volatile): igetMirror (items/value loads + the static
+    DATA_ITEM re-read replaced by the ITEM_ACCESSOR reference — the
+    static final never changes), edGetMirror, stackFast (the ed/items/
+    value chain), the O_STACK_COUNT cluster (isMergableMirror/
+    fullStackQuiet/the merge scanner trio via ppCount), quietFuseDelta
+    (delta get/put), standMirror hit path (the three cached value
+    loads + the ppByteFlag dead reads), syncVelRead/Clear/ReadWord/
+    ClearWord (the O_ENT_SYNC_VEL port), ttlCachedPath BOTH split
+    bodies (the O_ARR_SIZE size read, the O_ENT_SYNC_POS byte read,
+    the SIT delta/ticks pair via the existing RefField vh, the SE
+    tickCount RMW), entId (the O_ENT_ID read — the ~9 reads/item/tick
+    probe path).
+  - D2 BOUNDARY SLIMMING: nativeMobBoundary's per-mob cluster — the
+    dead check, the noActionTime mirror, yRot, the delta compare (all
+    two-path plain), tickCount++ as the plain increment (the same
+    field the quiet-fuse prefix writes plainly — the in-repo javap
+    precedent), the position compare reads ((Vec3)po).x/y/z DIRECT
+    (the javap-exact public finals the N2-M2b comment already named),
+    the NM_STAMP_B/scheme lookup hoisted out of the applier walk.
+  - D3 THE MATRIX FIX: ab-paired mobs-25k MOBW 0->1 (the production
+    alignment) + REPS 1->3 (the contested-row template; the single-rep
+    vanilla denominator swings +-35%, the L179 lesson).
+- THE EXACTNESS LEDGER: every PP_ handle replays the SAME Field the
+  offset captured with PLAIN access semantics — the identical
+  load/store the Unsafe wrapper forwards to (javap-proven); no fence
+  introduced or removed (the plain getObject/putObject pair maps to
+  vh.get/set; the volatile store stays); the belt judges untouched;
+  a null handle (a refused unreflectVarHandle) keeps the exact Unsafe
+  path — the fallback shape, never a behavior change.
+- THE WALL HONESTY (updated by the fresh audit): the de-bridge shaves
+  the carried wrapper (the audit's estimate: ~30-50% of carried =>
+  despawn ~4-6 pts, items ~3.5-5, spread ~5-7, mobs ~1.5-2.4 of tick);
+  the despawn floor lands ~0.100-0.104 (the row worth dispatching),
+  items ~0.163-0.177 and mobs-without-the-executor ~0.414 stay
+  structurally out of reach on the vanilla-owned denominators (the
+  box-test/pickup/AI-semantics leaves OFF pays identically); the mobs
+  row's honest read is the MOBW=1 configuration — the gate now
+  measures it.
+- The dispatched gate: the ab-paired workflow_dispatch on this head —
+  the next round reads the fresh gate table vs the addendum-35
+  standings (items 0.264, mobs 0.562, mixed 0.012, spread 0.093,
+  despawn 0.125; NO cross-flight claims).
+- NEXT: read the fresh gate table (the mobs row first — the MOBW=1
+  leg's liveness + the executor's parity at the 25k topology); the
+  despawn wall arithmetic re-run on the fresh profiles (the de-bridge
+  delta vs the 0.105 floor); any NEXT cut needs a new javap-exact
+  surface name, no speculative cuts.
+
+---
+Task ID appendix (addendum 36 / b17, round WALL-AUDIT-1 + b17 cuts):
+- Task WALL-AUDIT-1 (sub-agent, analysis-only): the full wall
+  inventory on the fresh flight 46302807489 artifacts — per-scenario
+  leaf classification (MODULE-SELF/CARRIED-BRIDGE/VANILLA-IN-LOOP/
+  VANILLA), the floor arithmetic, the consolidated wall list W1-W5,
+  the actionable cut list D1-D4, the data-quality notes (the Watchdog
+  inflation, the boot noise, the mobs-leg configuration, the despawn
+  profile's 978-sample margin, the missing mixed profile — flagged).
+- Task 1 (D3 investigation): the ab-paired.yml matrix read — the
+  mobs-25k MOBW=0 gap vs the spread/mixed precedent + the baseline.yml
+  mobs-25k-native production row.
+- Task 2 (D1): the plain-port cluster — 19 body sites across the
+  iget/edget/stackFast/count/quiet/stand/syncVel/ttl/entId surfaces.
+- Task 3 (D2): the nativeMobBoundary slimming (dead/noAction/yRot/
+  delta/tickCount/pos-compare + the stamp hoist).
+- Task 4 (D4): the one-shot boundary printlns kept verbatim (the
+  cold-path diagnostics, <0.05% measured, the CI-grep risk not worth
+  the shave — the honest decline).
+- Task 5: javac EXIT=0 (jdk-25 -g, the exact gate artifact stack).
+- Task 6-7: this addendum + the dispatch.
