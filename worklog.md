@@ -4543,3 +4543,79 @@ Task ID appendix (addendum 38 / b17-gate read):
   line absence).
 - Task 4: the 4 profile dispatches on the b18 head.
 - Task 5-6: this addendum + the push.
+
+## Addendum 39 (b19 — THE ARMING FIX: the bare-lookup unreflectVarHandle refusal silently killed every b17/b18 handle)
+- THE PROFILE TRUTH (the four b18-head JFR legs, flight artifacts
+  15369404188/15368738559/15369732881/15369463462, Server-thread-only
+  re-aggregation): the two-path sites were burning the UNSAFE ARM, not
+  the vh arm — spread: standMirror@6635 140 U-arm leaves (4.1% of the
+  3411-server-sample profile) + igetMirror@401 66 (items, 3.1% of 2095)
+  + quietFuseDelta@1447 35/13 + isMergableMirror@1317 12 + the
+  Unsafe.getObject leaf totals 6.04%/7.30%/3.37% (spread/items/mobs) —
+  while only ONE vh arm fired anywhere (the ttlCachedPath boolean pair,
+  3.58%/4.10%). If the handles had armed, the U arms would be dead code
+  at runtime; the pattern says they never armed.
+- THE PROBE PROOF (local, the exact gate stack — jdk-25 +
+  paper-26.3/mojang_26.3 + the 105-jar libraries tree):
+  MethodHandles.lookup().unreflectVarHandle(f) REFUSES every private or
+  protected field of another package EVEN AFTER f.setAccessible(true) —
+  "IllegalAccessException: member is private: SynchedEntityData.itemsById
+  ... from class VhProbe (unnamed module)" (the probe replicates the
+  plugin jar's unnamed-module lookup). Refused: itemsById, DataItem.value,
+  deltaMovement, entityData, numCollisions, remainingFireTicks — the
+  whole b17/b18 handle roster. With MethodHandles.privateLookupIn
+  (f.getDeclaringClass(), lookup()) every field unreflects (the probe:
+  20/20 armed, zero refusals). The in-repo precedent named it in advance
+  ("privateLookupIn: publicLookup CANNOT unreflect protected" — the
+  stroll/target getter pair).
+- THE EMPIRICAL SPLIT: MethodHandles.lookup().unreflect/unreflectGetter/
+  unreflectSetter HONOR the accessible flag on jdk-25 (the gate legs:
+  MH_NCOL armed — lastErr= empty, the push counters live, zero init
+  failure text) — ONLY unreflectVarHandle refuses. That is why the
+  kernel worked while every field handle was null.
+- THE CAMPAIGN ARITHMETIC (the honest re-read): every de-bridge gain
+  promised in the addendum-36 estimates (~despawn 4-6 pts, items 3.5-5,
+  spread 5-7, mobs 1.5-2.4 of tick) NEVER LANDED — the b17 gate rows
+  (0.254/0.042/0.032/0.106/0.134) carried zero de-bridge effect; the
+  ratio movements across flights were the runner denominators, not the
+  cuts. The fix arms ALL of it at once: the b17 D1 19-site cluster +
+  the b18 D1'-D7' vh-first paths + the RefField callers — one resolver,
+  one root cause.
+- THE b19 CUTS: vhOf and the RefField constructor replay the SAME
+  reflected Field through privateLookupIn(f.getDeclaringClass(),
+  lookup()) — the SAME plain access mode (all targets javap-checked
+  non-volatile, addendum 38), no fence introduced or removed, the
+  try/catch stays (a refused privateLookupIn keeps the exact Unsafe
+  path — the fallback shape); javap-verified: the privateLookupIn
+  invokestatic at the vhOf body and inside every RefField accessor
+  (the constructor inlined). The MH_* method handles untouched (they
+  work). The belt judges untouched — the iget belt (the every-1024th
+  sd.get compare) remains the exactness arbiter of the newly-live arms.
+- THE RISK REGISTER: the newly-live arms are the code the belt judges
+  have been judging all along (the belt ran through the U arm with the
+  same values); a CCE/IAE class of failures is now possible where it
+  was not (a wrong-receiver vh.get throws, never reads garbage — the
+  typed-receiver rule); the gate's ARMED/fails/desync greps + the belt
+  judges decide. Any red => the raw report, forward fix, no rollback.
+- javac EXIT=0 (jdk-25 -g, the exact gate stack).
+- NEXT: the ab-paired gate (armed, MOBW=1) on this head — the next
+  round reads the fresh table vs the addendum-35 standings
+  (0.264/0.562/0.012/0.093/0.125, no cross-flight claims) and re-runs
+  the per-leaf profile check: the vh arms must now dominate the leaf
+  tables (VarHandle* leaves under igetMirror/standMirror/quietFuseDelta/
+  canHold$/sensingTick$/RefField callers; the U-arm leaves near zero);
+  the despawn decision thresholds (<=0.104 the D4'/D8' squeeze;
+  >=0.110 honest closure) apply to the FIRST genuinely de-bridged row.
+
+---
+Task ID appendix (addendum 39 / b19, round THE ARMING FIX):
+- Task 1: the b18-head profile pull + the Server-thread re-aggregation
+  (the U-arm leaf discovery).
+- Task 2: the line-precise caller attribution (standMirror@6635 140 /
+  igetMirror@401 66 / quietFuseDelta 35+13 / the rest).
+- Task 3: the jdk-25 unreflectVarHandle probe (the refusal proof +
+  the privateLookupIn 20/20 arm proof).
+- Task 4: the empirical unreflect/unreflectSetter split verification
+  (the gate-log evidence: MH_NCOL armed).
+- Task 5: the two-resolver b19 edit + javac EXIT=0 + the javap capture.
+- Task 6-7: this addendum + the dispatch.

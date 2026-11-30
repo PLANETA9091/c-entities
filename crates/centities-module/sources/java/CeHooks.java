@@ -7902,12 +7902,23 @@ public final class CeHooks {
             PP_ED, PP_NCOL;
 
     /** b17: the plain-port resolver — the same Field, one handle, total
-     *  function (a miss keeps the exact Unsafe path). */
+     *  function (a miss keeps the exact Unsafe path). b19: the bare
+     *  lookup CANNOT unreflectVarHandle a private or protected field of
+     *  another package even with the accessible flag set — the jdk-25
+     *  probe proof: IllegalAccessException "member is private ... from
+     *  class CeHooks (unnamed module)". Every b17/b18 handle was
+     *  silently null and every two-path site rode the exact Unsafe arm
+     *  (the b18 profiles: standMirror 140 / igetMirror 66 U-arm leaves).
+     *  privateLookupIn replays the SAME Field with the SAME plain access
+     *  mode — the unnamed module opens all packages; the in-repo
+     *  precedent is the stroll/target getter pair. */
     private static VarHandle vhOf(java.lang.reflect.Field f) {
         if (f == null) return null;
         try {
             f.setAccessible(true);
-            return MethodHandles.lookup().unreflectVarHandle(f);
+            return MethodHandles.privateLookupIn(
+                    f.getDeclaringClass(), MethodHandles.lookup())
+                    .unreflectVarHandle(f);
         } catch (Throwable t) {
             return null;
         }
@@ -8702,7 +8713,14 @@ public final class CeHooks {
             f = found;
             VarHandle h = null;
             try {
-                h = MethodHandles.lookup().unreflectVarHandle(found);
+                // b19: the privateLookupIn shape (the vhOf comment) — the
+                // bare lookup refused EVERY private/protected RefField
+                // target on jdk-25, so vh was null and the b18 vh-first
+                // arms never fired; the SAME Field with the SAME plain
+                // access mode replays here.
+                h = MethodHandles.privateLookupIn(
+                        found.getDeclaringClass(), MethodHandles.lookup())
+                        .unreflectVarHandle(found);
             } catch (Throwable mhRefused) {
                 h = null; // plain reflection fallback
             }
