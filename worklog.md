@@ -4474,3 +4474,72 @@ Task ID appendix (addendum 37 / b18, round WALL-AUDIT-2 + b18 cuts):
 - Task 7: javac EXIT=0 (jdk-25 -g, the exact gate stack) + the
   javap_full.txt/javap_reffield.txt evidence capture.
 - Task 8-9: this addendum + the dispatch.
+
+## Addendum 38 (the b17 gate read — flight 46380479753, head 1cc442bb: the MOBW=1 mobs row collapses the wall)
+- THE FRESH GATE READ (the addendum-36 NEXT; the 26 result legs pulled
+  from the 6.02GB artifact into a clean ART_DIR + the judge table from
+  the paired job log): items-100k 95.92/24.32=0.254, mobs-25k
+  615.64/25.88=0.042, mixed-150k 2554.74/81.58=0.032, spread-100k
+  421.82/44.90=0.106, mobs-despawn-10k 85.56/11.50=0.134. Judge verdict
+  AB-PAIRED-GATE: PASS 5/5 (the judge margin 1.05 — the never-slower
+  in-pair verdict; the 0.100 campaign bar is stricter than the gate's
+  own PASS), the despawn population convergence off=10020 on=10013
+  delta=7 OK.
+- THE MOBW=1 LIVENESS (the D3 fix measured — the addendum-36 gap is
+  closed): the "mob AI floor disabled" line is ABSENT from all three
+  mobs-25k ON server logs (the addendum-35 leg had it at log line 59
+  with zero nativeMobTick frames), nmp=14005980/13854499/14000564
+  native-path calls per leg (the addendum-35 leg: zero), mobwhy=0/-1/0,
+  oddJ=0 — the wholesale executor ran the row. THE MOBS WALL IS GONE:
+  0.042 is the first sub-0.100 mobs row of the campaign and it is the
+  honest production configuration (the baseline.yml mobs-25k-native
+  precedent the audit named).
+- THE BELT JUDGES (from the 12 ON-leg server logs, artifact-extracted):
+  desync=0 on every leg, igetArm=103/0 + edArm=103 on every ON leg, the
+  iget fails slot 0 everywhere, iget=13.39M/12.83M/13.46M (items) +
+  0.63M/0.63M/0.63M (spread) — the mirror live at gate scale; the
+  despawn ON legs iget=0 (the despawn path rides edGetMirror/quiet —
+  the addendum-36 classification holds).
+- THE RUNNER-DENOMINATOR NOTE (no cross-flight claims — within-flight
+  pairs only): the spread OFF median moved 521.45 -> 421.82 and the
+  despawn OFF 104.77 -> 85.56 across flights (runner families differ;
+  every within-flight pair is same-runner same-harness). The ON-side
+  movements were real but smaller (despawn ON -12.4%, spread ON -7.3%
+  across flights — the de-bridge direction), the denominators moved
+  more; THIS flight's ratio rows read 0.134/0.106 and that is the only
+  honest read. The mixed single-rep OFF swing (7028.18 -> 2554.74) is
+  the L179 lesson at full width — the row stays 3x under the bar at its
+  WORST within-flight pair.
+- THE CAMPAIGN STANDINGS (this flight, the 0.100 bar): mobs 0.042 MET
+  (first time), mixed 0.032 MET, items 0.254, spread 0.106, despawn
+  0.134 — the three walls carry into the b18 read with the WALL-AUDIT-2
+  arithmetic attached (items structural 0.150 floor with the ENTIRE
+  module side zeroed; despawn the 0.100-0.104 floor and the 0.104/0.110
+  decision thresholds; spread re-carrying the flight-variance caveat —
+  the addendum-35 pair read 0.093 on a heavier denominator).
+- THE DISPATCHED WORK: the b18 gate (workflow_dispatch 46390954326 on
+  1d09958b) was dispatched this round BEFORE this read landed (the
+  WALL-AUDIT-2 vh-first round); the four native-profile JFR legs
+  (spread/items/mobs/despawn, MEASURE=400) dispatched on the b18 head
+  (the results-only bump e5c85201 — identical code) — they feed the
+  next per-leaf re-aggregation.
+- NEXT: read the b18 gate table vs the addendum-35 standings
+  (0.264/0.562/0.012/0.093/0.125 — no cross-flight claims); apply the
+  despawn decision thresholds (<=0.104 -> the D4' tracker sweep + D8'
+  polish round, the retraction history respected; >=0.110 -> the row is
+  honestly closed vanilla-owned); the fresh profiles re-run the wall
+  arithmetic (the D1'-D7' per-leaf effect verified against the b18
+  javap); any NEXT cut needs a new javap-exact surface name, no
+  speculative cuts.
+
+---
+Task ID appendix (addendum 38 / b17-gate read):
+- Task 1: the artifact pull pipeline (the 26 result legs + the 12 ON
+  server logs from artifact 15368756780, the flattened member names).
+- Task 2: the gate_table.py read + the judge-table read from the paired
+  job log.
+- Task 3: the belt-judge verification (desync/iget/edArm/fails across
+  the 12 ON legs) + the MOBW=1 liveness proof (nmp/mobwhy/the disabled
+  line absence).
+- Task 4: the 4 profile dispatches on the b18 head.
+- Task 5-6: this addendum + the push.
