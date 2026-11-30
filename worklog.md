@@ -4362,3 +4362,115 @@ Task ID appendix (addendum 36 / b17, round WALL-AUDIT-1 + b17 cuts):
   the shave — the honest decline).
 - Task 5: javac EXIT=0 (jdk-25 -g, the exact gate artifact stack).
 - Task 6-7: this addendum + the dispatch.
+
+## Addendum 37 (b18 — the WALL-AUDIT-2 vh-first round: the RefField inversion + the residual plain-port sweep)
+- THE WALL-AUDIT-2 SUB-AGENT PASS (the full post-b17 wall inventory on
+  the flight-46302807489 ON profiles re-aggregated Server-thread-only —
+  Watchdog 17.8% of the despawn sample file and the worker/boot noise
+  excluded — every leaf >=0.30% classified against the b17 javap):
+  MODULE-SELF despawn 15.8/items 32.9/mobs 23.9/spread 47.1;
+  CARRIED-BRIDGE 9.8/10.1/4.9/14.6; VANILLA-IN-LOOP 7.0/9.1/21.4/9.8
+  (the audit tightened the driver rule — woven prefixes no longer pull
+  vanilla chunk-tick work into IN-LOOP); VANILLA 67.4/47.9/49.8/67.4.
+  Per-bridge-site b17 verdict: 95/96 despawn bridge samples sit at
+  de-bridged sites (the despawn carried bridge is effectively gone at
+  the b17 gate); items keeps 42/210, mobs 154/436, spread 47/455
+  un-de-bridged. Sample margins: despawn 978 Server-thread samples
+  (THIN — a 0.30% leaf is 3 samples, 95% CI +-1.9 pts on a 10% bucket),
+  items 2076, mobs 8975, spread 3117.
+- THE FLOOR ARITHMETIC (s* = 1 - 0.100*OFF/ON, the addendum-35 pairs):
+  items needs 62.1% of ON to vanish (ON 26.92 -> 10.198); mobs 82.2%
+  (MOBW=0-era ON — the fresh gate re-baselines the row); despawn 20.2%
+  (ON 13.13 -> 10.477); spread/mixed met (headroom 7.6%/717%). The
+  b17-gate predictions (bridge x 40-60% shave, self untouched —
+  ESTIMATE, the fresh gate decides): despawn 0.118-0.120, items
+  0.251-0.256, mobs 0.551-0.555 (pre-MOBW=1 arithmetic), spread
+  0.086-0.088.
+- THE b18 CUTS (all javap-exact, zero output difference; D4'/D8'
+  deferred to the contingency read):
+  - D1' THE REFFIELD INVERSION: the vh-first fast arm in all seven
+    accessor bodies (getInt/getLong/setInt/getObj/setObj/getBool/
+    getFloat) — Unsafe was the FAST path (`if (off >= 0) return
+    U.getX(...)` first); now `VarHandle h = vh; if (h != null) return
+    h.get(o); if (off >= 0) ...`. Covers every RefField caller: the
+    sensingTick$ vh arm (mobs 63 samples), newTrackerTick$'s
+    VH_CM_TRACKERS/VH_SE_* route (items 13/spread 14), RefField.getBool
+    23 + getObj 19 (mobs), VH_SIT_*, the idle-control guards,
+    setConverting$/equipUpdates$/tickEffectsNoOp. javap-verified: getInt
+    PC 11 VarHandle.get fast arm, Unsafe PC 24-32 fallback, reflection
+    PC 41 (javap_reffield.txt).
+  - D2' THE ITEMFLUSH DELTA-WRITE PORT: the plain arm of the
+    itemTickFlush store rides PP_ENT_DELTA (the javap-31 three-frame
+    wrapper at PCs 3719-3729 leaves); DELTA_VOL=1 keeps the volatile
+    shape verbatim (javap: PC 3700 ifeq guard intact).
+  - D3' THE CANHOLD PLAIN PORT: PP_INV_ITEMS/PP_INV_EQUIP/PP_INV_MAXSTACK
+    armed in initCanHold, PP_STACK_COMPONENTS/PP_PCM_PATCH armed in
+    initMergeMaxStack (the same-arm-point rule); the 11 hot-body sites
+    two-path (the head read, the candidate chain, the fingerprint pass,
+    both offhand reads, both fill walks); the kill-switch early path
+    verbatim (the cold arm). The javap-37 30-Unsafe-ref cluster.
+  - D5' THE SENSING SN PAIR: PP_SN_SEEN/PP_SN_UNSEEN (the same Fields
+    via vhOrNull — the offset and the handle replay one reflected
+    Field) replace the javap-35 hot gate PCs 28-46.
+  - D6' THE ENTITYDATA CHAIN: entityDataValueIdx's O_ED -> O_ED_ITEMS ->
+    O_DI_VALUE chain rides PP_ED (armed at ALL THREE O_ED sites:
+    flagReader, the L64a init, initConvHandles — idempotent) +
+    PP_ED_ITEMS/PP_DI_VALUE; the edvProbe diagnostic arms verbatim.
+  - D7' THE NCOL RMW: pushDispatch's `putInt(he, O_NCOL, getInt+1)` pair
+    (javap-36 PCs 837-858) and the realNcol read ride PP_NCOL armed in
+    initNcolMh next to O_NCOL (javap: putstatic PP_NCOL at PC 190); the
+    read->increment->write order preserved.
+- THE EXACTNESS LEDGER: every target field javap-checked PLAIN (zero
+  volatile flags: Entity.remainingFireTicks/stuckSpeedMultiplier/
+  entityData/numCollisions, ItemEntity.despawnRate, Sensing.seen/unseen,
+  Inventory.items/equipment/maxStack, ItemStack.components,
+  PatchedDataComponentMap.patch, SynchedEntityData$DataItem.value) —
+  the unreflectVarHandle access mode equals the plain Unsafe forward, no
+  fence introduced or removed; every RefField target replays the SAME
+  reflected Field the offset captured; a null handle (an unreflect
+  refusal) keeps the exact Unsafe path — the b17 fallback shape, never a
+  behavior change; the belt judges untouched.
+- THE WALL HONESTY (the audit's verdict, carried): despawn post-b17 is
+  0.118-0.120 ESTIMATE and ~0.110-0.113 with D1'-D7' — the row closes at
+  the 0.100-0.104 floor ONLY if the JIT-inlined VarHandle performs at
+  the true vanilla-load floor (the fresh gate measures); items floors at
+  0.150 with the ENTIRE module side zeroed (0.264 x 0.570) — structurally
+  unreachable at 0.100 (AABB.intersects 8.67/getBoundingBox 2.17/
+  playerTouch 1.78% are vanilla pickup physics OFF pays identically);
+  mobs floors >=0.40 the same way and the MOBW=1 row re-baselines the
+  denominator; spread stays MET with more headroom. Decision thresholds
+  for the next read: despawn <=0.104 -> the D4' newTrackerTick$ sweep +
+  D8' polish round (the tracker retraction history respected: only
+  VarHandle-on-typed-receiver ports, no raw-offset fast paths); despawn
+  >=0.110 -> the row is honestly closed vanilla-owned and the effort
+  moves to the MOBW=1 mobs row's executor cluster (only after its own
+  javap pass).
+- javac EXIT=0 (jdk-25 -g, the exact gate stack — paper-26.3 +
+  mojang_26.3 + the 105-jar paper-boot/libraries tree; the b17 gate
+  46380479753 still in flight at push time — both gates read against the
+  addendum-35 standings, no cross-flight claims).
+- NEXT: read the b17 gate table first (the mobs MOBW=1 row's liveness +
+  parity at 25k, the despawn de-bridge delta vs the 0.104/0.110
+  thresholds); then the ab-paired gate (armed, MOBW=1) on THIS head and
+  the same thresholds apply; any NEXT cut needs a new javap-exact surface
+  name, no speculative cuts.
+
+---
+Task ID appendix (addendum 37 / b18, round WALL-AUDIT-2 + b18 cuts):
+- Task WALL-AUDIT-2 (sub-agent, analysis-only): the full post-b17 wall
+  inventory — Server-thread-only re-aggregation of the four fresh
+  profiles, per-leaf classification against the b17 javap, the
+  per-bridge-site de-bridge verdict, the s* floor arithmetic, the cut
+  list D1'-D8', the not-cuttable leaf roster (the boundary pos
+  writeback, the walk prefix, the fastQuery funnel, the spawner
+  transcription — named so nobody re-derives them), the honest
+  structural verdicts.
+- Task 1 (D1'): the RefField vh-first inversion + vhOrNull.
+- Task 2 (D2'): the itemTickFlush delta-write port.
+- Task 3 (D3'): the canHold$ cluster port + the two arming sites.
+- Task 4 (D5'): the sensingTick$ SN pair + the initSenseHandles arm.
+- Task 5 (D6'): the entityDataValueIdx chain + the three PP_ED arms.
+- Task 6 (D7'): the pushDispatch NCOL RMW + realNcol + the initNcolMh arm.
+- Task 7: javac EXIT=0 (jdk-25 -g, the exact gate stack) + the
+  javap_full.txt/javap_reffield.txt evidence capture.
+- Task 8-9: this addendum + the dispatch.

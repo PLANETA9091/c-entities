@@ -1045,12 +1045,15 @@ public final class CeHooks {
             f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("items");
             f.setAccessible(true);
             O_INV_ITEMS = U.objectFieldOffset(f);
+            PP_INV_ITEMS = vhOf(f);
             f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("equipment");
             f.setAccessible(true);
             O_INV_EQUIP = U.objectFieldOffset(f);
+            PP_INV_EQUIP = vhOf(f);
             f = net.minecraft.world.entity.player.Inventory.class.getDeclaredField("maxStack");
             f.setAccessible(true);
             O_INV_MAXSTACK = U.objectFieldOffset(f);
+            PP_INV_MAXSTACK = vhOf(f);
             CANHOLD_HANDLES_OK = O_STACK_COMPONENTS >= 0 && O_PCM_PATCH >= 0;
         } catch (Throwable t) {
             CANHOLD_HANDLES_OK = false;
@@ -1126,9 +1129,12 @@ public final class CeHooks {
         if (!CANHOLD_ON) {
             return canHoldWalk(inv, stack, U.getInt(inv, O_INV_MAXSTACK));
         }
-        int invMax = U.getInt(inv, O_INV_MAXSTACK);
-        Object listObj = U.getObject(inv, O_INV_ITEMS);
-        @SuppressWarnings("unchecked")
+        VarHandle vhMax = PP_INV_MAXSTACK;
+        int invMax = vhMax != null
+                ? (int) vhMax.get(inv) : U.getInt(inv, O_INV_MAXSTACK);
+        VarHandle vhItems = PP_INV_ITEMS;
+        Object listObj = vhItems != null
+                ? vhItems.get(inv) : U.getObject(inv, O_INV_ITEMS);
         java.util.List<net.minecraft.world.item.ItemStack> items =
                 (java.util.List<net.minecraft.world.item.ItemStack>) listObj;
         int n = items.size();
@@ -1136,8 +1142,12 @@ public final class CeHooks {
             return canHoldWalk(inv, stack, invMax); // the memo shape is player-sized
         }
         Object ci = stack.getItem();
-        Object cc = U.getObject(stack, O_STACK_COMPONENTS);
-        Object cp = cc == null ? null : U.getObject(cc, O_PCM_PATCH);
+        VarHandle vhComps = PP_STACK_COMPONENTS;
+        VarHandle vhPatch = PP_PCM_PATCH;
+        Object cc = vhComps != null
+                ? vhComps.get(stack) : U.getObject(stack, O_STACK_COMPONENTS);
+        Object cp = cc == null ? null
+                : (vhPatch != null ? vhPatch.get(cc) : U.getObject(cc, O_PCM_PATCH));
         int ccount = stack.getCount();
         for (int s = 0; s < 2; s++) {
             if (CH_INV[s] != inv || CH_INV_MAX[s] != invMax || CH_SLOTN[s] != n) continue;
@@ -1164,17 +1174,27 @@ public final class CeHooks {
                 net.minecraft.world.item.ItemStack is =
                         (net.minecraft.world.item.ItemStack) slot;
                 if (CH_SLOT_COUNT[b + i] != is.getCount()) { hit = false; break; }
-                Object m = is.isEmpty() ? null : U.getObject(is, O_STACK_COMPONENTS);
-                Object p = m == null ? null : U.getObject(m, O_PCM_PATCH);
+                Object m = is.isEmpty() ? null
+                        : (vhComps != null ? vhComps.get(is)
+                                : U.getObject(is, O_STACK_COMPONENTS));
+                Object p = m == null ? null
+                        : (vhPatch != null ? vhPatch.get(m)
+                                : U.getObject(m, O_PCM_PATCH));
                 if (CH_SLOT_PATCH[b + i] != p) { hit = false; break; }
             }
             if (hit) {
+                VarHandle vhEquip = PP_INV_EQUIP;
                 net.minecraft.world.entity.EntityEquipment eq =
-                        (net.minecraft.world.entity.EntityEquipment) U.getObject(inv, O_INV_EQUIP);
+                        (net.minecraft.world.entity.EntityEquipment) (vhEquip != null
+                                ? vhEquip.get(inv) : U.getObject(inv, O_INV_EQUIP));
                 net.minecraft.world.item.ItemStack off =
                         eq.get(net.minecraft.world.entity.EquipmentSlot.OFFHAND);
-                Object m = off.isEmpty() ? null : U.getObject(off, O_STACK_COMPONENTS);
-                Object p = m == null ? null : U.getObject(m, O_PCM_PATCH);
+                Object m = off.isEmpty() ? null
+                        : (vhComps != null ? vhComps.get(off)
+                                : U.getObject(off, O_STACK_COMPONENTS));
+                Object p = m == null ? null
+                        : (vhPatch != null ? vhPatch.get(m)
+                                : U.getObject(m, O_PCM_PATCH));
                 if (CH_OFF_REF[s] != off || CH_OFF_COUNT[s] != off.getCount()
                         || CH_OFF_PATCH[s] != p) hit = false;
             }
@@ -1197,11 +1217,17 @@ public final class CeHooks {
             net.minecraft.world.item.ItemStack is = items.get(i);
             CH_SLOT_REF[b + i] = is;
             CH_SLOT_COUNT[b + i] = is.getCount();
-            Object m = is.isEmpty() ? null : U.getObject(is, O_STACK_COMPONENTS);
-            CH_SLOT_PATCH[b + i] = m == null ? null : U.getObject(m, O_PCM_PATCH);
+            Object m = is.isEmpty() ? null
+                    : (vhComps != null ? vhComps.get(is)
+                            : U.getObject(is, O_STACK_COMPONENTS));
+            CH_SLOT_PATCH[b + i] = m == null ? null
+                    : (vhPatch != null ? vhPatch.get(m)
+                            : U.getObject(m, O_PCM_PATCH));
         }
+        VarHandle vhEquip = PP_INV_EQUIP;
         net.minecraft.world.entity.EntityEquipment eq =
-                (net.minecraft.world.entity.EntityEquipment) U.getObject(inv, O_INV_EQUIP);
+                (net.minecraft.world.entity.EntityEquipment) (vhEquip != null
+                        ? vhEquip.get(inv) : U.getObject(inv, O_INV_EQUIP));
         net.minecraft.world.item.ItemStack off =
                 eq.get(net.minecraft.world.entity.EquipmentSlot.OFFHAND);
         CH_OFF_REF[s] = off;
@@ -1218,12 +1244,14 @@ public final class CeHooks {
             f = net.minecraft.world.item.ItemStack.class.getDeclaredField("components");
             f.setAccessible(true);
             O_STACK_COMPONENTS = U.objectFieldOffset(f);
+            PP_STACK_COMPONENTS = vhOf(f);
             Class<?> pcm = Class.forName(
                     "net.minecraft.core.component.PatchedDataComponentMap", false,
                     CeHooks.class.getClassLoader());
             f = pcm.getDeclaredField("patch");
             f.setAccessible(true);
             O_PCM_PATCH = U.objectFieldOffset(f);
+            PP_PCM_PATCH = vhOf(f);
             f = pcm.getDeclaredField("prototype");
             f.setAccessible(true);
             O_PCM_PROTO = U.objectFieldOffset(f);
@@ -5868,6 +5896,7 @@ public final class CeHooks {
             MH_RANDOM = rnd;
             MH_NEXT_INT = next;
             O_NCOL = U.objectFieldOffset(f);
+            PP_NCOL = vhOf(f);
             return true;
         } catch (Throwable t) {
             MH_NCOL = null;
@@ -5973,7 +6002,9 @@ public final class CeHooks {
             // replay starts from — printed on the KPH line so the OFF leg's
             // vanilla pass verdict (the same field, same moment) can be
             // compared without a re-run.
-            final int realNcol = O_NCOL >= 0 && U != null ? U.getInt(le, O_NCOL) : 0;
+            final int realNcol = O_NCOL < 0 || U == null ? 0
+                    : (PP_NCOL != null ? (int) PP_NCOL.get(le)
+                            : U.getInt(le, O_NCOL));
             // ADDENDUM-18e: the KPI diag rides ONLY the traced id's pass at
             // a PD tick (one branch off the hot path otherwise).
             final boolean diagPass =
@@ -6114,7 +6145,16 @@ public final class CeHooks {
                     pushPairMiss++;
                     continue;
                 }
-                U.putInt(he, O_NCOL, U.getInt(he, O_NCOL) + 1);
+                // b18 (D7'): the plain RMW — the vanilla field's own
+                // putfield shape, one handle round-trip replaces the
+                // javap-36 wrapper pair (PCs 837-858); the null handle
+                // keeps the exact Unsafe pair.
+                VarHandle vhN = PP_NCOL;
+                if (vhN != null) {
+                    vhN.set(he, (int) vhN.get(he) + 1);
+                } else {
+                    U.putInt(he, O_NCOL, U.getInt(he, O_NCOL) + 1);
+                }
             }
             for (int i = 0; i < pn; i++) {
                 long pid = PUSH_PAIR_IDS[i];
@@ -7856,7 +7896,10 @@ public final class CeHooks {
             PP_STACK_COUNT, PP_ENT_DELTA, PP_ENT_SYNC_VEL, PP_ENT_SYNC_POS,
             PP_ARR_SIZE, PP_LE_DEAD, PP_ENT_DEAD, PP_MOB_NOACTION,
             PP_ENT_TICKCOUNT, PP_ENT_YROT, PP_ENT_POS, PP_ENT_ID,
-            PP_SE_TICKCOUNT;
+            PP_SE_TICKCOUNT,
+            PP_INV_ITEMS, PP_INV_EQUIP, PP_INV_MAXSTACK,
+            PP_STACK_COMPONENTS, PP_PCM_PATCH, PP_SN_SEEN, PP_SN_UNSEEN,
+            PP_ED, PP_NCOL;
 
     /** b17: the plain-port resolver — the same Field, one handle, total
      *  function (a miss keeps the exact Unsafe path). */
@@ -8674,42 +8717,56 @@ public final class CeHooks {
             }
             off = o;
         }
+        /** b18 (D1'): the plain-port reuse — the SAME reflected Field the
+         *  offset captured, one handle for the outer-class two-path sites
+         *  (a null keeps the exact Unsafe path — the b17 fallback shape). */
+        VarHandle vhOrNull() { return vh; }
         int getInt(Object o) {
+            VarHandle h = vh;
+            if (h != null) return (int) h.get(o);
             if (off >= 0) return U.getInt(o, off);
             try {
-                return vh != null ? (int) vh.get(o) : f.getInt(o);
+                return f.getInt(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
         }
         long getLong(Object o) {
+            VarHandle h = vh;
+            if (h != null) return (long) h.get(o);
             if (off >= 0) return U.getLong(o, off);
             try {
-                return vh != null ? (long) vh.get(o) : f.getLong(o);
+                return f.getLong(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
         }
         void setInt(Object o, int v) {
+            VarHandle h = vh;
+            if (h != null) { h.set(o, v); return; }
             if (off >= 0) { U.putInt(o, off, v); return; }
             try {
-                if (vh != null) vh.set(o, v); else f.setInt(o, v);
+                f.setInt(o, v);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
         }
         Object getObj(Object o) {
+            VarHandle h = vh;
+            if (h != null) return h.get(o);
             if (off >= 0) return U.getObject(o, off);
             try {
-                return vh != null ? vh.get(o) : f.get(o);
+                return f.get(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
         }
         void setObj(Object o, Object v) {
+            VarHandle h = vh;
+            if (h != null) { h.set(o, v); return; }
             if (off >= 0) { U.putObject(o, off, v); return; }
             try {
-                if (vh != null) vh.set(o, v); else f.set(o, v);
+                f.set(o, v);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
@@ -8718,17 +8775,21 @@ public final class CeHooks {
         // the 1-byte boolean slot via Unsafe.getByte (a raw getInt would
         // straddle into the adjacent field — the L33 1-byte rule).
         boolean getBool(Object o) {
+            VarHandle h = vh;
+            if (h != null) return (boolean) h.get(o);
             if (off >= 0) return U.getByte(o, off) != 0;
             try {
-                return vh != null ? (boolean) vh.get(o) : f.getBoolean(o);
+                return f.getBoolean(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
         }
         float getFloat(Object o) {
+            VarHandle h = vh;
+            if (h != null) return (float) h.get(o);
             if (off >= 0) return U.getFloat(o, off);
             try {
-                return vh != null ? (float) vh.get(o) : f.getFloat(o);
+                return f.getFloat(o);
             } catch (IllegalAccessException neverWithSetAccessible) {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
@@ -9894,7 +9955,14 @@ public final class CeHooks {
                             if (DELTA_VOL) {
                                 U.putObjectVolatile(e, O_ENT_DELTA, dv);
                             } else {
-                                U.putObject(e, O_ENT_DELTA, dv);
+                                // b18 (D2'): the plain arm rides the same
+                                // Field's VarHandle — the one-frame plain
+                                // store replaces the javap-31 three-frame
+                                // wrapper (PC 3719-3729); DELTA_VOL=1 keeps
+                                // the volatile shape verbatim.
+                                VarHandle vhD = PP_ENT_DELTA;
+                                if (vhD != null) vhD.set(e, dv);
+                                else U.putObject(e, O_ENT_DELTA, dv);
                             }
                         }
                     } else {
@@ -12522,6 +12590,7 @@ public final class CeHooks {
             // offset is per-class constant; VH_ENT_DATA.off never changes).
             if (VH_ENT_DATA.off >= 0) {
                 O_ED = VH_ENT_DATA.off;
+                PP_ED = VH_ENT_DATA.vhOrNull();
             }
             // L64a: the static accessor indices resolve via the accessor's
             // public id() METHOD (the L28d verdict: EntityDataAccessor is a
@@ -12680,11 +12749,17 @@ public final class CeHooks {
             return null;
         }
         try {
-            Object ed = U.getObject(e, O_ED);
+            // b18 (D6'): the three-field chain rides the plain-port handles
+            // (the javap-35 PCs 30-144 chain: O_ED -> O_ED_ITEMS ->
+            // O_DI_VALUE); null handles keep the exact Unsafe path.
+            VarHandle vhEd = PP_ED;
+            Object ed = vhEd != null ? vhEd.get(e) : U.getObject(e, O_ED);
             if (!(ed instanceof net.minecraft.network.syncher.SynchedEntityData sde)) {
                 return edvProbe("idx ed=" + ed);
             }
-            Object[] items = (Object[]) U.getObject(sde, O_ED_ITEMS);
+            VarHandle vhIt = PP_ED_ITEMS;
+            Object[] items = (Object[]) (vhIt != null
+                    ? vhIt.get(sde) : U.getObject(sde, O_ED_ITEMS));
             if (idx < 0 || idx >= items.length) {
                 return edvProbe("idx=" + idx + " len=" + items.length);
             }
@@ -12692,7 +12767,8 @@ public final class CeHooks {
             if (!(di instanceof net.minecraft.network.syncher.SynchedEntityData.DataItem)) {
                 return edvProbe("idx di=" + di);
             }
-            return U.getObject(di, O_DI_VALUE);
+            VarHandle vhVal = PP_DI_VALUE;
+            return vhVal != null ? vhVal.get(di) : U.getObject(di, O_DI_VALUE);
         } catch (Throwable t) {
             return edvProbe("idx throw " + t);
         }
@@ -12792,6 +12868,10 @@ public final class CeHooks {
                 O_SN_SEEN = VH_SN_SEEN.off;
                 O_SN_UNSEEN = VH_SN_UNSEEN.off;
             }
+            // b18 (D5'): the same Fields' handles for the two-path reads —
+            // the offset and the handle replay one reflected Field.
+            PP_SN_SEEN = VH_SN_SEEN.vhOrNull();
+            PP_SN_UNSEEN = VH_SN_UNSEEN.vhOrNull();
             SENSE_HANDLES_OK = true;
         } catch (Throwable t) {
             lastError = System.nanoTime();
@@ -12812,8 +12892,13 @@ public final class CeHooks {
     public static void sensingTick$(net.minecraft.world.entity.ai.sensing.Sensing s) {
         senseCalls++;
         if (SENSE_ON && SENSE_HANDLES_OK && O_SN_SEEN >= 0) {
-            Object a = U.getObject(s, O_SN_SEEN);
-            Object b = U.getObject(s, O_SN_UNSEEN);
+            // b18 (D5'): the plain-port pair — the javap-35 hot gate
+            // (PCs 28-46) loses the three-frame wrapper; a null handle
+            // keeps the exact Unsafe path.
+            VarHandle vhA = PP_SN_SEEN;
+            Object a = vhA != null ? vhA.get(s) : U.getObject(s, O_SN_SEEN);
+            VarHandle vhB = PP_SN_UNSEEN;
+            Object b = vhB != null ? vhB.get(s) : U.getObject(s, O_SN_UNSEEN);
             if (a instanceof GenIntSet ga) {
                 ga.clear();
                 if (b instanceof GenIntSet gb) {
@@ -13068,6 +13153,7 @@ public final class CeHooks {
             }
             if (O_ED < 0 && VH_ENT_DATA.off >= 0) {
                 O_ED = VH_ENT_DATA.off;
+                PP_ED = VH_ENT_DATA.vhOrNull();
             }
             if (O_ACC_ID < 0) {
                 initDataOffsets();
@@ -15807,7 +15893,10 @@ public final class CeHooks {
             if (VH_ENT_DATA == null) {
                 VH_ENT_DATA = new RefField(Entity.class, "entityData");
                 initDataOffsets();
-                if (VH_ENT_DATA.off >= 0) O_ED = VH_ENT_DATA.off;
+                if (VH_ENT_DATA.off >= 0) {
+                    O_ED = VH_ENT_DATA.off;
+                    PP_ED = VH_ENT_DATA.vhOrNull();
+                }
             }
             CONV_HANDLES_OK = true;
         } catch (Throwable t) {
