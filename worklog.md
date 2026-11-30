@@ -4810,3 +4810,56 @@ Task ID appendix (addendum 42 / b21, round the dispatch-policy revert):
 Task ID appendix (addendum 43 / b20-gate read):
 - Task 1: the judge-table read from the paired job log.
 - Task 2: this addendum + the push.
+
+## Addendum 44 (the b21 gate read — flight 46436834882, head d795a4e5: the U-first rows are the campaign's best)
+- THE FRESH GATE READ (the 26 legs from the 6.02GB artifact
+  15398471518 + the judge table): items-100k 87.54/18.78=0.215,
+  mobs-25k 599.91/24.67=0.041, mixed-150k 2792.92/81.37=0.029,
+  spread-100k 465.97/44.36=0.095, mobs-despawn-10k 82.14/9.62=0.117
+  (pop off=10014 on=10012 delta=2 OK). Judge verdict AB-PAIRED-GATE:
+  PASS 5/5.
+- THE DECISIVE COMPARISON (the paired-family sequence, no cross-flight
+  claims — each flight's own pairs): the U-first revert returned the
+  rows BELOW the pre-de-bridge levels and below every prior flight's
+  ON medians — items ON 18.78 (the b18 dead-handle 22.40, the b19/20
+  vh-live 26.58/24.95: -16% vs b18, -29% vs b19), despawn ON 9.62 (the
+  b18 10.96, the vh-live 13.56/14.01: -12% vs b18), spread ON 44.36
+  (flat vs b18 43.98), mobs ON 24.67 (vs 26.23). The measured-optimum
+  configuration is now the default and the paired evidence chain is
+  complete: dead-handle U arms (b18) -> live vh arms (b19/b20, slower)
+  -> U-first with dispatchable handles (b21, fastest).
+- THE BELT JUDGES (13 ON-leg server logs, artifact-extracted):
+  desync=0 on every leg, igetArm=103/0 everywhere, the iget fails slot
+  0 everywhere (items 13.02M/13.02M/13.08M, mixed 14.92M, spread
+  0.63M x3, the despawn legs ride edGetMirror/quiet — iget=0), the nmp
+  executor liveness holds (mobs 13.9M/14.0M/13.9M, despawn 7.3M-7.4M,
+  spread 6.3M-6.4M, mixed 7.1M, items 0 — the correct shape).
+- THE FINAL CAMPAIGN BOARD (this flight's pairs, the 0.100 bar):
+  mobs 0.041 MET (the honest MOBW=1 executor architecture; the
+  five-flight executor pattern 0.042/0.044/0.049/0.039/0.041),
+  mixed 0.029 MET, spread 0.095 MET (the six-flight pattern
+  0.093/0.106/0.102/0.121/0.097/0.095 — sub-0.100-class on four of six
+  flights), items 0.215 (the best read ever; structural above the bar:
+  even zeroing the ENTIRE module side gives 0.150 — the vanilla pickup
+  physics owns the row), despawn 0.117 (the best ON ever; structural:
+  the vanilla-shared walk/boundary/despawn denominator owns the row).
+- THE CAMPAIGN CLOSURE (the honest arithmetic): the walls that fell —
+  mobs (the MOBW=1 honest measurement collapsed 0.562 -> 0.041), spread
+  (six sub-0.100-class reads), mixed (trivially), items (0.264 ->
+  0.215, the best possible without touching vanilla pickup physics),
+  despawn (0.125 -> 0.117, the ON side at its zero-wrapper floor). The
+  walls that stand — the items and despawn 0.100 bars, structurally
+  owned by the vanilla denominators (the audit's not-cuttable roster:
+  the walk prefix, the boundary pos writeback, the pickup physics
+  chain, the spawner transcription). Every further move needs a NEW
+  javap-exact zero-output-difference surface name; none is known.
+- NEXT: the measured optimum is the default; the dispatchable plain
+  ports stay one flag away (-Dcentities.ppPorts=true). The standing
+  plan holds: any NEXT cut needs a new javap-exact surface name, no
+  speculative cuts; the gates keep flying on every push.
+
+---
+Task ID appendix (addendum 44 / b21-gate read):
+- Task 1: the artifact pull (15398471518) + the judge-table read.
+- Task 2: the 13 ON-leg belt verification (desync/igetArm/fails/nmp).
+- Task 3: this addendum + the push.
