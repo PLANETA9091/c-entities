@@ -4912,3 +4912,39 @@ Task ID appendix (addendum 46 / the ppPorts A/B gate read):
   re-armed layer remains one flag away and now carries its price tag
   measured on the same pipeline.
 - Task 4: this addendum + the push.
+
+---
+Task ID appendix (addendum 47 / the JFR wall proof, the shipped-config ON split):
+- Task 1: the two profile flights on the shipped policy (HEAD 9b10c73d):
+  46500296081 = mobs-despawn-10k ON (mspt mean 11.756, ARMED, desync 0),
+  46500290960 = items-100k ON (mspt mean 20.598, ARMED). rec.jfr pulled
+  from the artifacts (15417392082, 15418780962).
+- Task 2: the Server-thread split (jfr_split.py, ExecutionSample stacks,
+  module-context = a CeHooks/centities frame anywhere in the stack):
+  despawn: 892 samples, module-context 39.0% (4.58ms), pure-vanilla
+  61.0% (7.17ms); items: 1859 samples, module-context 57.8% (11.91ms),
+  pure-vanilla 42.2% (8.69ms).
+- Task 3: the bar arithmetic (gate scale, k = gate_ON/profile_mean):
+  items — pure-vanilla floor 7.93ms of the 8.75ms bar (90.6%!); the
+  pure-vanilla TOP leaves ARE the vanilla pickup physics chain:
+  AABB.intersects 8.02% + ItemEntity.playerTouch 4.79% (2.41ms gate
+  scale) + activation/chunk maintenance; the module-context is the
+  item engine REPLACING vanilla itemEntity.tick (the engine frames
+  34.3% profile = 6.43ms gate scale; vanilla paid ~70ms for the same
+  work in OFF 87.54). The 0.100 bar needs the engine at <=0.8ms —
+  13x faster than an engine that already collapsed vanilla 6x, with
+  the identical-output contract on 100k entities: unreachable.
+  despawn — vanilla floor 5.87ms of the 8.21ms bar (71%); the gap to
+  the bar (1.41ms) is almost exactly the purely-module leaf frames
+  (nativeMobBoundary 5.61% + ttlCachedPath 4.82% + tickListForEach
+  2.24% + spawnerCreateState 2.24% + newTrackerTick 0.90% = 1.52ms
+  gate scale), and every one of them REPLACES a more expensive
+  vanilla frame (the despawn decisions, the walk, the boundary, the
+  spawner transcription must run — the desync=0/pop-OK contract).
+  Cutting them returns the vanilla versions and the row explodes.
+- THE VERDICT: the two standing walls are VANILLA floors, now proven
+  by profile attribution, not by argument. items: 90.6% of the bar is
+  vanilla's own pickup physics chain; despawn: 71% vanilla floor + the
+  gap is the replaced-vanilla work itself. The shipped 3/5 rows stand
+  at 24x/34x/10.5x; the two misses are the vanilla denominator's rows.
+- Task 4: this addendum + the push.
