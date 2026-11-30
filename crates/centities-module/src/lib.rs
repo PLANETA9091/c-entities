@@ -31,6 +31,9 @@ use std::sync::{LazyLock, Mutex};
 const LEVEL_CLASS: &str = "net/minecraft/world/level/Level";
 const ENTITY_CLASS: &str = "net/minecraft/world/entity/Entity";
 const LOOKUP_CLASS: &str = "ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup";
+// b22 CT: the server-side lookup subclass — the checkThread entrypoints
+// (javap 26.3: both bodies are ONE ensureTickThread passthrough).
+const SERVER_ENTITY_LOOKUP_CLASS: &str = "ca/spottedleaf/moonrise/patches/chunk_system/level/entity/server/ServerEntityLookup";
 const ITEM_ENTITY_CLASS: &str = "net/minecraft/world/entity/item/ItemEntity";
 /// L186 AP-FD mirror: the Bukkit wrapper — its setFallDistance writes the
 /// Entity.fallDistance field directly (the whole-jar putfield audit named
@@ -529,6 +532,12 @@ pub unsafe extern "C" fn cplugin_init(
     cplug_sdk::hooks::register_bytes(CRAFT_ENTITY_CLASS, |_n, b| patch_craft_entity(b));
     cplug_sdk::hooks::register_bytes(ENTITY_CLASS, |_n, b| patch_entity(b));
     cplug_sdk::hooks::register_bytes(LOOKUP_CLASS, |_n, b| patch_lookup(b));
+    // b22 CT: the ServerEntityLookup checkThread pass-through (the boundary
+    // window skips the tautology tick-thread check for the module's own
+    // applier walks; every OTHER caller keeps the exact vanilla body).
+    cplug_sdk::hooks::register_bytes(SERVER_ENTITY_LOOKUP_CLASS, |_n, b| {
+        patch_server_entity_lookup(b)
+    });
     cplug_sdk::hooks::register_bytes(CHUNK_SLICES_CLASS, |_n, b| patch_chunk_slices(b));
     // b13 bl-hash: the BasicEntityList side-index (the has/add/remove triple).
     cplug_sdk::hooks::register_bytes(BASIC_LIST_CLASS, |_n, b| patch_basic_list(b));
@@ -616,6 +625,9 @@ static LOOK_WOVEN: AtomicBool = AtomicBool::new(false);
 static LOOK_DECLINED: AtomicBool = AtomicBool::new(false);
 static ACT_WOVEN: AtomicBool = AtomicBool::new(false);
 static ACT_DECLINED: AtomicBool = AtomicBool::new(false);
+// b22 CT: the boundary-window checkThread pass-through gate state.
+static CT_WOVEN: AtomicBool = AtomicBool::new(false);
+static CT_DECLINED: AtomicBool = AtomicBool::new(false);
 
 fn patch_navigation(bytes: &[u8]) -> Option<Vec<u8>> {
     std::panic::catch_unwind(|| patch_idle_inner(bytes, NAVIGATION_CLASS, &NAV_WOVEN))
@@ -861,6 +873,11 @@ fn arm_module() {
     precompute_chunkmap(loader);
     precompute_naturalspawner(loader);
     precompute_inventory(loader);
+    // b22 CT: the ServerEntityLookup checkThread window (the class loads
+    // with the first ServerLevel — usually BEFORE the arm; the stash /
+    // precompute / retransform dance applies both overloads at arm, the
+    // verifier block owns the late-load case).
+    precompute_server_entity_lookup(loader);
     // b13 bl-hash: BasicEntityList loads with the first chunks — usually
     // BEFORE the arm; the stash/precompute/retransform dance applies the
     // triple weave at arm (the verifier block owns the late-load case).
@@ -891,6 +908,10 @@ fn arm_module() {
         LEVEL_CLASS,
         ENTITY_CLASS,
         LOOKUP_CLASS,
+        // b22 CT: the server lookup subclass (the checkThread window) — a
+        // not-yet-loaded class retransform failing is benign, the verifier
+        // block owns the late-load case.
+        SERVER_ENTITY_LOOKUP_CLASS,
         ITEM_ENTITY_CLASS,
         SERVER_LEVEL_CLASS,
         LIVING_ENTITY_CLASS,
@@ -1336,6 +1357,25 @@ fn arm_module() {
                         let rc = cplug_sdk::retransform_class(NATURALSPAWNER_CLASS);
                         cplug_sdk::log::info(&format!(
                             "[c-entities] verifier: deferred NaturalSpawner walk filter applied, rc={rc}"
+                        ));
+                    }
+                }
+                // b22 deferred weave: the ServerEntityLookup class loads with
+                // the first ServerLevel (pre-arm on every bench boot) — a
+                // post-arm load order must not strand the window: the same
+                // stash/retry protocol as NaturalSpawner.
+                if !CT_WOVEN.load(Ordering::Acquire)
+                    && !CT_DECLINED.load(Ordering::Acquire)
+                    && STASH
+                        .lock()
+                        .map(|s| s.contains_key(SERVER_ENTITY_LOOKUP_CLASS))
+                        .unwrap_or(false)
+                {
+                    precompute_server_entity_lookup(loader as jni::jobject);
+                    if CT_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(SERVER_ENTITY_LOOKUP_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred ServerEntityLookup CT window applied, rc={rc}"
                         ));
                     }
                 }
@@ -4286,6 +4326,148 @@ fn patch_naturalspawner_inner(bytes: &[u8]) -> Option<Vec<u8>> {
             None
         }
         _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// b22 CT: the ServerEntityLookup.checkThread pass-through (addendum 48).
+// Both overloads (javap 26.3) are ONE ensureTickThread passthrough each;
+// the bridge skips ONLY inside the module's own applier windows (the
+// ThreadLocal CT_WINDOW — the chunk-system workers racing the window keep
+// their full check). CE_CT_WINDOW=0 keeps vanilla (the Java flag gate).
+// ---------------------------------------------------------------------------
+
+fn ct_ent_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "checkThread",
+        method_desc: "(Lnet/minecraft/world/entity/Entity;Ljava/lang/String;)V",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "checkThreadE$",
+        bridge_desc: "(Ljava/lang/Object;Lnet/minecraft/world/entity/Entity;Ljava/lang/String;)V",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 2, ty: b'L' },
+        ],
+    }
+}
+
+fn ct_sect_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "checkThread",
+        method_desc: "(IILjava/lang/String;)V",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "checkThreadS$",
+        bridge_desc: "(Ljava/lang/Object;IILjava/lang/String;)V",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'I' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 2, ty: b'I' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 3, ty: b'L' },
+        ],
+    }
+}
+
+fn patch_server_entity_lookup(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_sel_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_sel_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        // Boot load: stash the original bytes, stay vanilla. The weave is
+        // applied at arm time (precompute_server_entity_lookup).
+        let mut st = STASH.lock().ok()?;
+        st.entry(SERVER_ENTITY_LOOKUP_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    let pre = PRECOMPUTED
+        .lock()
+        .ok()?
+        .get(SERVER_ENTITY_LOOKUP_CLASS)
+        .cloned();
+    match pre {
+        Some(b) if !b.is_empty() => {
+            PATCHES_OK.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] patched ServerEntityLookup.checkThread window",
+            );
+            Some(b)
+        }
+        _ if !CT_WOVEN.load(Ordering::Acquire) && !CT_DECLINED.load(Ordering::Acquire) => {
+            let mut st = STASH.lock().ok()?;
+            st.entry(SERVER_ENTITY_LOOKUP_CLASS)
+                .or_insert_with(|| bytes.to_vec());
+            cplug_sdk::log::info(
+                "[c-entities] ServerEntityLookup bytes stashed post-arm — verifier will decide",
+            );
+            None
+        }
+        _ => None,
+    }
+}
+
+fn precompute_server_entity_lookup(loader: jni::jobject) {
+    if read_java_flag("CT_FLAG_ON") != Some(true) {
+        CT_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] checkThread window disabled (CE_CT_WINDOW) — vanilla kept",
+        );
+        return;
+    }
+    if prove_handles("initCtHandles", "CT_HANDLES_OK") != Some(true) {
+        CT_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] checkThread handle probe failed — vanilla kept (lastErr in stats)",
+        );
+        return;
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|s| s.get(SERVER_ENTITY_LOOKUP_CLASS).cloned())
+    else {
+        cplug_sdk::log::info(
+            "[c-entities] ServerEntityLookup not stashed yet — CT deferred to the verifier",
+        );
+        return;
+    };
+    let patched = cplug_sdk::jni_util::with_attached(|env| {
+        let b1 = cplug_sdk::asm::replace_body(env, loader, &bytes, &ct_ent_spec());
+        let Some(b1) = b1 else {
+            return None;
+        };
+        if b1.is_empty() {
+            return None;
+        }
+        let b2 = cplug_sdk::asm::replace_body(env, loader, &b1, &ct_sect_spec());
+        let Some(b2) = b2 else {
+            return None;
+        };
+        if b2.is_empty() {
+            return None;
+        }
+        Some(b2)
+    });
+    match patched {
+        Some(Some(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(SERVER_ENTITY_LOOKUP_CLASS, b);
+            }
+            CT_WOVEN.store(true, Ordering::Release);
+            let _ = set_java_bool("setCtOn", true);
+            cplug_sdk::log::info(
+                "[c-entities] precomputed ServerEntityLookup.checkThread window (both overloads)",
+            );
+        }
+        _ => {
+            PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] FAILED to precompute ServerEntityLookup CT window — vanilla kept",
+            );
+        }
     }
 }
 

@@ -4948,3 +4948,63 @@ Task ID appendix (addendum 47 / the JFR wall proof, the shipped-config ON split)
   gap is the replaced-vanilla work itself. The shipped 3/5 rows stand
   at 24x/34x/10.5x; the two misses are the vanilla denominator's rows.
 - Task 4: this addendum + the push.
+
+---
+Task ID appendix (addendum 48 / the b22 CT window + the D1 applier hoists — the vanilla-floor answer: everything that is OURS gets cut):
+- THE DIRECTIVE: "понимаю ванилла пол, но мы здесь чтобы ускорять и это тоже!!!! ВСЕ ВСЕ" — the vanilla-floor verdict (addendum 47) stands as the PROOF, not as an excuse: every module-owned leaf in the two standing walls gets attacked. This round: the despawn applier's per-mob tax + the moonrise thread-check tax on EVERY native move/remove.
+- THE EVIDENCE (the addendum-47 JFR pair re-read with the caller seams):
+  despawn flight 46500296081 — isTickThreadFor 2.80% of the server
+  samples, ALL of it `TickThread.ensureTickThread <- ServerEntityLookup
+  .checkThread <- EntityLookup.moveEntity` (the per-move thread check on
+  the applier's own setPos/discard mutations); items flight 46500290960
+  — the same chain at 0.86% (14 moveEntity + 2 onRemove). javap 26.3:
+  BOTH ServerEntityLookup.checkThread overloads are ONE
+  ensureTickThread passthrough each, and isTickThreadFor = `currentThread
+  instanceof TickThread` — a proven tautology for the module's applier
+  walks, which run ON the tick thread by construction.
+- THE b22 CT CUT: replace_body of BOTH checkThread overloads ->
+  CeHooks.checkThreadE$/checkThreadS$ — inside the window (the
+  THREAD-LOCAL CT_WINDOW set around the nativeMobBoundary applier walk
+  AND the itemTickFlush read-back apply, try/finally both) the check
+  is skipped (it would pass); outside — the exact vanilla body. The
+  flag is ThreadLocal ON PURPOSE: the chunk-system worker threads race
+  the apply windows with their own addEntity/moveEntity and MUST keep
+  their full check (a global flag would skip their detection — a real
+  race, not paranoia). checkThreadS$ re-reads serverWorld via the
+  Unsafe offset (javap: `private final ServerLevel serverWorld`, the
+  field the (I,I,S) body loads); initCtHandles resolves it and a miss
+  keeps the whole weave off. CE_CT_WINDOW=0 = the kill switch. The
+  hooks@ snapshot grew ` ct=` (the skip counter) next to pp=.
+- THE b22 D1 CUT: the nativeMobBoundary applier walk paid 4-5 STATIC
+  VOLATILE reloads per mob per tick (PP_ENT_DEAD/PP_MOB_NOACTION/
+  PP_ENT_YROT/PP_ENT_DELTA/PP_ENT_POS — each a volatile load the JIT
+  cannot cache across the walk's calls) + the O_* offset re-reads.
+  All hoisted into finals before the loop — the b17 NM_STAMP hoist
+  precedent ("the per-mob static loads leave the walk body"); the
+  handles are written once at arm, pre-first-tick, and nothing inside
+  the walk re-arms them. Value-identical by construction.
+- THE WIRE: SERVER_ENTITY_LOOKUP_CLASS registered at boot (the stash
+  dance), ct_ent_spec/ct_sect_spec chained replace_body (ent first,
+  then the (I,I,S) overload — one class bytes pair), CT_WOVEN gates
+  setCtOn, the verifier owns the late-load case (the same protocol as
+  NaturalSpawner/ChunkMap/Inventory). Retransform list + the deferred
+  retry block both carry the class.
+- LOCAL PROOFS: javac EXIT=0 (jdk-25, --release 17, the mapped
+  paper-26.3 jar + the libraries walk — the build.rs gate), cargo
+  check Finished, cargo test module 8+1 (the ASM keepers), core
+  38+1+1 (release), native 10+1; the CRUSSTY pin re-cloned at c315a1b
+  (the sandbox recycle took the local copy — the pin is the truth).
+- EXPECTED READS: despawn — isTickThreadFor ~2.80% -> the ct= counter
+  nonzero with the samples gone; items — the 0.86% chain gone, the
+  applier walk's volatile slice (~0.3ms/tick of the 10k-bar scale)
+  shrunk. The gate judges desync=0 / igetArm / fails / nmp as always;
+  any red light is reported as-is, no rollback.
+- NEXT: the pushFlags chunk-flag cache (isPushable ->
+  isCollidable -> isPositionEntityTicking -> getChunkHolder = the
+  concurrent walk per mob per box probe, ~0.35ms of the despawn bar —
+  needs a moonrise writer census, the B23 pattern at the chunk level);
+  the items bigbox EMA war (the fast path measured 45.5ms vs the
+  vanilla body 4.4ms on the dense b15 bucket — the index scan shape
+  needs the native side read); the spawner/ttl floors are floors.
+- Task N: this addendum + the push. The gate (ab-paired, shipped
+  ppPorts=false) dispatches on this head immediately.

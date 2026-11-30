@@ -2406,6 +2406,10 @@ public final class CeHooks {
                 // pp=1 means the plain-port layer re-armed (the 13 rf.vh
                 // stations + the vhOf resolver are live in this leg).
                 + " pp=" + (PP_ON ? 1 : 0)
+                // b22 CT window: the in-window checkThread skips (the
+                // tautology-pass proven shape; ct=0 on a pp=0 leg is the
+                // vanilla baseline read)
+                + " ct=" + ctSkips
                 + " active=" + ACTIVE + " lastErr=" + lastErrorText;
     }
 
@@ -9520,6 +9524,10 @@ public final class CeHooks {
             // The writebacks fire setPos/setDeltaMovement → probeBox/probeDelta
             // — IN_ITEM_APPLY marks them as OUR writes (no mode clearing).
             IN_ITEM_APPLY = true;
+            // b22 CT: the item read-back apply window — the applies' setPos/
+            // discard mutations are tick-thread-local (the CT block header);
+            // THREAD-LOCAL keeps the chunk-system workers' own checks intact.
+            CT_WINDOW.set(Boolean.TRUE);
             try {
             int epoch = MODE_EPOCH + 1;
             // B21: the stamp scalars for this flush's verdict mirror — the
@@ -10514,11 +10522,13 @@ public final class CeHooks {
             drainCursor = -1; // the next flush's arena starts behind every entry
             } finally {
                 IN_ITEM_APPLY = false;
+                CT_WINDOW.set(Boolean.FALSE);
             }
         } catch (Throwable t) {
             ibN = 0;
             ibResyncN = 0; // L64c: the batch is dropped wholesale
             IN_ITEM_APPLY = false;
+            CT_WINDOW.set(Boolean.FALSE);
             lastError = System.nanoTime();
             lastErrorText = "itemTickFlush: " + t;
             t.printStackTrace();
@@ -14602,6 +14612,90 @@ public final class CeHooks {
      *  (positions/yaw/noActionTime) + the removal diff. Any throwable
      *  disarms the wire globally (the store state is native-only; vanilla
      *  resumes from the last applied positions). */
+    // ------------------------------------------------------------------
+    // b22 CT (addendum 48): the boundary-window checkThread pass-through.
+    // The moonrise EntityLookup add/move/remove entrypoints check the tick
+    // thread before every store mutation (ServerEntityLookup.checkThread ->
+    // TickThread.ensureTickThread -> isTickThreadFor = `currentThread
+    // instanceof TickThread`, javap 26.3-verified). The module's own applier
+    // walks (the native mob read-back in nativeMobBoundary, the item
+    // read-back apply in itemTickFlush) run ON the tick thread — the check
+    // is a proven tautology for every in-window mutation, but it was paid
+    // per move per mob/item anyway (despawn flight 46500296081 put
+    // isTickThreadFor at 2.80% of the server samples under
+    // EntityLookup.moveEntity; items flight 46500290960 put it at 0.86%).
+    // The weave replaces BOTH ServerEntityLookup.checkThread overloads
+    // (javap 26.3: each body is ONE ensureTickThread passthrough) with
+    // checkThreadE$/checkThreadS$: inside the window — return (the window
+    // is set only around the applier walks, which run on the tick thread —
+    // the vanilla check would pass); outside — the exact vanilla body.
+    // The window flag is THREAD-LOCAL: the chunk-system worker threads race
+    // the apply windows with their own addEntity/moveEntity calls and MUST
+    // keep their full check (a global flag would skip their detection —
+    // the worker race is exactly why the flag is not a static boolean).
+    // CE_CT_WINDOW=0 keeps the vanilla bodies (the kill switch).
+    // ------------------------------------------------------------------
+    public static volatile boolean CT_ON = false;
+    public static final boolean CT_FLAG_ON =
+            !"0".equals(System.getenv("CE_CT_WINDOW"));
+    public static volatile boolean CT_HANDLES_OK = false;
+    private static volatile long O_SEL_SERVERWORLD = -1;
+    private static final ThreadLocal<Boolean> CT_WINDOW =
+            ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static long ctSkips = 0;
+
+    /** Java-side init: the ServerEntityLookup.serverWorld offset (javap
+     *  26.3: `private final ServerLevel serverWorld` — the (I,I,String)
+     *  overload's vanilla body loads it for the ensureTickThread(Level,II,S)
+     *  passthrough). A miss keeps the whole weave off (vanilla kept). */
+    public static void initCtHandles() {
+        if (!CT_FLAG_ON) {
+            return;
+        }
+        try {
+            if (O_SEL_SERVERWORLD < 0 && U != null) {
+                O_SEL_SERVERWORLD = U.objectFieldOffset(
+                        ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup.class
+                                .getDeclaredField("serverWorld"));
+            }
+            CT_HANDLES_OK = O_SEL_SERVERWORLD >= 0;
+        } catch (Throwable t) {
+            CT_HANDLES_OK = false;
+            lastError = System.nanoTime();
+            lastErrorText = "initCtHandles: " + t;
+        }
+    }
+
+    /** Arm from the Rust precompute (the weave landed). */
+    public static void setCtOn(boolean on) {
+        CT_ON = on;
+    }
+
+    /** b22: replace_body of ServerEntityLookup.checkThread(Entity, String).
+     *  javap 26.3 body: `TickThread.ensureTickThread(Entity, String); return`. */
+    public static void checkThreadE$(Object recv, Entity e, String msg) {
+        if (CT_ON && CT_WINDOW.get()) {
+            ctSkips++;
+            return; // the applier walk IS the tick thread — the check would pass
+        }
+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(e, msg);
+    }
+
+    /** b22: replace_body of ServerEntityLookup.checkThread(int, int, String).
+     *  javap 26.3 body: `TickThread.ensureTickThread(this.serverWorld, I, I,
+     *  String); return`. The bridge only runs when the weave armed, and the
+     *  weave arms only when the serverWorld offset resolved (CT_HANDLES_OK) —
+     *  the Unsafe read is total on the woven path. */
+    public static void checkThreadS$(Object recv, int cx, int cz, String msg) {
+        if (CT_ON && CT_WINDOW.get()) {
+            ctSkips++;
+            return;
+        }
+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(
+                (net.minecraft.world.level.Level) U.getObject(recv, O_SEL_SERVERWORLD),
+                cx, cz, msg);
+    }
+
     private static void nativeMobBoundary(net.minecraft.world.level.Level level) {
         nmTicks++;
         if (nmTicks == 1) {
@@ -14689,6 +14783,31 @@ public final class CeHooks {
             // applier walk (nothing inside the loop reallocates NM_STAMP_B or
             // re-schemes) — the per-mob static loads leave the walk body.
             byte[] nb0 = NM_MIRROR_SCHEME == 1 ? NM_STAMP_B : null;
+            // b22 D1: the handle/offset hoists — every PP_* handle is a
+            // static volatile written once at arm (the b17 de-bridge
+            // discipline: "written once at arm, pre-first-tick") and the O_*
+            // offsets are init-once; the walk body's calls (setPos, discard,
+            // NmMap.get) defeat the JIT's static caching, so each mob paid
+            // 4-5 volatile reloads + the offset re-reads per iteration. The
+            // hoisted locals are the same values the per-mob reads returned
+            // (nothing inside the walk re-arms a handle or re-resolves an
+            // offset — the b17 NM_STAMP hoist precedent).
+            final VarHandle ctVhDead = PP_ENT_DEAD;
+            final VarHandle ctVhNA = PP_MOB_NOACTION;
+            final VarHandle ctVhYR = PP_ENT_YROT;
+            final VarHandle ctVhD2 = PP_ENT_DELTA;
+            final VarHandle ctVhPos = PP_ENT_POS;
+            final long ctODead = O_ENT_DEAD;
+            final long ctONA = O_MOB_NOACTION;
+            final long ctOYR = O_ENT_YROT;
+            final long ctOD2 = O_ENT_DELTA;
+            final long ctOPos = O_ENT_POS;
+            // b22 CT: the checkThread window — the walk's setPos/discard
+            // mutations are all tick-thread-local (see the CT block header).
+            // THREAD-LOCAL: the chunk-system workers racing the window keep
+            // their own full check.
+            CT_WINDOW.set(Boolean.TRUE);
+            try {
             for (int i = 0; i < n; i++) {
                 int eid = (int) NM_IDS[2 * i];
                 net.minecraft.world.entity.Mob m = NM_BYID.get(eid);
@@ -14701,10 +14820,9 @@ public final class CeHooks {
                 // die() sets Entity.dead the instant health hits 0, so the
                 // predicate is exact for health deaths; isRemoved covers
                 // discard/chunk-unload.
-                VarHandle vhDead = PP_ENT_DEAD;
-                if ((vhDead != null
-                        ? (boolean) vhDead.get(m)
-                        : U.getBoolean(m, O_ENT_DEAD)) || m.isRemoved()) {
+                if ((ctVhDead != null
+                        ? (boolean) ctVhDead.get(m)
+                        : U.getBoolean(m, ctODead)) || m.isRemoved()) {
                     nmCollectDead(eid);
                     continue;
                 }
@@ -14724,14 +14842,13 @@ public final class CeHooks {
                     continue;
                 }
                 int noAct = (int) NM_IDS[2 * i + 1];
-                VarHandle vhNA = PP_MOB_NOACTION;
-                int noActCur = vhNA != null
-                        ? (int) vhNA.get(m) : U.getInt(m, O_MOB_NOACTION);
+                int noActCur = ctVhNA != null
+                        ? (int) ctVhNA.get(m) : U.getInt(m, ctONA);
                 if (noActCur != noAct) {
-                    if (vhNA != null) {
-                        vhNA.set(m, noAct);
+                    if (ctVhNA != null) {
+                        ctVhNA.set(m, noAct);
                     } else {
-                        U.putInt(m, O_MOB_NOACTION, noAct);
+                        U.putInt(m, ctONA, noAct);
                     }
                 }
                 // M1.5: the tick weave owns the native mob's Java tick
@@ -14744,14 +14861,13 @@ public final class CeHooks {
                 // the Unsafe RMW wrapper leaves the hot path.
                 m.tickCount++;
                 float yw = (float) NM_POS[4 * i + 3];
-                VarHandle vhYR = PP_ENT_YROT;
-                float ywCur = vhYR != null
-                        ? (float) vhYR.get(m) : U.getFloat(m, O_ENT_YROT);
+                float ywCur = ctVhYR != null
+                        ? (float) ctVhYR.get(m) : U.getFloat(m, ctOYR);
                 if (ywCur != yw) {
-                    if (vhYR != null) {
-                        vhYR.set(m, yw);
+                    if (ctVhYR != null) {
+                        ctVhYR.set(m, yw);
                     } else {
-                        U.putFloat(m, O_ENT_YROT, yw);
+                        U.putFloat(m, ctOYR, yw);
                     }
                 }
                 // M0 kinematics: the native truth owns the state — the
@@ -14768,9 +14884,8 @@ public final class CeHooks {
                 // instance differs by identity; a fresh Vec3(0,0,0) is
                 // value-identical AND instance-different, so the re-store
                 // fires — Vec3 is immutable, the swap is invisible).
-                VarHandle vhD2 = PP_ENT_DELTA;
-                Object curDelta = vhD2 != null
-                        ? vhD2.get(m) : U.getObject(m, O_ENT_DELTA);
+                Object curDelta = ctVhD2 != null
+                        ? ctVhD2.get(m) : U.getObject(m, ctOD2);
                 if (curDelta != NM_ZERO_DELTA) {
                     // the volatile store STAYS volatile (the N2-M2f contract:
                     // any plugin reader must see the zero published)
@@ -14807,10 +14922,9 @@ public final class CeHooks {
                         && NM_STAMP_Z[ms] == pz) {
                     nmpN++; // the belt owns the verdict: java == native
                 } else {
-                    VarHandle vhPos = PP_ENT_POS;
-                    Object po = O_ENT_POS < 0 ? null
-                            : (vhPos != null
-                                ? vhPos.get(m) : U.getObject(m, O_ENT_POS));
+                    Object po = ctOPos < 0 ? null
+                            : (ctVhPos != null
+                                ? ctVhPos.get(m) : U.getObject(m, ctOPos));
                     boolean proven = po != null && Double.isFinite(px)
                             && Double.isFinite(py) && Double.isFinite(pz);
                     if (proven
@@ -14863,6 +14977,9 @@ public final class CeHooks {
                             : (NM_BYID.get((int) NM_IDS[0]).getX() + ","
                                 + NM_BYID.get((int) NM_IDS[0]).getY() + ","
                                 + NM_BYID.get((int) NM_IDS[0]).getZ())));
+            }
+            } finally {
+                CT_WINDOW.set(Boolean.FALSE);
             }
         } catch (Throwable t) {
             NATIVE_MOB_ON = false;
