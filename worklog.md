@@ -5227,3 +5227,75 @@ Task ID appendix (addendum 51 / the ct-off pricing + the b23 default flip):
   comment + the ab-paired input/env/CTENV/belt direction + beltonce and
   dispatch_gate defaults) + the local proofs + this addendum + the push +
   the default-flight dispatch.
+
+## Addendum 52 (the b23 DEFAULT gate read — flight 46620243416, head d43d95fb: the shipped window-OFF default is its own gate-green configuration — the shipping proof is complete)
+- THE FLIGHT: the ab-paired DEFAULT flight on the shipped b23 code
+  (ppPorts=false, ctWindow=false, and the pair echo lines prove
+  extra=[] env=[] — NO CE_CT_WINDOW rode, the shipped default decided
+  by itself), ~2h16m, conclusion success.
+- THE JUDGE TABLE (the paired job log, 5 rows + pop):
+    items-100k        off [101.6, 101.3, 95.7] on [24.9, 25.1, 23.1]
+                      med 101.30/24.95 = 0.246 PASS
+    mobs-25k          off [648.0, 629.8, 623.8] on [27.6, 25.1, 27.1]
+                      med 629.75/27.15 = 0.043 PASS
+    mixed-150k        off [3896.6] on [81.7] med 3896.62/81.68 = 0.021 PASS
+    spread-100k       off [446.1, 449.1, 526.3] on [44.4, 46.2, 46.7]
+                      med 449.10/46.20 = 0.103 PASS
+    mobs-despawn-10k  off [87.6, 88.0, 87.8] on [10.8, 13.5, 10.1]
+                      med 87.78/10.79 = 0.123 PASS
+                      pop off=10014 on=10009 delta=5 OK (0.05%)
+  AB-PAIRED-GATE: PASS 5/5 (the module is 4.1-47.7x faster than
+  vanilla in-pair on the shipped default).
+- THE BELT (13 ON-leg server logs, artifact 15484654033, 6.01GB,
+  range-extracted by scripts/art_range.py — 26 members, zero SKIPs):
+  BELT CLEAN 13/13 in the SHIPPED-DEFAULT direction — the module's own
+  disabled line ("checkThread window disabled (CE_CT_WINDOW)") present
+  13/13, the arm line ABSENT 13/13 (nothing armed), ct=0 on every leg
+  EVEN WITH applier activity up to nmpN 14.0M (the correct OFF shape:
+  the walks ran, the window counter never did), pp=0 honored 13/13,
+  desync=0, active=true, lastErr empty everywhere, init-fail hits 0.
+- THE CROSS-FLIGHT READ (ON rows only, the OFF medians stay banned):
+  vs the ct-off EXTRA_ENV flight (46595949474, the same OFF wiring
+  via env on the pre-flip tree): items +14.2%, mobs -3.0%,
+  mixed +3.3%, spread -0.7%, despawn +7.6% — every row INSIDE the
+  demonstrated same-code runner-noise band (the identical-code mixed
+  flights spanned 27%, addendum 50; the two same-code b22 flights'
+  items spanned 9.5%). vs the ct-on band (04a0647a + fc7b2c2a):
+  3/5 ON rows BELOW the band floor (mobs 27.15 < 29.56 by -8.2%,
+  spread 46.20 < 48.13 by -4.0%, despawn 10.79 < 12.28 by -12.1%),
+  items/mixed INSIDE it (items near the top edge 24.95 < 25.11).
+  In-pair ratios: items 0.246 below BOTH ct-on ratios (0.249/0.276),
+  the other four between their ct-on pair (mobs 0.043 in 0.025..0.063,
+  mixed 0.021 in 0.016..0.050, spread 0.103 in 0.082..0.130, despawn
+  0.123 in 0.112..0.198). The default flight reproduces the ct-off
+  pricing flight within noise on every row: the OFF reading was the
+  wiring, not the runner family.
+- THE SHIPPING PROOF (the addendum-51 NEXT discharged verbatim): the
+  shipped default (env unset = the window OFF) is its own gate-green
+  configuration — PASS 5/5 + the OFF-direction belt judge CLEAN 13/13
+  + the env echo proving no override. The b22 window stays in-tree
+  behind CE_CT_WINDOW=1 (the arming switch; the weave, the arming
+  machinery and the handles probe untouched); the ON rows it buys are
+  priced (the addendum-50/51 verdicts stand).
+- NEXT: the opt-in direction (ctWindow=true -> CE_CT_WINDOW=1) is the
+  LAST unflown wiring corner post-flip — dispatch it next (the belt
+  asserts the arm line + ct nonzero on the ON legs, the judge grades
+  PASS 5/5 as always); the moonrise writer census (the pushFlags
+  chunk-flag cache prerequisite) and the bigbox native-side read stay
+  the named openings (addendum 48's roster) — the next cut lands only
+  on a fresh javap-exact reading, no speculative cuts.
+- Task N: this addendum + the push + the opt-in-flight dispatch.
+
+Task ID appendix (addendum 52 / the b23 default-gate read — the shipping proof):
+- Task 1: the gate-52 pull (flight 46620243416 -> work/jfr/gate52) +
+  the judge-table read: AB-PAIRED-GATE: PASS 5/5, pop delta=5 OK, the
+  echo lines prove env=[] (no override rode).
+- Task 2: the belt read (art_range 15484654033 -> /tmp/g52-art,
+  beltonce off-mode): BELT CLEAN 13/13 — disabled line 13/13, arm
+  line ABSENT 13/13, ct=0 with nmpN up to 14.0M, pp=0, desync=0,
+  active=true, lastErr empty, init-fail 0.
+- Task 3: the cross-flight comparison — every ON row inside the
+  same-code noise band vs the ct-off EXTRA_ENV flight; 3/5 below the
+  ct-on band floor; the OFF reading was the wiring, not the runner.
+- Task 4: this addendum + the push + the opt-in-flight dispatch
+  (dispatch_gate.py false true — the CE_CT_WINDOW=1 corner).
