@@ -17,8 +17,10 @@ import sys
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else '/tmp/pp1-art'
 EXPECT_PP = sys.argv[2] if len(sys.argv) > 2 else '0'
+EXPECT_CT = sys.argv[3] if len(sys.argv) > 3 else 'on'  # on | off
 DST = '/tmp/beltw'
 ARM_LINE = 'precomputed ServerEntityLookup.checkThread window (both overloads)'
+OFF_LINE = 'checkThread window disabled (CE_CT_WINDOW)'
 
 try:
     shutil.copytree(SRC, DST, dirs_exist_ok=True)
@@ -33,7 +35,7 @@ if len(ons) < 13 or len(latest) < 13:
     print(f'view incomplete: ons={len(ons)} latest={len(latest)} total={len(names)}')
     sys.exit(3)
 
-print(f'legs={len(ons)} expected pp={EXPECT_PP}')
+print(f'legs={len(ons)} expected pp={EXPECT_PP} expected ct={EXPECT_CT}')
 print(f'{"leg":<26}{"pp":<4}{"ct":<10}{"nmpN":<9}{"desync":<9}{"active":<8}{"lastErr":<10}arm nmp')
 bad = []
 for n in ons:
@@ -53,19 +55,34 @@ for n in ons:
     ct = g(r'ct=\d+', t)
     ctv = int(ct[3:]) if ct.startswith('ct=') else -1
     nmpv = int(nmpn) if nmpn.isdigit() else -1
+    arm_ok = ARM_LINE in txt
+    off_ok = OFF_LINE in txt
     ok = (pp == f'pp={EXPECT_PP}' and ds == 'desync=0' and ac == 'active=true'
-          and le in ('lastErr=', 'lastErr=') and arm_ok)
+          and le in ('lastErr=', 'lastErr='))
     ct_bad = ''
-    if ctv < 0:
-        ct_bad = ' CT-MISSING'
-    elif nmpv > 0 and ctv == 0:
-        ct_bad = ' CT-ZERO-WITH-APPLIER'
+    if EXPECT_CT == 'off':
+        # the kill-switch flight: the disabled line must be present, the
+        # weave must NOT have landed (no arm line), ct= stays 0
+        if ctv != 0:
+            ct_bad = ' CT-NOT-ZERO'
+        if not off_ok:
+            ct_bad += ' NO-DISABLED-LINE'
+        if arm_ok:
+            ct_bad += ' ARMED-DESPITE-OFF'
+    else:
+        if not arm_ok:
+            ct_bad = ' NO-ARM'
+        elif ctv < 0:
+            ct_bad = ' CT-MISSING'
+        elif nmpv > 0 and ctv == 0:
+            ct_bad = ' CT-ZERO-WITH-APPLIER'
     if ct_bad:
         ok = False
     if not ok:
         bad.append(leg)
+    armcol = 'off' if EXPECT_CT == 'off' else 'arm'
     print(f'{leg:<26}{pp:<4}{ct:<10}{nmpn:<9}{ds:<9}{ac:<8}{le:<10}'
-          f'{"arm" if arm_ok else "NO-ARM":<5}{nm}  '
+          f'{armcol if (arm_ok if EXPECT_CT == "on" else off_ok) else "NONE":<5}{nm}  '
           f'{"OK" if ok else "BELT-FAIL" + ct_bad}')
 
 initfails = 0

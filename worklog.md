@@ -5085,3 +5085,76 @@ Task ID appendix (addendum 49 / the b22 gate read):
   next flight).
 - Task 4: this addendum + the push + the next gate dispatch
   (ab-paired, ppPorts=false).
+
+## Addendum 50 (the second b22 gate read — flight 46537394354, head fc7b2c2a: the in-pair picture FLIPPED, the runner variance swamps the micro-deltas — and the ctWindow A/B wiring lands)
+- THE FRESH GATE READ (the b22 code re-read on a different runner family,
+  ppPorts=false, the same flags): items-100k 90.98/25.11=0.276, mobs-25k
+  1200.16/29.56=0.025, mixed-150k 4521.87/72.34=0.016, spread-100k
+  588.33/48.13=0.082, mobs-despawn-10k 109.68/12.28=0.112 (pop
+  off=10014 on=10012 delta=2 OK). Judge verdict AB-PAIRED-GATE: PASS
+  5/5. The OFF medians are the SLOWEST family seen (mobs 1200 vs 483
+  and 600; mixed 4522 vs 1997 and 2793 — the cross-flight OFF
+  comparison stays banned as always).
+- THE BELT (13 ON legs, artifact 15446043590, the range extractor):
+  BELT CLEAN 13/13 — pp=0 honored, desync=0, active=true, lastErr
+  empty, the checkThread-window arm line 13/13, init-fail 0. THE ct=
+  COUNTERS REPRODUCE ACROSS RUNNERS: items 2.15M/2.15M/2.19M (flight
+  A: 2.16M/2.16M/2.16M), mobs 3.54M/3.54M/3.67M (A: 3.74M/3.66M/3.64M,
+  nmpN 13.6-13.8M vs A 14.0-14.1M — the work quantity matches within
+  ~3%), despawn 1.67M/1.64M/1.66M (A: 1.73M/1.70M/1.57M), spread
+  2.93M/2.93M/2.90M (A: 2.88M/2.89M/2.92M), mixed 4.29M (A: 4.38M).
+  The window behavior is stable and runner-independent.
+- THE DECISIVE READ — the addendum-49 verdict is NOT REPRODUCIBLE:
+  this flight's in-pair ratios BEAT the addendum-44 b21 rows on four
+  of five rows with the SAME code that lost on all five in flight A
+  (mobs 0.025 vs the b21 0.041, mixed 0.016 vs 0.029, spread 0.082 vs
+  0.095, despawn 0.112 vs 0.117; items 0.276 vs 0.215 the only row
+  still above). The two same-code flights straddle the b21 rows on
+  every ON median (mixed ON 99.58 vs 72.34 — a -27% swing between two
+  runs of IDENTICAL code and flags). The b22 "ON-side net regression"
+  was a single-flight read inside the runner-noise band; the honest
+  instruments remain (a) each flight's own pairs and (b) the PAIRED
+  FLAG A/B — one flight, both legs differing ONLY in the flag, the
+  addendum-45/46 ppPorts pattern.
+- THE WIRING (this commit): the ab-paired input ctWindow (default
+  'true' = the env var NOT set at all — the shipped b22 behavior
+  byte-identical; 'false' = CE_CT_WINDOW=0 on BOTH legs). The switch
+  is System.getenv-read inside the module, so it cannot ride the
+  EXTRA_JVM argv slot — it goes through the new run-baseline.sh
+  EXTRA_ENV slot (space-separated VAR=VAL pairs exported into the
+  server process env; both legs get the identical set — paired).
+  The judge belt grades BOTH directions: ct-off → the module's own
+  "checkThread window disabled (CE_CT_WINDOW)" line must be present,
+  the "precomputed ... (both overloads)" arm line must be ABSENT, and
+  the hooks@ ct= must stay 0 even with the applier traffic (the
+  honored-proof straight from the module's log — the pp= pattern);
+  ct-on → the arm line is now asserted on EVERY default flight (a
+  silent handle-probe failure kept vanilla behind a PASS once — the
+  L185 lesson, now judge-graded). beltonce.py grew the expected-ct
+  mode (self-tested: 'on' reads CLEAN on this flight's legs; 'off'
+  fails every leg with the exact reasons CT-NOT-ZERO /
+  NO-DISABLED-LINE / ARMED-DESPITE-OFF); dispatch_gate.py grew the
+  ctWindow argument.
+- NEXT: dispatch ab-paired ppPorts=false ctWindow=false on this head;
+  the read prices the b22 CT window in the pp1 pattern (the ct-off ON
+  rows vs the two ct-on ON rows — cross-flight ON-leg deltas only,
+  quoted as the band across both references). The flight decides the
+  shipped default: if the ct-off rows beat the ct-on band in-pair, the
+  CT_FLAG_ON default flips to false in the module (a one-line change
+  + its own gate); the pushFlags chunk-flag cache and the items
+  bigbox EMA war stay the named surfaces (addendum 48's roster).
+
+---
+Task ID appendix (addendum 50 / the second b22 gate read + the ctWindow wiring):
+- Task 1: the gate-49 pull (flight 46537394354 -> work/jfr/gate49) + the
+  judge-table read: AB-PAIRED-GATE: PASS 5/5, pop delta=2 OK.
+- Task 2: the belt read (art_range 15446043590 -> /tmp/g49-art, beltonce
+  on-mode): BELT CLEAN 13/13, the ct= counters reproduce across runners,
+  init-fail 0.
+- Task 3: the cross-flight verdict — the two same-code flights straddle
+  the addendum-44 rows; the addendum-49 regression verdict is withdrawn
+  into the runner-noise band (reported as-is, no rollback either way);
+  the honest instrument is the paired flag A/B.
+- Task 4: the ctWindow wiring (ab-paired.yml input + the EXTRA_ENV env
+  slot + the judge belt both ways + beltonce expected-ct + dispatch_gate
+  ctWindow arg) + this addendum + the push + the ct-off dispatch.

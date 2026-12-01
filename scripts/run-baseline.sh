@@ -180,7 +180,12 @@ AIFLOOR_PROP=""
 if [ "${MODULE:-off}" = "on" ] && [ "${CE_AI_FLOOR:-1}" != "1" ]; then
   AIFLOOR_PROP="-Dcentities.aiFloor=false"
 fi
-echo "starting server (heap $XMX) for run=$RUN scale=${SCALE:-0} hoppers=${TILE_HOPPERS:-0} furnaces=${TILE_FURNACES:-0} module=${MODULE:-off} itemTick=$CE_ITEM_TICK merge=${CE_MERGE:-1} mobAi=${MOBAI_PROP:+on} extra=[${EXTRA_JVM:-}]"
+echo "starting server (heap $XMX) for run=$RUN scale=${SCALE:-0} hoppers=${TILE_HOPPERS:-0} furnaces=${TILE_FURNACES:-0} module=${MODULE:-off} itemTick=$CE_ITEM_TICK merge=${CE_MERGE:-1} mobAi=${MOBAI_PROP:+on} extra=[${EXTRA_JVM:-}] env=[${EXTRA_ENV:-}]"
+# addendum 50 — the EXTRA_ENV slot: space-separated VAR=VAL pairs exported
+# into the server process env (the CE_CT_WINDOW=0 kill-switch A/B channel —
+# the switch is System.getenv-read inside the module, so it cannot ride the
+# EXTRA_JVM argv slot). Both legs receive the identical set — paired.
+for kv in ${EXTRA_ENV:-}; do export "$kv"; done
 # stdin from /dev/null: the sandbox/pty bench gives jline a LIVE terminal and
 # the console's redisplay loop (LineReaderImpl.redisplay + AttributedString
 # churn + EnumMap.clear + getKeys/getVariable) then eats ~6% of the JFR

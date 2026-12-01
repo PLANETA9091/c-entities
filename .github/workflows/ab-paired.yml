@@ -12,6 +12,10 @@ on:
         description: "true = both legs get -Dcentities.ppPorts=true via the run-baseline.sh EXTRA_JVM slot (the A/B of the plain-port dispatch layer; identical JVM argv keeps the pairing honest; default false = the shipped b21 policy)"
         required: false
         default: 'false'
+      ctWindow:
+        description: "false = both legs get CE_CT_WINDOW=0 via the run-baseline.sh EXTRA_ENV slot (the kill-switch A/B of the b22 checkThread window; the switch is System.getenv-read so it rides the process env, not the argv; default true = the var is not set at all — the shipped b22 behavior byte-identical)"
+        required: false
+        default: 'true'
 
 permissions:
   contents: read
@@ -60,6 +64,7 @@ jobs:
       - name: Paired off/on runs
         env:
           CE_PP_PORTS: ${{ github.event.inputs.ppPorts || 'false' }}
+          CE_CT_WINDOW_INPUT: ${{ github.event.inputs.ctWindow || 'true' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
           # single-sample 1.057 vs margin 1.05 — profiles proved the module
@@ -118,6 +123,16 @@ jobs:
             # dispatch layer's cost. Default false = the shipped b21 policy.
             EJVM=""
             if [ "${CE_PP_PORTS:-false}" = "true" ]; then EJVM="-Dcentities.ppPorts=true"; fi
+            # addendum 50 — the CE_CT_WINDOW A/B: the kill switch is
+            # System.getenv-read inside the module, so it cannot ride the
+            # EXTRA_JVM argv slot — it goes through the run-baseline.sh
+            # EXTRA_ENV env slot on BOTH legs (identical process env, the
+            # pairing rule). The OFF leg never loads the module, so the var
+            # is inert there; the ON-leg judge belt proves it was HONORED
+            # straight from the module's own log (the "checkThread window
+            # disabled (CE_CT_WINDOW)" line) — the same belt pattern as pp=.
+            CTENV=""
+            if [ "${CE_CT_WINDOW_INPUT:-true}" = "false" ]; then CTENV="CE_CT_WINDOW=0"; fi
             for r in $(seq 1 "$REPS"); do
             for ARM in off on; do
                 if [ "$ARM" = "on" ]; then
@@ -125,13 +140,14 @@ jobs:
                 else
                   M='off'
                 fi
-                echo "=== pair r$r $SC arm=$ARM ppPorts=${CE_PP_PORTS:-false} extra=[$EJVM] ==="
+                echo "=== pair r$r $SC arm=$ARM ppPorts=${CE_PP_PORTS:-false} ctWindow=${CE_CT_WINDOW_INPUT:-true} extra=[$EJVM] env=[$CTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT='3000' XMX='8G' \
                 EXTRA_JVM="$EJVM" \
+                EXTRA_ENV="$CTENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -152,6 +168,19 @@ jobs:
                     grep -q "pp=1" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ppPorts NOT honored (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   else
                     grep -q "pp=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: pp snapshot missing (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # addendum 50 — the ctWindow belt: CE_CT_WINDOW=0 must be
+                  # HONORED (the module's own disabled line, the weave and
+                  # the arming both gated behind it — ct= stays 0 even with
+                  # the applier traffic); the default flight asserts the
+                  # arm line (a silent handle-probe failure kept vanilla
+                  # behind a PASS once — the L185 lesson, now judge-graded).
+                  if [ "${CE_CT_WINDOW_INPUT:-true}" = "false" ]; then
+                    grep -q "checkThread window disabled (CE_CT_WINDOW)" "$LOG" || { echo "FATAL: ctWindow=0 NOT honored (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
+                    grep -q "precomputed ServerEntityLookup.checkThread window" "$LOG" && { echo "FATAL: CT weave armed despite CE_CT_WINDOW=0 (r$r $SC)"; exit 1; }
+                    grep -q "ct=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ct nonzero with the window off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  else
+                    grep -q "precomputed ServerEntityLookup.checkThread window (both overloads)" "$LOG" || { echo "FATAL: CT window arm line missing (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
                   fi
                 fi
               done
