@@ -6,31 +6,31 @@ Server: `26.3-273-f9a9898 (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 24296 -> 24296) |
+| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 24249 -> 24249) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 740.112 / 830.533 / 914.937 / 1000.295 |
-| MSPT mean, ms | 750.985 |
-| TPS estimate (1000/p50) | 1.4 |
-| heap used / max, MB | 1837.2 / 4096.0 |
+| MSPT p50 / p90 / p99 / max, ms | 538.826 / 607.909 / 687.905 / 818.019 |
+| MSPT mean, ms | 545.670 |
+| TPS estimate (1000/p50) | 1.9 |
+| heap used / max, MB | 1296.9 / 4096.0 |
 | measured ticks | 600 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 51.25% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 2 | 7.75% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 3 | 1.58% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 544` |
-| 4 | 1.48% | `java.util.HashMap.getNode(Object) line: 586` |
-| 5 | 1.38% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
-| 6 | 1.29% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
-| 7 | 0.92% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
-| 8 | 0.77% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
-| 9 | 0.72% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
-| 10 | 0.62% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
-| 11 | 0.56% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
-| 12 | 0.47% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
-| 13 | 0.43% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$clearPlayers() line: 1336` |
-| 14 | 0.41% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 546` |
-| 15 | 0.39% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
+| 1 | 36.00% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 2 | 3.13% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
+| 3 | 3.08% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
+| 4 | 2.50% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
+| 5 | 2.32% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
+| 6 | 2.04% | `java.util.HashMap.getNode(Object) line: 586` |
+| 7 | 1.14% | `java.util.function.Predicate.lambda$and$0(Predicate, Object) line: 69` |
+| 8 | 1.01% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
+| 9 | 1.00% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
+| 10 | 0.78% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
+| 11 | 0.73% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
+| 12 | 0.64% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
+| 13 | 0.58% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
+| 14 | 0.55% | `java.util.EnumMap.get(Object) line: 248` |
+| 15 | 0.51% | `it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet$SetIterator.next() line: 989` |
 
