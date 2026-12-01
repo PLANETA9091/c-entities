@@ -18,9 +18,13 @@ import sys
 SRC = sys.argv[1] if len(sys.argv) > 1 else '/tmp/pp1-art'
 EXPECT_PP = sys.argv[2] if len(sys.argv) > 2 else '0'
 EXPECT_CT = sys.argv[3] if len(sys.argv) > 3 else 'off'  # on | off (b23: shipped default off)
+EXPECT_PFC = sys.argv[4] if len(sys.argv) > 4 else 'on'  # on | off (b24: shipped default on)
 DST = '/tmp/beltw'
 ARM_LINE = 'precomputed ServerEntityLookup.checkThread window (both overloads)'
 OFF_LINE = 'checkThread window disabled (CE_CT_WINDOW)'
+PFC_ARM = 'precomputed NewChunkHolder.updateCurrentState invalidation feed'
+PFC_BRIDGE = 'patched LivingEntity.isCollidable (the PFC cache bridge)'
+PFC_OFF = 'PFC cache disabled (CE_PFC_CACHE)'
 
 try:
     shutil.copytree(SRC, DST, dirs_exist_ok=True)
@@ -55,8 +59,25 @@ for n in ons:
     ct = g(r'ct=\d+', t)
     ctv = int(ct[3:]) if ct.startswith('ct=') else -1
     nmpv = int(nmpn) if nmpn.isdigit() else -1
+    pfc = g(r'pfc=\d+/\d+/[01]', t)
+    pfc_ok = True
+    if pfc.startswith('pfc='):
+        h, m, s = pfc[4:].split('/')
+        if EXPECT_PFC == 'on':
+            if s != '1':
+                pfc_ok = False
+            elif int(h) == 0:
+                pfc_ok = False  # the cache armed but never hit
+        else:
+            if pfc != 'pfc=0/0/0':
+                pfc_ok = False
+    else:
+        pfc_ok = False  # the snapshot field missing = the pre-b24 module
     arm_ok = ARM_LINE in txt
     off_ok = OFF_LINE in txt
+    pfc_arm = PFC_ARM in txt
+    pfc_bridge = PFC_BRIDGE in txt
+    pfc_off = PFC_OFF in txt
     ok = (pp == f'pp={EXPECT_PP}' and ds == 'desync=0' and ac == 'active=true'
           and le in ('lastErr=', 'lastErr='))
     ct_bad = ''
@@ -78,12 +99,32 @@ for n in ons:
             ct_bad = ' CT-ZERO-WITH-APPLIER'
     if ct_bad:
         ok = False
+    if not pfc_ok:
+        ok = False
+        bad.append(leg + ':PFC')
+    if EXPECT_PFC == 'on':
+        if not (pfc_arm and pfc_bridge):
+            ok = False
+            bad.append(leg + ':PFC-ARM')
+        if pfc_off:
+            ok = False
+            bad.append(leg + ':PFC-OFFLINE')
+    else:
+        if not pfc_off:
+            ok = False
+            bad.append(leg + ':PFC-NO-OFFLINE')
+        if pfc_bridge or pfc_arm:
+            ok = False
+            bad.append(leg + ':PFC-ARMED-DESPITE-OFF')
     if not ok:
         bad.append(leg)
     armcol = 'off' if EXPECT_CT == 'off' else 'arm'
+    fail = '' if ok else ('BELT-FAIL' + ct_bad
+                          + (' PFC-BAD' if not pfc_ok else ''))
     print(f'{leg:<26}{pp:<4}{ct:<10}{nmpn:<9}{ds:<9}{ac:<8}{le:<10}'
           f'{armcol if (arm_ok if EXPECT_CT == "on" else off_ok) else "NONE":<5}{nm}  '
-          f'{"OK" if ok else "BELT-FAIL" + ct_bad}')
+          f'{pfc}  '
+          f'{"OK" if ok else fail}')
 
 initfails = 0
 for n in latest:

@@ -34,6 +34,10 @@ const LOOKUP_CLASS: &str = "ca/spottedleaf/moonrise/patches/chunk_system/level/e
 // b22 CT: the server-side lookup subclass — the checkThread entrypoints
 // (javap 26.3: both bodies are ONE ensureTickThread passthrough).
 const SERVER_ENTITY_LOOKUP_CLASS: &str = "ca/spottedleaf/moonrise/patches/chunk_system/level/entity/server/ServerEntityLookup";
+// b24 PFC: the chunk-system holder — updateCurrentState is the ONLY runtime
+// writer of currentFullChunkStatus (the javap whole-jar census), the state
+// the LivingEntity.isCollidable holder-walk reads per pushFlags probe.
+const NEW_CHUNK_HOLDER_CLASS: &str = "ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder";
 const ITEM_ENTITY_CLASS: &str = "net/minecraft/world/entity/item/ItemEntity";
 /// L186 AP-FD mirror: the Bukkit wrapper — its setFallDistance writes the
 /// Entity.fallDistance field directly (the whole-jar putfield audit named
@@ -538,6 +542,13 @@ pub unsafe extern "C" fn cplugin_init(
     cplug_sdk::hooks::register_bytes(SERVER_ENTITY_LOOKUP_CLASS, |_n, b| {
         patch_server_entity_lookup(b)
     });
+    // b24 PFC: the NewChunkHolder updateCurrentState invalidation feed (the
+    // ONLY runtime writer of currentFullChunkStatus — the census; the class
+    // loads with the first chunks, the stash/precompute/retransform dance
+    // mirrors the ServerEntityLookup one).
+    cplug_sdk::hooks::register_bytes(NEW_CHUNK_HOLDER_CLASS, |_n, b| {
+        patch_new_chunk_holder(b)
+    });
     cplug_sdk::hooks::register_bytes(CHUNK_SLICES_CLASS, |_n, b| patch_chunk_slices(b));
     // b13 bl-hash: the BasicEntityList side-index (the has/add/remove triple).
     cplug_sdk::hooks::register_bytes(BASIC_LIST_CLASS, |_n, b| patch_basic_list(b));
@@ -628,6 +639,11 @@ static ACT_DECLINED: AtomicBool = AtomicBool::new(false);
 // b22 CT: the boundary-window checkThread pass-through gate state.
 static CT_WOVEN: AtomicBool = AtomicBool::new(false);
 static CT_DECLINED: AtomicBool = AtomicBool::new(false);
+// b24 PFC: the pushFlags chunk-flag cache gate state (the updateCurrentState
+// invalidation feed + the isCollidable cache bridge; the cache itself is
+// Java-side, tick-thread-only).
+static PFC_WOVEN: AtomicBool = AtomicBool::new(false);
+static PFC_DECLINED: AtomicBool = AtomicBool::new(false);
 
 fn patch_navigation(bytes: &[u8]) -> Option<Vec<u8>> {
     std::panic::catch_unwind(|| patch_idle_inner(bytes, NAVIGATION_CLASS, &NAV_WOVEN))
@@ -857,6 +873,12 @@ fn arm_module() {
     precompute_item(loader);
     precompute_craft_entity(loader);
     precompute_serverlevel(loader);
+    // b24 PFC: the NewChunkHolder invalidation feed FIRST — the
+    // LivingEntity.isCollidable cache weave below gates on PFC_WOVEN (no
+    // dead bridge: the b22 lesson — a guard paid on every call must buy
+    // something). The class loads with the first chunks (pre-arm on every
+    // bench boot); the verifier block owns the late-load case.
+    precompute_new_chunk_holder(loader);
     precompute_livingentity(loader);
     precompute_serverentity(loader);
     precompute_entityticklist(loader);
@@ -912,6 +934,10 @@ fn arm_module() {
         // not-yet-loaded class retransform failing is benign, the verifier
         // block owns the late-load case.
         SERVER_ENTITY_LOOKUP_CLASS,
+        // b24 PFC: the NewChunkHolder updateCurrentState invalidation feed —
+        // the same late-load discipline (the byte hook owns the post-arm
+        // load case).
+        NEW_CHUNK_HOLDER_CLASS,
         ITEM_ENTITY_CLASS,
         SERVER_LEVEL_CLASS,
         LIVING_ENTITY_CLASS,
@@ -1376,6 +1402,30 @@ fn arm_module() {
                         let rc = cplug_sdk::retransform_class(SERVER_ENTITY_LOOKUP_CLASS);
                         cplug_sdk::log::info(&format!(
                             "[c-entities] verifier: deferred ServerEntityLookup CT window applied, rc={rc}"
+                        ));
+                    }
+                }
+                // b24 deferred weave: the NewChunkHolder class loads with the
+                // first chunks (pre-arm on every bench boot) — a post-arm load
+                // order must not strand the invalidation feed: the same
+                // stash/retry protocol. NOTE: the isCollidable bridge is
+                // woven at LivingEntity precompute (boot-time class) gated on
+                // PFC_WOVEN — a deferred feed after that point leaves the
+                // cache dormant (the bridge never landed, vanilla body kept,
+                // PFC_ON never set by the collidable path) — the honest
+                // no-op, the counters stay the judge.
+                if !PFC_WOVEN.load(Ordering::Acquire)
+                    && !PFC_DECLINED.load(Ordering::Acquire)
+                    && STASH
+                        .lock()
+                        .map(|s| s.contains_key(NEW_CHUNK_HOLDER_CLASS))
+                        .unwrap_or(false)
+                {
+                    precompute_new_chunk_holder(loader as jni::jobject);
+                    if PFC_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(NEW_CHUNK_HOLDER_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred NewChunkHolder PFC feed applied, rc={rc}"
                         ));
                     }
                 }
@@ -2406,6 +2456,40 @@ fn precompute_livingentity(loader: jni::jobject) {
             },
         }
     });
+    // b24 PFC: the isCollidable cache bridge — the javap-exact vanilla body
+    // with the tick-thread chunk-answer cache on the isPositionEntityTicking
+    // site. Gated on the FEED being live (PFC_WOVEN — precompute_new_chunk_
+    // holder ran FIRST in the arm sequence): no cache without its
+    // invalidation, no dead bridge (the b22 guard-cost lesson). A refusal
+    // here keeps the vanilla isCollidable (the class is optional for the
+    // cut — the rest of the chain survives).
+    let patched = if PFC_WOVEN.load(Ordering::Acquire) {
+        match patched {
+            Some(Some(b)) if !b.is_empty() => {
+                let woven = cplug_sdk::jni_util::with_attached(|env| {
+                    cplug_sdk::asm::replace_body(env, loader, &b, &pfc_collidable_spec())
+                });
+                match woven {
+                    Some(Some(b2)) if !b2.is_empty() => {
+                        cplug_sdk::log::info(
+                            "[c-entities] patched LivingEntity.isCollidable (the PFC cache bridge)",
+                        );
+                        Some(Some(b2))
+                    }
+                    _ => {
+                        PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+                        cplug_sdk::log::info(
+                            "[c-entities] FAILED to weave the PFC isCollidable bridge — vanilla kept",
+                        );
+                        Some(Some(b))
+                    }
+                }
+            }
+            other => other,
+        }
+    } else {
+        patched
+    };
     match patched {
         Some(Some(b)) if !b.is_empty() => {
             if let Ok(mut pc) = PRECOMPUTED.lock() {
@@ -4468,6 +4552,144 @@ fn precompute_server_entity_lookup(loader: jni::jobject) {
             PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
             cplug_sdk::log::info(
                 "[c-entities] FAILED to precompute ServerEntityLookup CT window — vanilla kept",
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// b24 PFC: the pushFlags chunk-flag cache. Two replace_body weaves:
+//   1. LivingEntity.isCollidable(Z)Z -> collidable$ — the javap-exact
+//      vanilla body with the tick-thread chunk-answer cache on the
+//      isPositionEntityTicking site (the cache rides PFC_ON: the arm
+//      happens only when the invalidation feed below has landed);
+//   2. NewChunkHolder.updateCurrentState(FullChunkStatus)V -> stateUpd$ —
+//      the ONLY runtime writer of currentFullChunkStatus (the whole-jar
+//      census: constructor init + this method; every write passes here,
+//      main-thread asserted). Body = the exact vanilla putfield + the
+//      invalidation of the holder's chunk entry — the feed that keeps the
+//      cache exact. The isCollidable weave arms at LivingEntity precompute
+//      time (the class loads at boot); the cache flips live when the feed
+//      arms (PFC_ON) — before that the bridge runs the exact vanilla body,
+//      so no stale window exists.
+// CE_PFC_CACHE=0 = the kill switch (no weave at all — vanilla kept).
+// ---------------------------------------------------------------------
+fn pfc_collidable_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "isCollidable",
+        method_desc: "(Z)Z",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "collidable$",
+        bridge_desc: "(Ljava/lang/Object;Z)Z",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'I' },
+        ],
+    }
+}
+
+fn pfc_state_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "updateCurrentState",
+        method_desc: "(Lnet/minecraft/server/level/FullChunkStatus;)V",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "stateUpd$",
+        bridge_desc: "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
+        ],
+    }
+}
+
+fn patch_new_chunk_holder(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_nch_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_nch_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        // Boot load: stash the original bytes, stay vanilla. The weave is
+        // applied at arm time (precompute_new_chunk_holder).
+        let mut st = STASH.lock().ok()?;
+        st.entry(NEW_CHUNK_HOLDER_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    let pre = PRECOMPUTED
+        .lock()
+        .ok()?
+        .get(NEW_CHUNK_HOLDER_CLASS)
+        .cloned();
+    match pre {
+        Some(b) if !b.is_empty() => {
+            PATCHES_OK.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] patched NewChunkHolder.updateCurrentState (PFC feed)",
+            );
+            Some(b)
+        }
+        _ if !PFC_WOVEN.load(Ordering::Acquire) && !PFC_DECLINED.load(Ordering::Acquire) => {
+            let mut st = STASH.lock().ok()?;
+            st.entry(NEW_CHUNK_HOLDER_CLASS)
+                .or_insert_with(|| bytes.to_vec());
+            cplug_sdk::log::info(
+                "[c-entities] NewChunkHolder bytes stashed post-arm — verifier will decide",
+            );
+            None
+        }
+        _ => None,
+    }
+}
+
+fn precompute_new_chunk_holder(loader: jni::jobject) {
+    if read_java_flag("PFC_FLAG_ON") != Some(true) {
+        PFC_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] PFC cache disabled (CE_PFC_CACHE) — vanilla kept",
+        );
+        return;
+    }
+    if prove_handles("initPfcHandles", "PFC_HANDLES_OK") != Some(true) {
+        PFC_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] PFC handle probe failed — vanilla kept (lastErr in stats)",
+        );
+        return;
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|s| s.get(NEW_CHUNK_HOLDER_CLASS).cloned())
+    else {
+        cplug_sdk::log::info(
+            "[c-entities] NewChunkHolder not stashed yet — PFC deferred to the verifier",
+        );
+        return;
+    };
+    let patched = cplug_sdk::jni_util::with_attached(|env| {
+        let b1 = cplug_sdk::asm::replace_body(env, loader, &bytes, &pfc_state_spec());
+        match b1 {
+            Some(b) if !b.is_empty() => Some(b),
+            _ => None,
+        }
+    });
+    match patched {
+        Some(Some(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(NEW_CHUNK_HOLDER_CLASS, b);
+            }
+            PFC_WOVEN.store(true, Ordering::Release);
+            let _ = set_java_bool("setPfcOn", true);
+            cplug_sdk::log::info(
+                "[c-entities] precomputed NewChunkHolder.updateCurrentState invalidation feed (the PFC cache live)",
+            );
+        }
+        _ => {
+            PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] FAILED to precompute the NewChunkHolder PFC feed — vanilla kept",
             );
         }
     }

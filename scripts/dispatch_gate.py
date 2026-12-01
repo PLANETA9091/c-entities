@@ -14,12 +14,17 @@ def token():
 
 pp = sys.argv[1] if len(sys.argv) > 1 else 'false'
 ct = sys.argv[2] if len(sys.argv) > 2 else 'false'  # b23: shipped default = window off
+# b24: the PFC opt-out direction (the cache-off pricing flight) rides the
+# third input; default 'true' = the shipped b24 default (env unset = ON).
+pfc = sys.argv[3] if len(sys.argv) > 3 else 'true'
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
-    data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct + '"}}').encode(),
+    data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct
+          + '","pfcCache":"' + pfc + '"}}').encode(),
     headers={'Authorization': f'Bearer {token()}',
              'Accept': 'application/vnd.github+json',
              'Content-Type': 'application/json'},
     method='POST')
 r = urllib.request.urlopen(req, timeout=60)
-print('dispatch status:', r.status, '(204 = accepted) ppPorts=' + pp + ' ctWindow=' + ct)
+print('dispatch status:', r.status, '(204 = accepted) ppPorts=' + pp
+      + ' ctWindow=' + ct + ' pfcCache=' + pfc)

@@ -2410,6 +2410,11 @@ public final class CeHooks {
                 // tautology-pass proven shape; ct=0 on a pp=0 leg is the
                 // vanilla baseline read)
                 + " ct=" + ctSkips
+                // b24 PFC: the chunk-flag cache — hits/misses of the
+                // tick-thread direct-mapped isEntityTickingReady answer
+                // (pfc=H/M/1 means the weave armed; the misses are the
+                // distinct chunks touched since boot, bounded by the map)
+                + " pfc=" + pfcHits + "/" + pfcMiss + "/" + (PFC_ON ? 1 : 0)
                 + " active=" + ACTIVE + " lastErr=" + lastErrorText;
     }
 
@@ -14701,6 +14706,149 @@ public final class CeHooks {
         ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(
                 (net.minecraft.world.level.Level) U.getObject(recv, O_SEL_SERVERWORLD),
                 cx, cz, msg);
+    }
+
+    // ------------------------------------------------------------------
+    // b24 PFC: the pushFlags chunk-flag cache — the LivingEntity
+    // .isCollidable(Z)Z holder-walk cut (addendum 48's roster surface,
+    // the javap census whole-jar complete, scripts/census_scan.py):
+    //   - the ONLY runtime writer of NewChunkHolder.currentFullChunkStatus
+    //     is updateCurrentState(FullChunkStatus) — private, 2 bytecodes,
+    //     called from handleFullStatusChange at 6 transition sites, the
+    //     driver = ChunkHolderManager, main-thread asserted ("Cannot
+    //     update full status thread off-main");
+    //   - the constructor's INACCESSIBLE init needs no feed (every status
+    //     ASCENT and the unload DESCENT go through updateCurrentState);
+    //   - the read side pays ChunkHolderManager.getChunkHolder(long) per
+    //     LivingEntity.isPushable() call — probeBox feeds it per entity
+    //     move (the despawn bar's ~0.35ms, addendum 48).
+    // The cut: a direct-mapped TICK-THREAD-ONLY chunk-answer cache on the
+    // isPositionEntityTicking site of the woven isCollidable body, plus a
+    // replace_body of updateCurrentState (the exact vanilla putfield + the
+    // invalidation of the holder's chunk entry). The writer is main-thread
+    // = the same thread the cache lives on, and the bridge invalidates
+    // AFTER the putfield within the same call — a same-thread reader cannot
+    // interleave, so the next read recomputes from the NEW state: ZERO
+    // added exposure vs the vanilla unordered plain-field read. Off-thread
+    // callers (the chunk-system workers' entity adds) take the exact
+    // vanilla walk — no cache, no races. ServerLevel.isPositionEntityTicking
+    // itself stays UNWOVEN — the vanilla readers (Raid, Entity, spawn
+    // paths) keep the live walk. CE_PFC_CACHE=0 = the kill switch (the
+    // exact vanilla bodies, no weave at all).
+    // ------------------------------------------------------------------
+    public static volatile boolean PFC_ON = false;
+    public static final boolean PFC_FLAG_ON =
+            !"0".equals(System.getenv("CE_PFC_CACHE"));
+    public static volatile boolean PFC_HANDLES_OK = false;
+    private static volatile long O_NCH_STATUS = -1;
+    private static volatile long O_NCH_CX = -1;
+    private static volatile long O_NCH_CZ = -1;
+    private static long pfcHits = 0, pfcMiss = 0;
+    private static final int PFC_CAP = 1 << 14;
+    private static final int PFC_MASK = PFC_CAP - 1;
+    private static final long[] PFC_KEY = new long[PFC_CAP];
+    private static final byte[] PFC_ANS = new byte[PFC_CAP];
+
+    /** Java-side init: the NewChunkHolder currentFullChunkStatus/chunkX/
+     *  chunkZ offsets (javap 26.3: `private FullChunkStatus
+     *  currentFullChunkStatus`, `private int chunkX/chunkZ`). A miss keeps
+     *  the whole weave off (vanilla kept). */
+    public static void initPfcHandles() {
+        if (!PFC_FLAG_ON) {
+            return;
+        }
+        try {
+            Class<?> nch = ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder.class;
+            if (O_NCH_STATUS < 0 && U != null) {
+                O_NCH_STATUS = U.objectFieldOffset(
+                        nch.getDeclaredField("currentFullChunkStatus"));
+                O_NCH_CX = U.objectFieldOffset(nch.getDeclaredField("chunkX"));
+                O_NCH_CZ = U.objectFieldOffset(nch.getDeclaredField("chunkZ"));
+            }
+            PFC_HANDLES_OK = O_NCH_STATUS >= 0 && O_NCH_CX >= 0 && O_NCH_CZ >= 0;
+        } catch (Throwable t) {
+            PFC_HANDLES_OK = false;
+            lastError = System.nanoTime();
+            lastErrorText = "initPfcHandles: " + t;
+        }
+    }
+
+    /** Arm from the Rust precompute (the invalidation feed landed). */
+    public static void setPfcOn(boolean on) {
+        PFC_ON = on;
+    }
+
+    private static int pfcIdx(long k) {
+        int h = (int) (k ^ (k >>> 32));
+        return (h * 0x9E3779B9) >>> 18 & PFC_MASK;
+    }
+
+    /** b24: the tick-thread direct-mapped chunk answer. Miss = the EXACT
+     *  vanilla walk — the REAL ServerLevel.isPositionEntityTicking runs
+     *  (unwoven), the vanilla body is never reimplemented here. */
+    private static boolean pfcCached(net.minecraft.server.level.ServerLevel sl,
+                                     net.minecraft.core.BlockPos bp) {
+        int cx = bp.getX() >> 4, cz = bp.getZ() >> 4;
+        long k = ((long) cz << 32) | (cx & 0xFFFFFFFFL);
+        int i = pfcIdx(k);
+        if (PFC_KEY[i] == k) {
+            pfcHits++;
+            return PFC_ANS[i] != 0;
+        }
+        pfcMiss++;
+        boolean v = sl.isPositionEntityTicking(bp);
+        PFC_KEY[i] = k;
+        PFC_ANS[i] = (byte) (v ? 1 : 0);
+        return v;
+    }
+
+    /** b24: replace_body of LivingEntity.isCollidable(boolean). javap 26.3
+     *  exact body: 0 isAlwaysTicking() -> ifne tail; 7 level() instanceof
+     *  ServerLevel -> 29 isPositionEntityTicking(blockPosition()) -> ifeq
+     *  71 (return false — the tail SKIPPED); non-ServerLevel -> the tail
+     *  WITHOUT the sit gate; tail 35..72 = isAlive() && !isSpectator() &&
+     *  collides && (arg || !onClimbable()). The evaluation order is the
+     *  vanilla one in both branches (the cache only replaces the sit
+     *  call's ANSWER — same signature, same semantics). */
+    public static boolean collidable$(Object recv, boolean arg) {
+        net.minecraft.world.entity.LivingEntity le =
+                (net.minecraft.world.entity.LivingEntity) recv;
+        if (PFC_ON && SERVER_THREAD.get()) {
+            if (!le.isAlwaysTicking()) {
+                net.minecraft.world.level.Level lvl = le.level();
+                if (lvl instanceof net.minecraft.server.level.ServerLevel sl
+                        && !pfcCached(sl, le.blockPosition())) {
+                    return false;
+                }
+            }
+        } else if (!le.isAlwaysTicking()) {
+            net.minecraft.world.level.Level lvl = le.level();
+            if (lvl instanceof net.minecraft.server.level.ServerLevel sl
+                    && !sl.isPositionEntityTicking(le.blockPosition())) {
+                return false;
+            }
+        }
+        return le.isAlive() && !le.isSpectator() && le.collides
+                && (arg || !le.onClimbable());
+    }
+
+    /** b24: replace_body of NewChunkHolder.updateCurrentState(FullChunkStatus)
+     *  — the ONLY runtime writer (the census). Body = the exact vanilla
+     *  putfield + the invalidation of the holder's chunk entry. The write
+     *  happens BEFORE the invalidate (state-then-notify) inside one call on
+     *  one thread. */
+    public static void stateUpd$(Object recv, Object status) {
+        U.putObject(recv, O_NCH_STATUS, status);
+        if (O_NCH_CX >= 0) {
+            int cx = U.getInt(recv, O_NCH_CX);
+            int cz = U.getInt(recv, O_NCH_CZ);
+            long k = ((long) cz << 32) | (cx & 0xFFFFFFFFL);
+            int i = pfcIdx(k);
+            if (PFC_KEY[i] == k) {
+                PFC_KEY[i] = 0;
+                PFC_ANS[i] = 0;
+            }
+        }
     }
 
     private static void nativeMobBoundary(net.minecraft.world.level.Level level) {

@@ -5299,3 +5299,110 @@ Task ID appendix (addendum 52 / the b23 default-gate read — the shipping proof
   ct-on band floor; the OFF reading was the wiring, not the runner.
 - Task 4: this addendum + the push + the opt-in-flight dispatch
   (dispatch_gate.py false true — the CE_CT_WINDOW=1 corner).
+
+## Addendum 53 (b24: the pushFlags chunk-flag cache — the addendum-48 roster surface lands: the whole-jar writer census closes, both weaves verify, the PFC A/B is judge-graded)
+- THE CENSUS (the prerequisite read the addendum-48 roster demanded, whole-
+  jar javap 26.3 via scripts/census_scan.py — every class that references
+  the surface names, then the exact bodies):
+    the reader chain = LivingEntity.isPushable() -> paperConfig...
+    fixClimbingBypassingCrammingRule -> isCollidable(arg) [javap-exact body:
+    isAlwaysTicking() -> ifne tail; level() instanceof ServerLevel ->
+    isPositionEntityTicking(blockPosition()) -> ifeq return-false (the tail
+    SKIPPED); non-ServerLevel -> the tail WITHOUT the sit gate; tail =
+    isAlive() && !isSpectator() && collides && (arg || !onClimbable())] ->
+    ServerLevel.isPositionEntityTicking -> ChunkTaskScheduler
+    .chunkHolderManager.getChunkHolder(CoordinateUtils.getChunkKey(pos))
+    -> h != null && h.getChunkStatus().isOrAfter(ENTITY_TICKING) — the
+    concurrent holder walk per LivingEntity.isPushable() call, and
+    probeBox feeds isPushable per entity move (the despawn bar's ~0.35ms).
+  THE WRITER SET IS CLOSED (the whole-jar scan: currentFullChunkStatus is
+  referenced by NewChunkHolder ALONE):
+    - the ONLY runtime writer = NewChunkHolder.updateCurrentState
+      (FullChunkStatus) — private, 4 bytecodes, the exact vanilla putfield;
+    - its ONLY caller = NewChunkHolder.handleFullStatusChange (6 transition
+      sites), driver = ChunkHolderManager (main-thread asserted: "Cannot
+      update full status thread off-main");
+    - the constructor's INACCESSIBLE init needs no feed (every ascent and
+      the unload descent pass through updateCurrentState);
+    - every write is BRACKETED by the changeEntityChunkStatus notify (6/6
+      symmetry with the updateCurrentState calls);
+    - the isPositionEntityTicking readers (Entity, Raid, EntityCommand,
+      spawn paths) all read-only — ServerLevel stays UNWOVEN, they keep
+      the live walk.
+- THE b24 CUT (the "B23-pattern at the chunk level", now provably exact):
+  1. replace_body of LivingEntity.isCollidable(Z)Z -> CeHooks.collidable$ —
+     the javap-exact vanilla body (both branches preserve the evaluation
+     order) with a TICK-THREAD-ONLY direct-mapped chunk-answer cache
+     (16384 slots, long[]/byte[], zero allocation steady-state) on the
+     isPositionEntityTicking site: miss = the REAL unwoven vanilla walk
+     runs and populates. Off-thread callers take the exact vanilla walk —
+     no cache, no races.
+  2. replace_body of NewChunkHolder.updateCurrentState(FullChunkStatus)V
+     -> CeHooks.stateUpd$ — the exact vanilla putfield (Unsafe offsets,
+     resolved at arm: currentFullChunkStatus/chunkX/chunkZ) + the
+     invalidation of the holder's chunk entry. The writer is main-thread =
+     the same thread the cache lives on, and the invalidate runs AFTER the
+     putfield inside the same call — a same-thread reader cannot
+     interleave, so the next read recomputes from the NEW state: ZERO
+     added exposure vs the vanilla unordered plain-field read.
+  3. ORDER DISCIPLINE (the b22 lesson — a guard paid on every call must
+     buy something): precompute_new_chunk_holder runs FIRST in the arm
+     sequence; the isCollidable bridge weave gates on PFC_WOVEN — no cache
+     without its invalidation feed, no dead bridge. CE_PFC_CACHE=0 = the
+     kill switch (no weave at all — vanilla kept); the env unset = the
+     shipped default ON.
+  4. The belt: hooks@ grew pfc=H/M/1 (hits/misses/armed) next to ct=.
+- THE LOCAL PROOFS (all green before the push):
+  javac EXIT=0 (jdk-25.0.5.1, the build.rs gate, the full libraries CP);
+  cargo check Finished; module tests 8+1+1+1 ok; the BYTE-LEVEL probe
+  (scripts/pfc_probe/PfcProbe.java — the EXACT serialized specs the Rust
+  side builds, fed through the embedded SdkAsmHelper to the REAL 26.3
+  classes): isCollidable delta=-62 bytes, updateCurrentState delta=+17;
+  javap of the patched bodies: isCollidable = aload_0; iload_1;
+  invokestatic collidable$; ireturn (the boolean-return shape — a NEW
+  replace_body form, the SDK's returnOpcode('Z')=IRETURN verified), and
+  updateCurrentState = aload_0; aload_1; invokestatic stateUpd$; return;
+  PfcVerify: BOTH patched classes defined into a fresh loader (107 URLs =
+  the full libraries walk) — VERIFY: OK, the bridge links on the compiled
+  CeHooks (collidable$ + stateUpd$ both resolved).
+- THE WIRE: ab-paired grew the pfcCache input (default true = env unset =
+  the shipped ON; false -> CE_PFC_CACHE=0 rides the run-baseline.sh
+  EXTRA_ENV slot on both legs — the opt-out pricing flight is one dispatch
+  away); the judge belt grades BOTH directions (default: the arm line
+  "precomputed NewChunkHolder.updateCurrentState invalidation feed" + the
+  bridge line "patched LivingEntity.isCollidable (the PFC cache bridge)" +
+  pfc= nonzero; opt-out: the disabled line "PFC cache disabled
+  (CE_PFC_CACHE)" + the bridge ABSENT + pfc=0/0/0 — the L185 lesson
+  judge-graded on both sides); beltonce.py grew the pfc fields + the
+  direction judge; dispatch_gate.py grew the pfcCache arg.
+- THE EXPECTED READS (honest arithmetic): the cut removes the concurrent
+  holder walk from the tick-thread isPushable probes — the roster's ~0.35ms
+  of the despawn bar (the 10k mobs walk per tick) -> the despawn ON row is
+  the one that can move (the b23-era standing: 10.03/10.79 across the two
+  ct-off flights, the b21 U-first standing 9.62); the other rows' walk
+  share is smaller (items/mixed/spread probe through the same chain but
+  their bars are vanilla-owned). The gate judges desync=0/pop-OK as always;
+  any red light is reported as-is, no rollback.
+- NEXT: read the opt-in flight 46661305963 (the CE_CT_WINDOW=1 corner, the
+  last pre-b24 wiring proof), then the b24 gate (dispatched on this head —
+  ppPorts=false ctWindow=false pfcCache=true, the shipped defaults); the
+  cross-flight read compares the ON rows vs the two ct-off flights' band;
+  if the rows regress, the pfcCache=false flight prices the cache OFF (the
+  b23 flip pattern, one flag, no code rollback).
+- Task N: this addendum + the push + the b24 gate dispatch.
+
+Task ID appendix (addendum 53 / the b24 chunk-flag cache — the census, the cut, the proofs):
+- Task 1: the whole-jar census (scripts/census_scan.py + javap): the
+  writer set CLOSED — updateCurrentState the only runtime writer, the
+  6/6 notify symmetry, the main-thread driver, the reader inventory.
+- Task 2: the b24 cut (CeHooks.java: the PFC block — handles/cache/
+  collidable$/stateUpd$/pfc= stats; lib.rs: the class const, the statics,
+  the two specs, patch_new_chunk_holder, precompute_new_chunk_holder FIRST
+  in the arm sequence, the LivingEntity chain gated on PFC_WOVEN, the
+  retransform entry, the deferred retry block).
+- Task 3: the local proofs — javac/cargo/tests green; PfcProbe landed
+  both weaves on the real classes (delta -62/+17); javap shapes exact;
+  PfcVerify OK (verify + bridge link) on the 107-URL loader.
+- Task 4: the A/B wiring (ab-paired pfcCache input + the both-direction
+  PFC belt; beltonce pfc judge; dispatch_gate pfcCache arg) + this
+  addendum + the push + the b24 gate dispatch.
