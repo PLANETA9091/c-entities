@@ -4334,7 +4334,9 @@ fn patch_naturalspawner_inner(bytes: &[u8]) -> Option<Vec<u8>> {
 // Both overloads (javap 26.3) are ONE ensureTickThread passthrough each;
 // the bridge skips ONLY inside the module's own applier windows (the
 // ThreadLocal CT_WINDOW — the chunk-system workers racing the window keep
-// their full check). CE_CT_WINDOW=0 keeps vanilla (the Java flag gate).
+// their full check). CE_CT_WINDOW=1 arms the window — b23 ships the window
+// OFF (the env unset default; the ct-off pricing flight 46595949474,
+// addendum 51). The Java flag gate is the single arming switch.
 // ---------------------------------------------------------------------------
 
 fn ct_ent_spec() -> cplug_sdk::asm::ReplaceBody<'static> {

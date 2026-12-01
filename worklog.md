@@ -5158,3 +5158,72 @@ Task ID appendix (addendum 50 / the second b22 gate read + the ctWindow wiring):
 - Task 4: the ctWindow wiring (ab-paired.yml input + the EXTRA_ENV env
   slot + the judge belt both ways + beltonce expected-ct + dispatch_gate
   ctWindow arg) + this addendum + the push + the ct-off dispatch.
+
+---
+Task ID: 29 addendum 51 — the ct-off pricing flight (46595949474, head
+  a5606564, ppPorts=false, ctWindow=false -> CE_CT_WINDOW=0 rode the
+  run-baseline.sh EXTRA_ENV slot on both legs; the pair echo lines prove
+  it) PASS 5/5 — items 99.27/21.84=0.220, mobs 642.19/27.99=0.044,
+  mixed 2997.80/79.04=0.026, spread 439.64/46.51=0.106,
+  despawn 83.99/10.03=0.119 (pop off=10019 on=10013 delta=6 OK) —
+  AB-PAIRED-GATE: PASS.
+- The belt (art_range 15470440562 -> /tmp/g50-art, beltonce expected-ct
+  off): BELT CLEAN 13/13 — pp=0 honored, the module's own "checkThread
+  window disabled (CE_CT_WINDOW)" line 13/13, the arm line ABSENT 13/13
+  (the judge-graded OFF direction), ct=0 on every leg even with applier
+  traffic (nmpN up to 13.96M), desync=0, active=true, lastErr empty,
+  init-fail 0. The flight ran clean at ~2h17m.
+- THE PRICING (the pre-committed addendum-50 instrument: the ct-off ON
+  rows vs the band across the two ct-on flights, ON-leg deltas only):
+    items ON   21.84 vs [22.93..25.11]  below the floor (-4.7..-13.0%)
+    mobs ON    27.99 vs [29.56..30.33]  below the floor (-5.3..-7.7%)
+    mixed ON   79.04 vs [72.34..99.58]  INSIDE the band (the band spans
+               27% between identical runs — addendum 50)
+    spread ON  46.51 vs [48.13..50.31]  below the floor (-3.4..-7.6%)
+    despawn ON 10.03 vs [12.28..14.31]  below the floor (-18.3..-29.9%),
+               back at the b21 standing (9.62, +4.3%)
+  In-pair ratios: items 0.220 below both ct-on ratios (0.249/0.276) and
+  the closest of the three flights to the b21 row (0.215); the other four
+  inside their ct-on bands.
+- THE VERDICT: the window is a net cost where it was built to win — the
+  despawn row (the heaviest per-move checkThread traffic, the b22 target)
+  has BOTH ct-on flights above the b21 standing while the ct-off flight
+  restores it; four of five ON rows sit below the ct-on band floor, the
+  fifth inside a band that identical-code flights demonstrated to span
+  27%. The mechanism agrees: the guard's volatile+ThreadLocal read rides
+  EVERY add/move/remove, the savings only apply inside the windows. The
+  addendum-49 regression attribution now has its answer — not the runner
+  family alone: the window itself taxes the module's own applier walks.
+- THE DECISION (pre-committed in the addendum-50 NEXT): CT_FLAG_ON
+  default flips — b23 ships the window OFF; CE_CT_WINDOW=1 opts in (the
+  kill switch becomes the arming switch; env unset = the vanilla bodies).
+  The weave, the arming machinery and the handles probe all stay in the
+  tree. The ab-paired ctWindow input default flips to 'false' (= env
+  unset = the shipped OFF), ctWindow=true sends CE_CT_WINDOW=1; the judge
+  belt grades both directions (the default flight asserts the disabled
+  line + no arm line + ct=0; the opt-in flight asserts the arm line).
+- Local proofs: javac EXIT=0 (jdk-25.0.5.1, the build.rs gate verbatim:
+  --release 17, the paper-boot CP + the libraries tree), cargo check
+  Finished (the build.rs javac gate ran inside), module tests 8+1 ok;
+  the CRUSSTY SDK re-cloned at the pinned c315a1b. beltonce.py and
+  dispatch_gate.py defaults ride the flip.
+- NEXT: dispatch ab-paired ppPorts=false ctWindow=false — the DEFAULT
+  flight is the new default's own gate (the disabled line + ct=0 +
+  PASS 5/5 = the shipping proof); the pushFlags chunk-flag cache and the
+  items bigbox EMA war stay the named surfaces (addendum 48's roster).
+
+---
+Task ID appendix (addendum 51 / the ct-off pricing + the b23 default flip):
+- Task 1: the gate-50 pull (flight 46595949474 -> work/jfr/gate50) + the
+  judge-table read: AB-PAIRED-GATE: PASS 5/5, pop delta=6 OK, the echo
+  lines prove env=[CE_CT_WINDOW=0].
+- Task 2: the belt read (art_range 15470440590->15470440562 -> /tmp/g50-art,
+  beltonce off-mode): BELT CLEAN 13/13, the OFF direction judge-graded
+  (disabled line 13/13, arm line absent 13/13, ct=0).
+- Task 3: the pricing verdict — despawn ON 10.03 below both ct-on flights
+  (12.28/14.31) and at the b21 standing (9.62); 4/5 ON rows below the
+  ct-on band floor, mixed inside; the shipped default flips to OFF.
+- Task 4: the b23 flip (CeHooks CT_FLAG_ON "0"->"1" read + the lib.rs
+  comment + the ab-paired input/env/CTENV/belt direction + beltonce and
+  dispatch_gate defaults) + the local proofs + this addendum + the push +
+  the default-flight dispatch.

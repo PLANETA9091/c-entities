@@ -17,7 +17,7 @@ import sys
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else '/tmp/pp1-art'
 EXPECT_PP = sys.argv[2] if len(sys.argv) > 2 else '0'
-EXPECT_CT = sys.argv[3] if len(sys.argv) > 3 else 'on'  # on | off
+EXPECT_CT = sys.argv[3] if len(sys.argv) > 3 else 'off'  # on | off (b23: shipped default off)
 DST = '/tmp/beltw'
 ARM_LINE = 'precomputed ServerEntityLookup.checkThread window (both overloads)'
 OFF_LINE = 'checkThread window disabled (CE_CT_WINDOW)'

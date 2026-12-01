@@ -14633,11 +14633,18 @@ public final class CeHooks {
     // the apply windows with their own addEntity/moveEntity calls and MUST
     // keep their full check (a global flag would skip their detection —
     // the worker race is exactly why the flag is not a static boolean).
-    // CE_CT_WINDOW=0 keeps the vanilla bodies (the kill switch).
+    // b23: the shipped default is OFF — the opt-in flip. The ct-off pricing
+    // flight 46595949474 (addendum 51) priced the window: despawn ON 10.03
+    // vs the ct-on flights' 14.31/12.28 (the b21 standing 9.62) and items ON
+    // 21.84 vs 22.93/25.11 — the guard's volatile+ThreadLocal read on EVERY
+    // add/move/remove outweighs the in-window checkThread savings; the other
+    // rows sit inside the demonstrated runner band. CE_CT_WINDOW=1 arms the
+    // window (the A/B stays judge-graded in both directions); env unset
+    // keeps the vanilla bodies.
     // ------------------------------------------------------------------
     public static volatile boolean CT_ON = false;
     public static final boolean CT_FLAG_ON =
-            !"0".equals(System.getenv("CE_CT_WINDOW"));
+            "1".equals(System.getenv("CE_CT_WINDOW"));
     public static volatile boolean CT_HANDLES_OK = false;
     private static volatile long O_SEL_SERVERWORLD = -1;
     private static final ThreadLocal<Boolean> CT_WINDOW =

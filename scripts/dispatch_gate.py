@@ -13,7 +13,7 @@ def token():
     raise SystemExit('no token')
 
 pp = sys.argv[1] if len(sys.argv) > 1 else 'false'
-ct = sys.argv[2] if len(sys.argv) > 2 else 'true'
+ct = sys.argv[2] if len(sys.argv) > 2 else 'false'  # b23: shipped default = window off
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
     data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct + '"}}').encode(),

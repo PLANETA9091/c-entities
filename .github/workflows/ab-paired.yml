@@ -13,9 +13,9 @@ on:
         required: false
         default: 'false'
       ctWindow:
-        description: "false = both legs get CE_CT_WINDOW=0 via the run-baseline.sh EXTRA_ENV slot (the kill-switch A/B of the b22 checkThread window; the switch is System.getenv-read so it rides the process env, not the argv; default true = the var is not set at all — the shipped b22 behavior byte-identical)"
+        description: "true = both legs get CE_CT_WINDOW=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b22 checkThread window; the switch is System.getenv-read so it rides the process env, not the argv; default false = the var is not set at all — the shipped b23 behavior, the window OFF byte-identical: the ct-off pricing flight 46595949474 restored despawn ON to the b21 level)"
         required: false
-        default: 'true'
+        default: 'false'
 
 permissions:
   contents: read
@@ -64,7 +64,7 @@ jobs:
       - name: Paired off/on runs
         env:
           CE_PP_PORTS: ${{ github.event.inputs.ppPorts || 'false' }}
-          CE_CT_WINDOW_INPUT: ${{ github.event.inputs.ctWindow || 'true' }}
+          CE_CT_WINDOW_INPUT: ${{ github.event.inputs.ctWindow || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
           # single-sample 1.057 vs margin 1.05 — profiles proved the module
@@ -123,16 +123,18 @@ jobs:
             # dispatch layer's cost. Default false = the shipped b21 policy.
             EJVM=""
             if [ "${CE_PP_PORTS:-false}" = "true" ]; then EJVM="-Dcentities.ppPorts=true"; fi
-            # addendum 50 — the CE_CT_WINDOW A/B: the kill switch is
-            # System.getenv-read inside the module, so it cannot ride the
+            # addendum 51 — the CE_CT_WINDOW A/B, the b23 default: the switch
+            # is System.getenv-read inside the module, so it cannot ride the
             # EXTRA_JVM argv slot — it goes through the run-baseline.sh
             # EXTRA_ENV env slot on BOTH legs (identical process env, the
             # pairing rule). The OFF leg never loads the module, so the var
-            # is inert there; the ON-leg judge belt proves it was HONORED
-            # straight from the module's own log (the "checkThread window
-            # disabled (CE_CT_WINDOW)" line) — the same belt pattern as pp=.
+            # is inert there. Default (ctWindow=false) = the var NOT set at
+            # all = the shipped b23 behavior (the window OFF); ctWindow=true
+            # opts in via CE_CT_WINDOW=1; the ON-leg judge belt proves the
+            # honored direction straight from the module's own log — the
+            # same belt pattern as pp=.
             CTENV=""
-            if [ "${CE_CT_WINDOW_INPUT:-true}" = "false" ]; then CTENV="CE_CT_WINDOW=0"; fi
+            if [ "${CE_CT_WINDOW_INPUT:-false}" = "true" ]; then CTENV="CE_CT_WINDOW=1"; fi
             for r in $(seq 1 "$REPS"); do
             for ARM in off on; do
                 if [ "$ARM" = "on" ]; then
@@ -169,18 +171,20 @@ jobs:
                   else
                     grep -q "pp=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: pp snapshot missing (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                  # addendum 50 — the ctWindow belt: CE_CT_WINDOW=0 must be
-                  # HONORED (the module's own disabled line, the weave and
-                  # the arming both gated behind it — ct= stays 0 even with
-                  # the applier traffic); the default flight asserts the
-                  # arm line (a silent handle-probe failure kept vanilla
-                  # behind a PASS once — the L185 lesson, now judge-graded).
-                  if [ "${CE_CT_WINDOW_INPUT:-true}" = "false" ]; then
-                    grep -q "checkThread window disabled (CE_CT_WINDOW)" "$LOG" || { echo "FATAL: ctWindow=0 NOT honored (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
-                    grep -q "precomputed ServerEntityLookup.checkThread window" "$LOG" && { echo "FATAL: CT weave armed despite CE_CT_WINDOW=0 (r$r $SC)"; exit 1; }
-                    grep -q "ct=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ct nonzero with the window off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  else
+                  # addendum 51 — the ctWindow belt, the b23 default: the
+                  # shipped default flight (ctWindow=false, env unset) asserts
+                  # the module's own disabled line + NO arm line + ct=0 even
+                  # with the applier traffic (the window OFF honored); the
+                  # opt-in flight (ctWindow=true -> CE_CT_WINDOW=1) asserts
+                  # the arm line (a silent handle-probe failure kept vanilla
+                  # behind a PASS once — the L185 lesson, now judge-graded in
+                  # both directions).
+                  if [ "${CE_CT_WINDOW_INPUT:-false}" = "true" ]; then
                     grep -q "precomputed ServerEntityLookup.checkThread window (both overloads)" "$LOG" || { echo "FATAL: CT window arm line missing (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
+                  else
+                    grep -q "checkThread window disabled (CE_CT_WINDOW)" "$LOG" || { echo "FATAL: ct window OFF default NOT honored (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
+                    grep -q "precomputed ServerEntityLookup.checkThread window" "$LOG" && { echo "FATAL: CT weave armed with the window off (r$r $SC)"; exit 1; }
+                    grep -q "ct=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ct nonzero with the window off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                 fi
               done
