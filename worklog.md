@@ -5494,3 +5494,79 @@ Task ID appendix (addendum 54 / gate-53 + the b24 red light + b25):
   dispatch matrix).
 - Task 5: the b25 cut (ab-paired.yml + beltonce.py + the unit tests) +
   this addendum + the push + the b25 gate dispatch.
+
+## Addendum 55 (the b25 gate read — flight 46832876992, head 742c2eea: the b24 cut's first real grade — PASS 5/5, the belt grades the cache where it fires, the grade reads clean but flat; the push-CI red light decodes to a Maven Central 429 flake)
+- THE FLIGHT: ab-paired workflow_dispatch 46832876992, head 742c2eea,
+  created 07:28:05Z -> completed 10:08:31Z (~2h40m), SUCCESS. Direction =
+  the shipped default (ppPorts=false ctWindow=false pfcCache=true,
+  extra=[] env=[ ] — no override, the default self-decides, the same
+  echo discipline as gate-52). This is the b24 chunk-flag cache's first
+  judge-graded flight end to end (the b24 red light killed run 2/26
+  before any grade; the b25 belt-scope fix let the whole 26-leg matrix
+  run).
+- THE JUDGE TABLE — AB-PAIRED-GATE: PASS 5/5 (off / on medians -> ratio):
+  items-100k 92.62/23.31 = 0.252 PASS; mobs-25k 785.07/27.36 = 0.035
+  PASS; mixed-150k 4372.05/79.71 = 0.018 PASS; spread-100k 490.38/46.54
+  = 0.095 PASS; mobs-despawn-10k 102.76/12.03 = 0.117 PASS, pop
+  off=10015 on=10016 delta=1 OK.
+- THE BELT (the b25 scope, judge-graded in-flight, ZERO runtime FATALs
+  across all 26 legs; read from the flight log's hooks@ census):
+  items-100k ON legs carry pfc=0/0/1 EXACTLY (the armed-idle shape the
+  addendum-54 dispatch matrix predicted — zero living receivers, the
+  bridge woven, the cache correctly idle) in every snapshot of every
+  round; every living leg fires the cache (H/M climb monotonically
+  through each leg — mobs-25k last snapshots 2518055/1651829 (r1),
+  2206237/1700699 (r2), 2455778/2057215 (r3); mixed-150k 1217808/964988;
+  spread-100k 551428/1068895, 541481/1101536, 582895/1042532;
+  mobs-despawn-10k 328491/1262664, 336998/1217055, 334854/1245867);
+  ct=0 and pp=0 across all 26 legs (window OFF + ppPorts OFF honored on
+  the default path). The addendum-54 belt-scope cut is flight-proven:
+  the shape asserts hold per-case, no FATAL, the judge graded.
+- THE CROSS-FLIGHT READ (ON legs only — the OFF medians drift by runner
+  family, the standing rule; 742c2eea is d43d95fb's module code
+  byte-for-byte — the b25 cut touched the belt scope only — so this is
+  another same-code window pair, default direction both sides): items ON
+  23.31 vs 24.95 = -6.6%, mobs ON 27.36 vs 27.15 = +0.8%, mixed ON 79.71
+  vs 81.68 = -2.4%, spread ON 46.54 vs 46.20 = +0.7%, despawn ON 12.03
+  vs 10.79 = +11.5% — every row inside the historical cross-flight
+  spread (identical-code mixed spanned 27%; the items row swung +14.2%
+  between gate-51/52 with no switch riding). In-pair ratios 0.252 /
+  0.035 / 0.018 / 0.095 / 0.117 vs gate-52's 0.246 / 0.043 / 0.021 /
+  0.103 / 0.123 — every row in-band. THE VERDICT: the chunk-flag cache
+  grades clean but flat — no measurable win at gate scale, no row
+  regressed beyond band either; the shipped default stays cache ON
+  (belt-proven in the fired direction, free at the read side), and the
+  opt-out direction (pfcCache=false -> CE_PFC_CACHE=0) is now the LAST
+  unflown wiring corner of the b24 cut.
+- THE PUSH-CI RED LIGHT (reported as-is, no rollback): baseline run
+  46832824730 (push, head 742c2eea) completed FAILURE — job
+  'run (mobs-10k, 10000, 0, 0, 0, 0, 600)' died in mvn package: Maven
+  Central 429, maven-resources-plugin:3.4.0 unresolvable, 5 package
+  attempts all 429 ('attempt 1 failed (maven central 429 / flake) —
+  retrying in 15s' ... exit 1). The job rerun 143315935619 completed
+  SUCCESS 08:14:09; the publish job skipped on the failed run; the
+  follow-up baseline workflow_dispatch 46839509034 completed success.
+  Infrastructure flake, zero code implication, no rollback, no revert.
+- NEXT: dispatch the pfcCache=false opt-out flight (ppPorts=false
+  ctWindow=false pfcCache=false) on this head — the PFC kill-switch
+  direction (the belt asserts the disabled line
+  'PFC cache disabled (CE_PFC_CACHE)' + the bridge ABSENT + pfc=0/0/0
+  on the ON legs of the opt-out run), the last unflown wiring corner;
+  after it lands the wiring ledger of the b24 cut closes symmetric with
+  the b23 window ledger. The bigbox native-side read (the addendum-48
+  roster) stays the named opening for the NEXT CUT — it lands only on a
+  fresh javap-exact reading, no speculative cuts.
+
+Task ID appendix (addendum 55 / the b25 gate read + the CI flake):
+- Task 1: the head-742c2eea run census (the push baseline failure
+  46832824730, the ab-paired success 46832876992, the baseline
+  re-dispatch 46839509034 — name/event/conclusion/duration each).
+- Task 2: the gate read (pull_run_logs 46832876992 -> work/logs/g53/
+  b25-paired.log 1.17MB -> the judge table PASS 5/5 + the pop delta=1).
+- Task 3: the belt read (the per-leg pfc/ct/pp hooks@ census from the
+  flight log: items ON pfc=0/0/1 exact, the living-leg H/M climbs, ct=0
+  pp=0 26/26, zero runtime FATALs).
+- Task 4: the red-light decode (job 143293875389 log tail -> the Maven
+  Central 429 x5 chain, the rerun green, publish skipped).
+- Task 5: this addendum + the push + the pfcCache=false opt-out
+  dispatch + the patch export 0018.
