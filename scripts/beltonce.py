@@ -66,8 +66,17 @@ for n in ons:
         if EXPECT_PFC == 'on':
             if s != '1':
                 pfc_ok = False
-            elif int(h) == 0:
-                pfc_ok = False  # the cache armed but never hit
+            # b25 — the belt SCOPE mirrors the ab-paired judge: the
+            # javap-exact dispatch chain (EntitySelector.pushableBy ->
+            # Entity.isPushable -> invokevirtual isCollidable(Z)Z) means
+            # items-only legs carry ZERO living receivers — the
+            # armed-but-idle shape pfc=0/0/1 IS correct there — while the
+            # living-bearing legs must show cache traffic (H+M>0).
+            elif 'items-100k' in leg:
+                if h != '0' or m != '0':
+                    pfc_ok = False  # items legs: armed-but-idle is the shape
+            elif int(h) == 0 and int(m) == 0:
+                pfc_ok = False  # living legs: the cache must engage
         else:
             if pfc != 'pfc=0/0/0':
                 pfc_ok = False

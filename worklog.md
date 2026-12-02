@@ -5406,3 +5406,91 @@ Task ID appendix (addendum 53 / the b24 chunk-flag cache — the census, the cut
 - Task 4: the A/B wiring (ab-paired pfcCache input + the both-direction
   PFC belt; beltonce pfc judge; dispatch_gate pfcCache arg) + this
   addendum + the push + the b24 gate dispatch.
+
+## Addendum 54 (the gate-53 opt-in read — flight 46661305963, head 6afcd29b: the last unflown wiring corner is flight-proven; the b24 gate red light — flight 46680389983, head 99f5c0fa: the PFC judge was scoped wrong, not the cut; the b25 belt-scope fix lands)
+- THE OPT-IN READ (the CT-window opt-in direction, the last wiring corner
+  post-flip per the addendum-52 NEXT): flight 46661305963 (head 6afcd29b,
+  ppPorts=false ctWindow=true — CE_CT_WINDOW=1 rode the EXTRA_ENV slot,
+  the pair echo lines prove it) ~2h17m success — AB-PAIRED-GATE: PASS 5/5
+  — items 95.84/21.45=0.224, mobs 614.16/25.70=0.042, mixed
+  2538.16/74.28=0.029, spread 430.14/43.44=0.101, despawn
+  83.61/11.12=0.133 (pop delta=1 OK).
+- THE BELT (the flight-head instrument — beltonce AT 6afcd29b, the honest
+  judge for a pre-b24 flight: the pfc= snapshot field did not exist yet):
+  CLEAN 13/13 — pp=0 13/13, the arm line
+  'precomputed ServerEntityLookup.checkThread window (both overloads)'
+  13/13, the disabled line ABSENT 13/13, ct NONZERO 13/13 (the mobs legs
+  ct up to 3.75e11 with nmpN up to 14.0M — the window rides every applier
+  walk; the items legs ct 21.5M with nmp=0 — the mirror add/remove traffic
+  crosses the window too), desync=0, active=true, lastErr empty,
+  init-fail 0.
+- THE IDENTICAL-CODE WINDOW A/B (the cleanest read yet): 6afcd29b is
+  worklog-only — the flight's module code is d43d95fb's byte-for-byte, so
+  the gate-52 DEFAULT flight (window unset=OFF) vs the gate-53 OPT-IN
+  flight (CE_CT_WINDOW=1) is the FIRST same-code window A/B: items -14.0%,
+  mobs -5.3%, mixed -9.1%, spread -6.0%, despawn +3.1% (window ON faster
+  on 4/5). Every row inside the historical cross-flight spread for its
+  row family (the items row swung +14.2% between the gate-51 and gate-52
+  flights with NO switch riding; identical-code mixed spanned 27%); the
+  despawn row — the row the window was built to win — reads +3.1% WITH
+  the window. THE VERDICT STANDS: no measurable win → the shipped default
+  stays window OFF, CE_CT_WINDOW=1 stays the arming switch, and the
+  opt-in direction is now flight-proven end-to-end (belt-graded in both
+  directions across gate-52 and gate-53). The wiring-corner ledger is
+  CLOSED.
+- THE B24 GATE RED LIGHT (reported as-is, no rollback): flight
+  46680389983 (head 99f5c0fa, default direction pfcCache=true) completed
+  FAILURE — the harness belt killed the step at run 2/26: 'FATAL: pfc
+  cache never hit (r1 items-100k)'. The ON leg carried ALL the weave
+  lines (the feed arm + 'patched LivingEntity.isCollidable (the PFC
+  cache bridge)' + 'patched NewChunkHolder.updateCurrentState (PFC
+  feed)') but the hooks@ tail read pfc=0/0/1 — PFC_ON armed, ZERO cache
+  traffic. The judge never graded (no AB-PAIRED-GATE line); the two r1
+  legs' own numbers pointed the right way (off p50 57.92 / on p50 7.94).
+- THE JAVAP-EXACT DIAGNOSIS (the fresh reading the campaign demands,
+  jdk-25 javap on the REAL remapped jar pulled from the failed flight's
+  artifact): the dispatch chain = EntitySelector.pushableBy lambda ->
+  Entity.isPushable() [javap-exact: aload_0; iconst_0; invokevirtual
+  isCollidable:(Z)Z; ireturn] — and the RECEIVER's class picks the body:
+  ItemEntity inherits the BASE Entity.isCollidable(boolean) [javap-exact:
+  iconst_0; ireturn — never woven], zombies dispatch to the WOVEN
+  LivingEntity.isCollidable(Z)Z bridge, ArmorStand carries its own
+  unwoven override (the whole-jar override set: Bat, AbstractHorse,
+  Parrot, ArmorStand, AbstractBoat, AbstractMinecart). items-100k spawns
+  ITEMS=1.0 MOBW=0 — ZERO living receivers — so pfc=0/0/1 IS the correct
+  armed-but-idle shape on that leg, and the b24 belt's
+  'pfc=0/0/[01] -> FATAL' on EVERY leg was scoped wrong: it killed the
+  flight before any zombie leg ran. The b24 cut itself is sound — the
+  addendum-53 census already traced LivingEntity.isPushable ->
+  isCollidable; the missing piece was the items-leg dispatch consequence
+  in the JUDGE, never in the code.
+- THE B25 CUT (the belt scope only — zero module change):
+  ab-paired.yml — items-100k asserts the armed-idle shape (the weave
+  lines + pfc=0/0/1 EXACTLY); the four living-bearing legs (MOBW=1:
+  mobs-25k, mixed-150k, spread-100k, mobs-despawn-10k) assert H+M>0 (the
+  case-based PFCSNAP check); the opt-out direction unchanged (the
+  disabled line + the bridge ABSENT + pfc=0/0/0). beltonce.py mirrors
+  the scope. Local proofs: the workflow YAML parses, bash -n green on
+  the run block, the scope logic unit-tested 7/7 against the REAL b24
+  snapshot (pfc=0/0/1 -> items PASS / mobs FATAL) and synthetics
+  (H-only, M-only, disarmed, dirty-idle all graded as designed).
+- NEXT: the b25 gate = the default-direction re-flight (ppPorts=false
+  ctWindow=false pfcCache=true) on the b25 head — the b24 cut's first
+  real grade, the belt now grades the PFC cache where it actually fires.
+  The cross-flight read compares the living-leg H/M counts as the
+  mechanism confirmation. The named openings stay: the bigbox
+  native-side read (the addendum-48 roster); the next cut lands only on
+  a fresh javap-exact reading.
+
+Task ID appendix (addendum 54 / gate-53 + the b24 red light + b25):
+- Task 1: the gate-53 read (pull_run_logs 46661305963 -> the judge table
+  PASS 5/5, the pop delta).
+- Task 2: the b24 gate red light (the job log tail, the artifact
+  15503604706 server.log pull, the FATAL line, the r1 leg reports).
+- Task 3: the belt reads (the flight-head beltonce CLEAN 13/13; the
+  current-head beltonce pfc scope mirrored).
+- Task 4: the javap-exact diagnosis (callers_exact.py on
+  Entity/LivingEntity/EntitySelector; the whole-jar override census; the
+  dispatch matrix).
+- Task 5: the b25 cut (ab-paired.yml + beltonce.py + the unit tests) +
+  this addendum + the push + the b25 gate dispatch.

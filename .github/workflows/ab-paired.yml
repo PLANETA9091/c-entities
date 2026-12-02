@@ -196,8 +196,7 @@ jobs:
                   # b24 — the PFC belt, both directions judge-graded: the
                   # default flight (pfcCache=true, env unset) asserts the
                   # invalidation-feed arm line + the isCollidable bridge
-                  # line + pfc= nonzero on the hooks@ tail (the cache is
-                  # hit by every tick-thread isCollidable probe); the
+                  # line + cache traffic on the hooks@ tail; the
                   # opt-out flight (pfcCache=false -> CE_PFC_CACHE=0)
                   # asserts the disabled line + the bridge ABSENT +
                   # pfc=0/0/0 (a silent refusal kept vanilla behind a PASS
@@ -206,7 +205,30 @@ jobs:
                     grep -q "precomputed NewChunkHolder.updateCurrentState invalidation feed" "$LOG" || { echo "FATAL: PFC feed arm line missing (r$r $SC)"; grep "NewChunkHolder" "$LOG" | tail -3; exit 1; }
                     grep -q "patched LivingEntity.isCollidable (the PFC cache bridge)" "$LOG" || { echo "FATAL: PFC isCollidable bridge line missing (r$r $SC)"; grep "isCollidable" "$LOG" | tail -3; exit 1; }
                     grep "hooks@" "$LOG" | tail -1 | grep -q "pfc=" || { echo "FATAL: pfc= snapshot missing (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                    grep "hooks@" "$LOG" | tail -1 | grep -qE "pfc=0/0/[01]" && { echo "FATAL: pfc cache never hit (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                    # b25 — the belt SCOPE (the b24 gate red light, flight
+                    # 46680389983 run 2/26): the javap-exact dispatch chain
+                    # is EntitySelector.pushableBy lambda ->
+                    # Entity.isPushable() -> invokevirtual
+                    # isCollidable(Z)Z — the receiver's class picks the
+                    # body: items hit the base Entity.isCollidable
+                    # (iconst_0;ireturn, never woven), zombies hit the
+                    # woven LivingEntity override, ArmorStand carries its
+                    # own unwoven override. items-100k spawns ITEMS=1.0
+                    # MOBW=0 — ZERO living receivers — so the
+                    # armed-but-idle shape pfc=0/0/1 IS the correct shape
+                    # there; the four living-bearing legs (MOBW=1:
+                    # mobs-25k, mixed-150k, spread-100k,
+                    # mobs-despawn-10k) assert H+M>0.
+                    PFCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "pfc=[0-9]+/[0-9]+/[01]")
+                    if [ "$SC" = "items-100k" ]; then
+                      [ "$PFCSNAP" = "pfc=0/0/1" ] || { echo "FATAL: pfc idle shape wrong on the items leg (r$r $SC snap=$PFCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                    else
+                      case "$PFCSNAP" in
+                        pfc=0/0/*) echo "FATAL: pfc cache never hit on a living leg (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
+                        pfc=*) : ;;
+                        *) echo "FATAL: pfc= snapshot unparsable (r$r $SC snap=$PFCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
+                      esac
+                    fi
                   else
                     grep -q "PFC cache disabled (CE_PFC_CACHE)" "$LOG" || { echo "FATAL: PFC opt-out NOT honored (r$r $SC)"; grep "PFC" "$LOG" | tail -3; exit 1; }
                     grep -q "patched LivingEntity.isCollidable" "$LOG" && { echo "FATAL: PFC bridge armed with the cache off (r$r $SC)"; exit 1; }
