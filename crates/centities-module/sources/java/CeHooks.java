@@ -1391,7 +1391,7 @@ public final class CeHooks {
             }
             if ((dq[q >> 6] & (1L << (q & 63))) != 0) {
                 quietSkips++;
-                dispDiag(e, "quiet");
+                if (DISP_TRACE_ON) dispDiag(e, "quiet"); // b28: the guard hoisted to the call site (the per-quiet-visit frame off when the trace is off)
                 if (CE_QUIET_FUSE) {
                     quietFuseBump(e, q, eid); // L177: the bump rides THIS visit
                 }

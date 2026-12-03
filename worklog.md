@@ -5820,3 +5820,48 @@ Task ID appendix (addendum 58 / the b27 gate read):
   verdict (clean, the items row the best of the series).
 - Task 4: this addendum + the push + the patch export 0023; then the
   b28 cut lands on its own head with its own javap-exact reading.
+
+## Addendum 59 (b28: the dispatch-quiet helper's quiet-route dispDiag frame hoist — the last per-quiet-visit dispDiag site of the class — javap-exact +2 instructions, all local proofs green)
+- THE B28 CUT (the addendum-58 NEXT, the same L15b cost class as b27):
+  dispatchQuietSkip's own dispDiag(e, "quiet") — the remaining
+  per-quiet-visit dispDiag site after the b27 walk arms (it rides the
+  L173 raw-walk twin per ItemEntity visit — 'DS_QUIET != null &&
+  CE_QUIET_ON && dispatchQuietSkip(ie, entId(ie))' fires per visit —
+  plus the non-walk dispatch quiet path via 'if (!fromWalk &&
+  dispatchQuietSkip(e, eid))'). The guard hoists to the call site
+  ('if (DISP_TRACE_ON) dispDiag(e, "quiet");' right after quietSkips++):
+  one static read instead of a call frame when the trace is off, the
+  diagnostic path unchanged when on (the callee's first statement is
+  the same flag check). The helper's OTHER dispDiag site —
+  'quiet-exit-rev' (the rev-exit arm) — stays untouched (not a
+  per-quiet-visit site: it fires only on quietExits, the rev-stale +
+  env-check path).
+- THE JAVAP-EXACT PROOF (jdk-25.0.5.1+2 javap on the build.rs-compiled
+  class, --release 17, paper-26.3 + the libraries walk): the BEFORE
+  reading confirmed dispatchQuietSkip carries exactly 2 invokestatic
+  dispDiag sites (bytecode 119 = 'quiet-exit-rev', 182 = 'quiet') and
+  the method at 115 instructions; the AFTER diff = EXACTLY +2
+  instructions — one (getstatic DISP_TRACE_ON:Z; ifeq) pair inserted
+  after 'putstatic quietSkips:J' and before the 'invokestatic dispDiag'
+  at the 182 site; a single hunk, the 119 site untouched, every other
+  instruction identical.
+- LOCAL PROOFS ALL GREEN: the javac gate EXIT=0; cargo check
+  -p centities-module Finished; cargo test 19 passed / 0 failed
+  (registered_natives_match_compiled_ce_hooks green — the natives match
+  the new compiled body).
+- NEXT: the b28 gate dispatches on this head (the default direction
+  ppPorts=false ctWindow=false pfcCache=false); the b29 surface stays
+  itemTickFlush (items 3.2-4.5% / mixed 3.24% / spread 3.16%, the apply
+  loop — its own fresh reading first); the deeper top-10 rows
+  (Unsafe.getObject mirror floor 4.8-6.8%, AABB.intersects 5.2-6.3%,
+  ttlCachedPath 4.5%, fastQuery 3.1%) stay ranked behind it.
+
+Task ID appendix (addendum 59 / the b28 cut):
+- Task 1: the fresh javap-exact BEFORE reading (dispatchQuietSkip:
+  2 dispDiag sites — bytecode 119/182 — 115 instructions).
+- Task 2: the cut (the single-site hoist on the 182 route) + the
+  javap-exact AFTER proof (+2, single hunk).
+- Task 3: the local-proof chain (javac EXIT=0, cargo check Finished,
+  cargo test 19/0).
+- Task 4: this addendum + the push + the b28 gate dispatch + the patch
+  export 0024.
