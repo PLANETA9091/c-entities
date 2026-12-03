@@ -11580,7 +11580,7 @@ public final class CeHooks {
                                             if (v == 3) {
                                                 quietSkips++;
                                                 wvQuiet++;
-                                                dispDiag(e, "quiet");
+                                                if (DISP_TRACE_ON) dispDiag(e, "quiet");
                                                 if (CE_QUIET_FUSE) {
                                                     // b12: the B30 hot prefix INLINE at the
                                                     // walk's wv quiet arm — the B31-head spread
@@ -11655,7 +11655,7 @@ public final class CeHooks {
                                             if ((wDq[q >> 6] & (1L << (q & 63))) != 0) {
                                                 if (QUIET_REV[q] == WORLD_REV) {
                                                     quietSkips++;
-                                                    dispDiag(e, "quiet");
+                                                    if (DISP_TRACE_ON) dispDiag(e, "quiet");
                                                     if (CE_QUIET_FUSE) {
                                                         // b12: the same prefix INLINE at the retry
                                                         // walk's quiet arm (the L173 shape's twin of

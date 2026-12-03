@@ -5698,3 +5698,75 @@ the fresh top-10):
   extraction, the SIGILL frame read).
 - Task 7: this addendum + the push + the b26 gate dispatch + the patch
   export 0021.
+
+## Addendum 57 (the b26 flip gate read — flight 47140645154, head 81ecd65: the new default direction PASSes 5/5 with the OFF-shape belt; plus the b27 cut: the walk's per-visit dispDiag frame hoist — javap-exact +4 instructions, all local proofs green)
+- THE B26 GATE READ (flight 47140645154, run 96, head 81ecd65, the new
+  default direction ppPorts=false ctWindow=false pfcCache=false, 2h32m):
+  AB-PAIRED-GATE: PASS — items 97.67/24.68=0.253, mobs 798.79/29.56=
+  0.037, mixed 3859.57/66.82=0.017, spread 495.43/46.36=0.094, despawn
+  97.10/12.73=0.131 (pop off=10015 on=10016 delta=1 OK). THE BELT CLEAN:
+  zero runtime FATALs (every FATAL hit in the workflow log is a YAML
+  echo source), the PFC disabled line present + the bridge ABSENT per
+  leg (the flipped belt asserts green), pfc=0/0/0 on ALL 176 ON-leg
+  hooks@ snapshots, ct=0 pp=0 — the flipped default is flight-proven in
+  the shipped direction end to end.
+- THE CROSS-FLIGHT NOTE (as-is, no action): the ON legs read back at the
+  flight-94 levels (in-pair ratios: items 0.253 vs 0.252/0.267, mobs
+  0.037 vs 0.035/0.022, mixed 0.017 stable, spread 0.094 vs 0.095/0.068,
+  despawn 0.131 vs 0.117/0.076 across 94/95/96) — flight 95's fast
+  family moved BOTH of its legs (OFF legs -5..-28% vs the 94/96
+  readings), so the 95-vs-96 ON spread (mobs 16.26 vs 29.56) carries the
+  runner-family caveat on BOTH sides; the in-pair ratio is the stable
+  lens and it rides at the 94/96 level. The flight-95 ratio dip stays
+  the single fast-family sample until this flight's read adds one more
+  family point. The gate criterion is in-pair — nothing to roll back.
+- THE B27 CUT (the fresh profile five's #1 module site = tickListForEach
+  7.4-8.6%; the census wvQuiet 24-27M per items leg): the walk's
+  per-visit dispDiag frames. dispDiag (line 6799) opens with
+  'if (!DISP_TRACE_ON) return;' and the walk's TWO quiet arms call it on
+  EVERY quiet visit: the wv-verdict arm (tickListForEach, right after
+  the wvQuiet++ — the census site) and the L188/L190a retry-walk fast
+  arm (right after quietSkips++). The cut hoists the guard to the call
+  site — 'if (DISP_TRACE_ON) dispDiag(e, "quiet");' at BOTH arms: one
+  static read instead of a call frame when the trace is off, the
+  diagnostic path unchanged when on (the callee's first statement is
+  the same flag check, so the off-path state is identical). The helper
+  dispatchQuietSkip keeps its own call (the L173 idempotent shape — its
+  quiet route rides the raw-walk twin + the non-walk dispatch, a
+  separate cost class left for its own fresh javap-exact reading).
+- THE JAVAP-EXACT PROOF (jdk-25.0.5.1+2 javap on the build.rs-compiled
+  class, --release 17, paper-26.3 + the libraries walk): the BEFORE
+  dump has tickListForEach at 908 instructions; the class carries 26
+  dispDiag invokestatic sites, the walk 2 (offsets 594/855). The AFTER
+  diff = EXACTLY +4 instructions: two (getstatic DISP_TRACE_ON:Z; ifeq)
+  pairs inserted before the two walk call sites (site 1 after
+  'putstatic wvQuiet:J', site 2 after 'putstatic quietSkips:J'); every
+  other instruction of the method is identical (the mnemonic-level diff
+  is 20 lines = the two insertion hunks; the only numeric changes are
+  the branch-target shifts).
+- LOCAL PROOFS ALL GREEN: the javac gate replicated verbatim from
+  build.rs EXIT=0; cargo check -p centities-module Finished (the new
+  class blob embedded); cargo test 8+1+1+1+8 = 19 passed / 0 failed —
+  registered_natives_match_compiled_ce_hooks green (the natives match
+  the new compiled body).
+- NEXT: the b27 gate dispatches on this head (the new default direction
+  ppPorts=false ctWindow=false pfcCache=false); the b28 candidates stay
+  ranked by the fresh profile five (the dispatch-quiet helper route,
+  itemTickFlush apply loop, ttlCachedPath, fastQuery) — each lands ONLY
+  on its own fresh javap-exact reading; the hs_err SIGILL decode stays
+  the named opening.
+
+Task ID appendix (addendum 57 / the b26 gate read + the b27 cut):
+- Task 1: the flight-96 read (pull_run_logs 47140645154 ->
+  work/logs/g56/26gate-paired.log -> the judge table PASS 5/5 + the pop
+  delta=1).
+- Task 2: the belt read (176 ON-leg pfc snapshots 0/0/0, the disabled
+  line + bridge ABSENT per leg, zero runtime FATALs, ct=0 pp=0).
+- Task 3: the cross-flight family note (94/95/96 in-pair ratio table).
+- Task 4: the environment rebuild (the clone + the JDK 25.0.5.1 install
+  + the paperclip boot for the mojang-mapped paper-26.3.jar +
+  libraries).
+- Task 5: the b27 cut (the two-site hoist) + the javap-exact before/
+  after proof (the +4-instruction diff) + the full local-proof chain.
+- Task 6: this addendum + the push + the b27 gate dispatch + the patch
+  exports (0021 re-export + 0022).
