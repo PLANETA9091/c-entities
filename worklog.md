@@ -5770,3 +5770,53 @@ Task ID appendix (addendum 57 / the b26 gate read + the b27 cut):
   after proof (the +4-instruction diff) + the full local-proof chain.
 - Task 6: this addendum + the push + the b27 gate dispatch + the patch
   exports (0021 re-export + 0022).
+
+## Addendum 58 (the b27 gate read — flight 47174042519, head b54c2954: PASS 5/5, the items row reads the best ratio of the flight series (0.238), the walk-heavy rows show no regression — the dispDiag frame hoist grades clean)
+- THE B27 GATE READ (flight 47174042519, run 97, head b54c2954, the new
+  default direction ppPorts=false ctWindow=false pfcCache=false, 2h15m):
+  AB-PAIRED-GATE: PASS — items 102.46/24.42=0.238, mobs 635.54/27.36=
+  0.043, mixed 3593.93/75.13=0.021, spread 450.75/48.41=0.107, despawn
+  87.41/11.55=0.132 (pop off=10013 on=10015 delta=2 OK). THE BELT CLEAN:
+  zero runtime FATALs (the FATAL hits in the log are the YAML echo
+  sources), the PFC disabled line present + the bridge ABSENT per leg,
+  pfc=0/0/0 on ALL 173 ON-leg hooks@ snapshots, ct=0 pp=0.
+- THE B27 VERDICT: clean, with the cut's predicted direction on the
+  items row: the items in-pair ratio 0.238 is the BEST of the flight
+  series (94: 0.252, 95: 0.267, 96: 0.253) — the hoist rides exactly the
+  walk's quiet-arm volume (wvQuiet 24-27M per items leg, the census).
+  The ON medians are flat-to-better: mobs 27.36 (tied-best with 94),
+  despawn 11.55 (the best default-direction ON of the series vs
+  12.03/12.73), items 24.42 (in-band vs 23.31/24.68), spread 48.41
+  (+4% vs 46.36/46.54, inside the historical identical-code spread
+  band), mixed 75.13 (mid-band vs 66.82/79.71). The OFF legs this
+  flight carry a mixed family signature (mobs OFF 635.54 = the fastest
+  OFF of the series, items OFF 102.46 = the slowest) so the
+  cross-flight RATIO table keeps the family caveat; the ON medians stay
+  the same-code comparable lens and they show no regression on any row.
+  NO rollback, nothing to act on — the cut stands.
+- THE CROSS-FLIGHT IN-PAIR TABLE (94/95/96/97): items
+  0.252/0.267/0.253/0.238, mobs 0.035/0.022/0.037/0.043, mixed
+  0.018/0.018/0.017/0.021, spread 0.095/0.068/0.094/0.107, despawn
+  0.117/0.076/0.131/0.132 — every 97 row inside the series' historical
+  band; the mobs/spread/despawn ratios ride the family noise (the
+  addendum-50 lesson: the runner variance swamps the micro-deltas; the
+  gate criterion stays in-pair).
+- NEXT: the b28 cut = the SAME hoist pattern on the helper's quiet
+  route — dispatchQuietSkip's own dispDiag(e, "quiet") (the remaining
+  per-quiet-visit site after the b27 arms; it rides the L173 raw-walk
+  twin per ItemEntity visit + the non-walk dispatch quiet path); the
+  fresh javap-exact reading first (the helper carries 2 dispDiag sites:
+  'quiet-exit-rev' + 'quiet' — the cut touches ONLY the quiet route,
+  the rev-exit arm stays). itemTickFlush apply loop stays the named b29
+  surface (its own fresh reading).
+
+Task ID appendix (addendum 58 / the b27 gate read):
+- Task 1: the flight-97 read (pull_run_logs 47174042519 ->
+  work/logs/g57/27gate-paired.log -> the judge table PASS 5/5 + the pop
+  delta=2).
+- Task 2: the belt read (173 ON-leg pfc snapshots 0/0/0, the disabled
+  line + bridge ABSENT per leg, zero runtime FATALs, ct=0 pp=0).
+- Task 3: the cross-flight in-pair ratio table (94/95/96/97) + the b27
+  verdict (clean, the items row the best of the series).
+- Task 4: this addendum + the push + the patch export 0023; then the
+  b28 cut lands on its own head with its own javap-exact reading.
