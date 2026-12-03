@@ -5570,3 +5570,131 @@ Task ID appendix (addendum 55 / the b25 gate read + the CI flake):
   Central 429 x5 chain, the rerun green, publish skipped).
 - Task 5: this addendum + the push + the pfcCache=false opt-out
   dispatch + the patch export 0018.
+
+## Addendum 56 (the pfcCache=false opt-out gate read — flight 46920711901, head e4fb84c8: PASS 5/5 with FOUR rows under the 0.100 bar — mobs 0.022 / mixed 0.018 / spread 0.068 / despawn 0.076, the best rows of the campaign — the chunk-flag cache grades as a TAX on the mob-heavy ON legs, so the shipped default FLIPS to cache OFF; plus the FRESH profile five on this head: the top-10 hot table, the b27 surface named)
+- THE FLIGHT: ab-paired workflow_dispatch 46920711901, head e4fb84c8
+  (worklog-only on the b25 module code — the module is 742c2eea's
+  byte-for-byte), created 15:56:24Z -> completed 18:12:19Z (~2h16m),
+  SUCCESS. Direction = pfcCache=false (ppPorts=false ctWindow=false):
+  CE_PFC_CACHE=0 on BOTH legs via EXTRA_ENV (the echo: env=[ CE_PFC_CACHE=0]),
+  the PFC kill-switch direction, the last unflown wiring corner of the
+  b24 cut.
+- THE JUDGE TABLE — AB-PAIRED-GATE: PASS 5/5 (off / on medians -> ratio):
+  items-100k 73.81/19.71 = 0.267 PASS; mobs-25k 746.35/16.26 = 0.022
+  PASS; mixed-150k 3139.56/57.82 = 0.018 PASS; spread-100k 413.13/27.89
+  = 0.068 PASS; mobs-despawn-10k 80.14/6.12 = 0.076 PASS, pop off=10015
+  on=10013 delta=2 OK. FOUR of five rows sit under the 0.100 bar ON THIS
+  FLIGHT (mobs / mixed / spread / despawn) — items (0.267) stays the
+  last unmet row. The mobs ON 16.26 and despawn ON 6.12 and spread ON
+  27.89 are the campaign's best-ever ON readings (the b21 standings:
+  mobs 24.67, despawn 9.62, spread 44.36 — every row BELOW the b21
+  optimum).
+- THE BELT (the opt-out direction, judge-graded in-flight, ZERO runtime
+  FATALs): the disabled line 'PFC cache disabled (CE_PFC_CACHE)' present,
+  the isCollidable bridge ABSENT, the updateCurrentState feed ABSENT (the
+  single log hits are the YAML echo sources), pfc=0/0/0 on ALL 167 ON-leg
+  hooks@ snapshots (distinct H values: {0} — the counters dirty-free),
+  ct=0 and pp=0 (window OFF + ppPorts OFF honored).
+- THE CROSS-FLIGHT READ (the cleanest A/B the campaign has had: the SAME
+  module code, the ONLY variable = the env flag — CE_PFC_CACHE=0 here vs
+  unset=ON on the b25 gate flight 46832876992; both flights' OFF legs
+  carry the same runner-family caveat, so the deltas carry that caveat
+  too): ON legs — items 19.71 vs 23.31 (-15.5%), mobs 16.26 vs 27.36
+  (-40.6%), mixed 57.82 vs 79.71 (-27.5%), spread 27.89 vs 46.54
+  (-40.1%), despawn 6.12 vs 12.03 (-49.1%). OFF legs — items 73.81 vs
+  92.62 (-20.3%), mobs 746.35 vs 785.07 (-4.9%), mixed 3139.56 vs
+  4372.05 (-28.2%), spread 413.13 vs 490.38 (-15.7%), despawn 80.14 vs
+  102.76 (-22.0%). The ON delta exceeds the OFF delta on mobs (-40.6 vs
+  -4.9), spread (-40.1 vs -15.7) and despawn (-49.1 vs -22.0) — the
+  mob-heavy legs pay the cache a REAL tax beyond the runner family; on
+  items/mixed the runner explains the move (the in-pair ratios: mobs
+  0.035 -> 0.022, spread 0.095 -> 0.068, despawn 0.117 -> 0.076 vs items
+  0.252 -> 0.267, mixed 0.018 -> 0.018). The b25 verdict's 'clean but
+  flat' was the cache-ON lens; the opt-out lens says the cache was
+  PRICED on the legs where chunk state transitions ride the mob push
+  paths (the invalidation feed + the bridge guard per isCollidable call
+  — nmp 13.6M on mobs, 7.3M despawn, 7.0M mixed).
+- THE B26 FLIP (the b23 pattern, both directions now flight-proven): the
+  shipped default flips to cache OFF — CE_PFC_CACHE unset = OFF (the
+  exact vanilla bodies, no weave at all, byte-identical to this flight's
+  ON legs); CE_PFC_CACHE=1 opts in (the same arming pattern as the b23
+  CT window), CE_PFC_CACHE=0 keeps OFF. The cut: the one-line Java flag
+  ('!'0'.equals' -> '"1".equals') + the workflow slots (the pfcCache
+  input default true->false, the PFCENV slot writes CE_PFC_CACHE=1
+  EXPLICITLY for the opt-in flight, the belt branch defaults flip with
+  it — the default flight now asserts the flight-proven OFF shape, the
+  opt-in flight asserts the ON shape). The Rust side needs NO change
+  (read_java_flag('PFC_FLAG_ON') gates the weave; the decline path prints
+  the same disabled line the belt greps). LOCAL PROOFS ALL GREEN: the
+  javac gate replicated verbatim from build.rs (paper-26.3.jar + the
+  libraries walk, --release 17) EXIT=0; the flag truth-table unit test
+  3/3 (unset->OFF, '0'->OFF, '1'->ON); the workflow YAML parses
+  (pfcCache default 'false'); bash -n green on the extracted run step.
+- THE LATE-FOUND RED LIGHT (reported as-is, no rollback; from the b25
+  gate flight 46832876992's artifact — the leg completed all three
+  rounds and the judge PASSed): abp-r1-spread-100k-on carries
+  hs_err_pid26987.log — SIGILL (0x4) in libcrussty_runtime.so
+  class_file_load_hook (the JVMTI weave agent) on the Temurin
+  25.0.5.1+2 JVM. One class load died under the agent; the harness
+  produced the leg's full three rounds regardless. The crash mode needs
+  the agent-side reading in a later round; the flight evidence stands
+  (the belt + the judge graded the legs that ran).
+- THE FRESH PROFILE FIVE (all five scenarios dispatched on THIS head,
+  e4fb84c8, the shipped-default config, measure=400 — runs
+  47138484252/47138491550/47138496659/47138502578/47138507156, all
+  SUCCESS, artifacts 15743245518/15744900953/15744981143/15743455633/
+  15745025345, jfr_top leaf self-time, boot junk excluded):
+  1. CeHooks.tickListForEach walk body (line 11598) — spread 8.56%
+     (7.69+0.87), mixed 7.37%, items 4.48%, mobs 0.90% — the #1
+     module-owned site.
+  2. Unsafe.getObject (the mirrors' two-plain-load floor) — items 6.18%,
+     mixed 6.79%, spread 4.78%, mobs 2.77% — at the javap hop count, no
+     cut without removing the mirrors (impossible — they ARE the fast
+     path).
+  3. AABB.intersects — items 6.25%, mixed 5.20%, mobs 1.31% — the
+     vanilla pickup scans + the module's resolve re-check share it.
+  4. CeHooks.ttlCachedPath (line 17809) — mixed 4.50%, spread 1.93%,
+     mobs 1.33%, despawn 0.82% — at the one-sync-byte-check floor.
+  5. CeHooks.itemTickFlush — items 4.45% (2.68+1.77), mixed 3.24%,
+     spread 3.16% — the apply loop.
+  6. CeHooks.fastQuery (line 4708) — mobs 3.12%, the #1 mobs site.
+  7. CeHooks.spawnerCreateState$ — mixed 1.81%, spread 1.37%,
+     items 0.92%.
+  8. CeHooks.standMirror — spread 1.10%.
+  9. CeHooks.mobTravelNative — mobs 1.00%.
+  10. CeHooks.isMergableMirror — mixed 0.93%.
+  The vanilla-owned tops (named, out of reach per the walls discipline):
+  Entity.setDeltaMovement 2.40% + Vec3.<init> 1.52% (mobs),
+  ItemEntity.playerTouch 2.42% + ChunkEntitySlices$BasicEntityList
+  .indexOf 2.13% (items), StaticCache2D.<init> 2.17% (despawn).
+- NEXT: the b27 cut = the walk's per-visit dispDiag frame — dispDiag
+  (line 6799) opens with 'if (!DISP_TRACE_ON) return;' and the walk's
+  quiet arm calls it on EVERY quiet visit (wvQuiet 24-27M per items leg,
+  the census) — the call frame rides a 24M-volume site to check one
+  static boolean; the cut hoists the guard to the call site
+  ('if (DISP_TRACE_ON) dispDiag(e, "quiet");'), javap-exact
+  value-identical (the diagnostic path unchanged when on, one static
+  read instead of a frame when off), the L15b measured-cost class. The
+  b26 gate (the flipped default's confirmation flight, ppPorts=false
+  ctWindow=false pfcCache=false — the new default direction) dispatches
+  on this head; the b27 cut lands after its read, on its own head, with
+  the full local-proof chain.
+
+Task ID appendix (addendum 56 / the opt-out gate read + the b26 flip +
+the fresh top-10):
+- Task 1: the opt-out flight read (pull_run_logs 46920711901 ->
+  work/logs/g56/b26optout-paired.log -> the judge table PASS 5/5 with
+  the despawn row 0.076 + the pop delta=2).
+- Task 2: the belt read (167 ON-leg pfc snapshots all 0/0/0, the
+  disabled line present, the bridge/feed ABSENT, zero runtime FATALs).
+- Task 3: the cross-flight A/B (the same-code window pair, the ON/OFF
+  delta table, the mob-heavy tax read).
+- Task 4: the b26 flip (CeHooks PFC_FLAG_ON + the ab-paired.yml slots) +
+  the local proofs (the javac gate EXIT=0, the flag truth table 3/3,
+  YAML parse, bash -n).
+- Task 5: the fresh profile five (5 dispatches + the 5 artifact pulls +
+  jfr_top on each -> the top-10 table above).
+- Task 6: the hs_err red-light decode (artifact 15592906053 range
+  extraction, the SIGILL frame read).
+- Task 7: this addendum + the push + the b26 gate dispatch + the patch
+  export 0021.

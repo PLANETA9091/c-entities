@@ -14733,12 +14733,19 @@ public final class CeHooks {
     // callers (the chunk-system workers' entity adds) take the exact
     // vanilla walk — no cache, no races. ServerLevel.isPositionEntityTicking
     // itself stays UNWOVEN — the vanilla readers (Raid, Entity, spawn
-    // paths) keep the live walk. CE_PFC_CACHE=0 = the kill switch (the
-    // exact vanilla bodies, no weave at all).
+    // paths) keep the live walk. b26 = the default FLIP (the flight-graded
+    // verdict: the opt-out flight 46920711901 read mobs 0.022 / spread
+    // 0.068 / despawn 0.076 — the cache taxed the mob-heavy ON legs): the
+    // shipped default is cache OFF (the var NOT set at all = the exact
+    // vanilla bodies, no weave at all — byte-identical to the flight-proven
+    // opt-out shape); CE_PFC_CACHE=1 opts in (the same arming pattern as
+    // the b23 CT window), CE_PFC_CACHE=0 keeps OFF. Both directions
+    // flight-proven: gate 46832876992 (ON, belt-graded) and gate
+    // 46920711901 (OFF, belt-graded).
     // ------------------------------------------------------------------
     public static volatile boolean PFC_ON = false;
     public static final boolean PFC_FLAG_ON =
-            !"0".equals(System.getenv("CE_PFC_CACHE"));
+            "1".equals(System.getenv("CE_PFC_CACHE"));
     public static volatile boolean PFC_HANDLES_OK = false;
     private static volatile long O_NCH_STATUS = -1;
     private static volatile long O_NCH_CX = -1;

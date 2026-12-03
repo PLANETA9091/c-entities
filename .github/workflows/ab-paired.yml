@@ -17,9 +17,9 @@ on:
         required: false
         default: 'false'
       pfcCache:
-        description: "false = both legs get CE_PFC_CACHE=0 via the run-baseline.sh EXTRA_ENV slot (the opt-out A/B of the b24 pushFlags chunk-flag cache; default true = the var not set = the shipped b24 default ON — the tick-thread chunk-answer cache with the updateCurrentState invalidation feed)"
+        description: "true = both legs get CE_PFC_CACHE=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b24 pushFlags chunk-flag cache; default false = the var not set = the shipped b26 default OFF — the flight-graded verdict: the cache taxed the mob-heavy ON legs, the opt-out flight 46920711901 read mobs 0.022 / spread 0.068 / despawn 0.076, the best rows of the campaign)"
         required: false
-        default: 'true'
+        default: 'false'
 
 permissions:
   contents: read
@@ -140,8 +140,15 @@ jobs:
             # same belt pattern as pp=.
             CTENV=""
             if [ "${CE_CT_WINDOW_INPUT:-false}" = "true" ]; then CTENV="CE_CT_WINDOW=1"; fi
+            # b26 — the PFC default FLIP: the shipped default is cache OFF
+            # (the var NOT set at all = the shipped b26 behavior, byte-
+            # identical to the flight-proven opt-out shape); pfcCache=true
+            # opts in via CE_PFC_CACHE=1 — the same arming pattern as the
+            # b23 CT window. The var rides BOTH legs through EXTRA_ENV
+            # (identical argv/env pairing; the OFF leg never loads the
+            # module, the var is inert there).
             PFCENV=""
-            if [ "${CE_PFC_INPUT:-true}" = "false" ]; then PFCENV="CE_PFC_CACHE=0"; fi
+            if [ "${CE_PFC_INPUT:-false}" = "true" ]; then PFCENV="CE_PFC_CACHE=1"; fi
             for r in $(seq 1 "$REPS"); do
             for ARM in off on; do
                 if [ "$ARM" = "on" ]; then
@@ -149,7 +156,7 @@ jobs:
                 else
                   M='off'
                 fi
-                echo "=== pair r$r $SC arm=$ARM ppPorts=${CE_PP_PORTS:-false} ctWindow=${CE_CT_WINDOW_INPUT:-true} pfcCache=${CE_PFC_INPUT:-true} extra=[$EJVM] env=[$CTENV $PFCENV] ==="
+                echo "=== pair r$r $SC arm=$ARM ppPorts=${CE_PP_PORTS:-false} ctWindow=${CE_CT_WINDOW_INPUT:-true} pfcCache=${CE_PFC_INPUT:-false} extra=[$EJVM] env=[$CTENV $PFCENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
@@ -194,14 +201,14 @@ jobs:
                     grep -q "ct=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ct nonzero with the window off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b24 — the PFC belt, both directions judge-graded: the
-                  # default flight (pfcCache=true, env unset) asserts the
-                  # invalidation-feed arm line + the isCollidable bridge
-                  # line + cache traffic on the hooks@ tail; the
-                  # opt-out flight (pfcCache=false -> CE_PFC_CACHE=0)
-                  # asserts the disabled line + the bridge ABSENT +
-                  # pfc=0/0/0 (a silent refusal kept vanilla behind a PASS
-                  # once — the L185 lesson, judge-graded here too).
-                  if [ "${CE_PFC_INPUT:-true}" != "false" ]; then
+                  # opt-in flight (pfcCache=true -> CE_PFC_CACHE=1) asserts
+                  # the invalidation-feed arm line + the isCollidable
+                  # bridge line + cache traffic on the hooks@ tail; the
+                  # default flight (pfcCache=false, env unset — the shipped
+                  # b26 OFF) asserts the disabled line + the bridge ABSENT
+                  # + pfc=0/0/0 (a silent refusal kept vanilla behind a
+                  # PASS once — the L185 lesson, judge-graded here too).
+                  if [ "${CE_PFC_INPUT:-false}" = "true" ]; then
                     grep -q "precomputed NewChunkHolder.updateCurrentState invalidation feed" "$LOG" || { echo "FATAL: PFC feed arm line missing (r$r $SC)"; grep "NewChunkHolder" "$LOG" | tail -3; exit 1; }
                     grep -q "patched LivingEntity.isCollidable (the PFC cache bridge)" "$LOG" || { echo "FATAL: PFC isCollidable bridge line missing (r$r $SC)"; grep "isCollidable" "$LOG" | tail -3; exit 1; }
                     grep "hooks@" "$LOG" | tail -1 | grep -q "pfc=" || { echo "FATAL: pfc= snapshot missing (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
