@@ -6,31 +6,31 @@ Server: `26.3-273-f9a9898 (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 24238 -> 24238) |
+| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 24152 -> 23983) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 723.818 / 804.981 / 891.817 / 1151.291 |
-| MSPT mean, ms | 731.035 |
-| TPS estimate (1000/p50) | 1.4 |
-| heap used / max, MB | 1888.8 / 4096.0 |
+| MSPT p50 / p90 / p99 / max, ms | 417.635 / 503.847 / 629.913 / 934.526 |
+| MSPT mean, ms | 430.042 |
+| TPS estimate (1000/p50) | 2.4 |
+| heap used / max, MB | 1022.3 / 4096.0 |
 | measured ticks | 600 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 51.63% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 2 | 7.54% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 3 | 1.43% | `java.util.HashMap.getNode(Object) line: 586` |
-| 4 | 1.38% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
-| 5 | 1.31% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
-| 6 | 1.25% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 544` |
-| 7 | 1.02% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
-| 8 | 0.79% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
-| 9 | 0.71% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
-| 10 | 0.59% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 546` |
-| 11 | 0.53% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
-| 12 | 0.51% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
-| 13 | 0.46% | `net.minecraft.world.entity.ConversionTracker.setConverting(boolean) line: 89` |
-| 14 | 0.44% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
-| 15 | 0.42% | `net.minecraft.world.entity.Entity.setDeltaMovement(Vec3) line: 5079` |
+| 1 | 30.93% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 2 | 4.31% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
+| 3 | 3.41% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
+| 4 | 2.85% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
+| 5 | 2.71% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable$TableEntry.getValueVolatile() line: 1812` |
+| 6 | 1.82% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
+| 7 | 1.31% | `java.util.HashMap.getNode(Object) line: 586` |
+| 8 | 1.21% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
+| 9 | 1.01% | `net.minecraft.world.entity.EntitySelector.lambda$pushableBy$0(Entity, Team, Team$CollisionRule, Entity) line: 52` |
+| 10 | 0.95% | `java.util.EnumMap.get(Object) line: 248` |
+| 11 | 0.94% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
+| 12 | 0.92% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
+| 13 | 0.85% | `net.minecraft.network.syncher.SynchedEntityData.getItem(EntityDataAccessor) line: 49` |
+| 14 | 0.82% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$clearPlayers() line: 1336` |
+| 15 | 0.77% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
 
