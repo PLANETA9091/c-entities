@@ -7095,7 +7095,12 @@ public final class CeHooks {
                             | (act ? 0L : (1L << 33));
                     FAST_ROW_REFS[k] = e;
                     dispFast++;
-                    dispDiag(e, act ? "fast-native" : "fast-inactive");
+                    // b30: the guarded hoist (the b27/b28/b29 class) — the fast-row
+                    // route is a per-dispatch-visit frame; the callee opens with
+                    // 'if (!DISP_TRACE_ON) return;' so the hoisted guard is
+                    // value-identical (one static read instead of a call frame
+                    // when the trace is off, the diagnostic unchanged when on).
+                    if (DISP_TRACE_ON) dispDiag(e, act ? "fast-native" : "fast-inactive");
                     return true;
                 }
                 // L152: the row-cohort hit. The hit validates THE ROW ITSELF
@@ -7145,7 +7150,9 @@ public final class CeHooks {
                     appendDispatch(e, act, eid);
                 }
                 dispFast++;
-                dispDiag(e, act ? "fast-native" : "fast-inactive");
+                // b30: the second fast arm — the same per-dispatch-visit frame,
+                // the same hoist (the row-cohort route).
+                if (DISP_TRACE_ON) dispDiag(e, act ? "fast-native" : "fast-inactive");
                 return true;
             }
             if (MODE_VAL[slot] == 2) { // L21 REST: the dispatch-owned fixed point
@@ -7290,7 +7297,9 @@ public final class CeHooks {
             boolean active = itemCheckActive(e, true);
             dtrace(e, "dispatch", active);
             appendDispatch(e, active, eid);
-            dispDiag(e, active ? "native" : "inactive");
+            // b30: the stamp-routed tail — the same per-dispatch-visit frame,
+            // the same hoist (the pre-B22 append route).
+            if (DISP_TRACE_ON) dispDiag(e, active ? "native" : "inactive");
             if (active) {
                 dispNative++;
             } else {

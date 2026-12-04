@@ -6092,3 +6092,91 @@ Task ID appendix (addendum 62 / the b29 gate read):
 - Task 3: the belt (pfc=0/0/0 x170 runtime, FATAL >800 empty,
   isCollidable >800 empty, ct=0 x294, pp=0 x169).
 - Task 4: this addendum + the push + the patch export 0027.
+
+## Addendum 63 (b30: the dispatch route's per-visit dispDiag frame hoist — the itemDispatchItem fresh reading named the THREE per-dispatch-visit sites (the fast arms + the native tail) — javap-exact +6 in 3 hunks, all local proofs green; ttlCachedPath read first: no hoist-class member, the surface moved to the dispatch route)
+- THE B30 SURFACE (the addendum-62 NEXT: ttlCachedPath 4.5% first):
+  the ttlCachedPath fresh reading (17691-17891, called per non-quiet
+  tracked entity per tick from newTrackerTick$ at 18131/18325) found
+  NO member of the proven guarded-hoist class: its opening guards are
+  load-bearing per-row state reads (TT_REF null, the slot identity
+  rf[ob+2] != ent, TT_FLAT null, the TT_OK bit) and its per-visit
+  callees are value-producing (syncVelReadWord returns the flag state
+  and self-heals via the census word, syncVelClearWord writes the
+  field, sitStepsEmpty answers the live-size question,
+  updateDataBeforeSync IS the sync work) — hoisting any of them would
+  duplicate value-bearing logic, not skip a no-op frame. THE READING
+  MOVED THE SURFACE to the dispatch route, where the census named the
+  real per-visit frames.
+- THE DISPATCH READING (itemDispatchItem 6924-7317, the woven
+  per-item dispatch prefix — every native item crosses it once per
+  tick): THREE per-dispatch-visit unguarded dispDiag sites —
+  7098 (the preVerdict fast-row arm: 'dispDiag(e, act ?
+  "fast-native" : "fast-inactive")' right after dispFast++), 7148
+  (the row-cohort hit arm: the same frame after the second
+  dispFast++) and 7293 (the stamp-routed tail: 'dispDiag(e, active ?
+  "native" : "inactive")' after dtrace + appendDispatch). Each
+  dispatch visit pays EXACTLY ONE of the three frames; the trio
+  covers the per-visit dispatch frame completely. THE VOLUME: the
+  flight-99 census reads disp≈8.5-9.5M and dispFast≈11.6-11.7M per
+  leg (the hooks@ lines: disp=8592233/.../f11669464 at T658) — the
+  SAME 10M scale the b27 walk arms rode (wvQuiet 24-27M/leg at items,
+  qui=11296990 in the same log) — the BIGGEST hoist member since
+  b27. The rest-* sites (rest-exit/rest-exit-rev/rest-scan/
+  rest-tick), the pass-* decline sites, the skip-* append-decline
+  sites and the "off"/"cap"/"client" gates stay untouched: NOT
+  per-visit steady-state routes (the rest routes are dead — L37f
+  disabled; the pass chain rides the decline volume 65k/leg — 0.5%
+  of the trio; the discipline is the b27 one: the rev-exit arm
+  stayed too). The adjacent dtrace(e, "dispatch", active) opens with
+  a COMPOUND guard (DTRACE_ID >= 0 && entId(e) == DTRACE_ID) — the
+  same cost class but not the minimal proven shape; it is the named
+  b31 candidate with its own fresh reading (hoisting the compound
+  predicate duplicates a per-call entId() computation at the call
+  site — a bigger diff than the +2 class).
+- THE BEFORE READING (jdk-25.0.5.1+2 javap -p -c on the
+  build.rs-compiled class, --release 17, paper-26.3 + the libraries
+  walk): itemDispatchItem = 729 instructions with 14 invokestatic
+  dispDiag sites; the three targets = bytecode 510 (the preVerdict
+  fast arm), 667 (the row-cohort fast arm), 1433 (the native/inactive
+  tail) — verified by their Ldc constants ('fast-native'/'fast-
+  inactive' at 501/507 and 658/664, 'native'/'inactive' at 1424/1430).
+- THE B30 CUT: the guarded hoist on all three routes —
+  'if (DISP_TRACE_ON) dispDiag(e, act ? "fast-native" :
+  "fast-inactive");' (both fast arms) and 'if (DISP_TRACE_ON)
+  dispDiag(e, active ? "native" : "inactive");' (the tail) — the same
+  proven class as b27/b28/b29 (the callee's first statement is
+  'if (!DISP_TRACE_ON) return;'), the ternary arg stays INSIDE the
+  guard (evaluated only when the trace is on — no side effects, the
+  value identical when on, the whole evaluation skipped when off).
+- THE JAVAP-EXACT PROOF: the AFTER diff = EXACTLY +6 instructions in
+  exactly 3 hunks — one (getstatic DISP_TRACE_ON:Z; ifeq) pair per
+  site: 495/498 after 'putstatic dispFast:J' at 492 (before the
+  501-510 fast ternary + call), 658/661 after 'putstatic dispFast:J'
+  at 655 (before the 664-673 arm), 1430/1433 after 'invokestatic
+  appendDispatch' at 1427 (before the 1436-1454 tail); itemDispatchItem
+  729 -> 735, every other instruction identical, the 11 remaining
+  dispDiag sites untouched (the rest-* / pass-* / skip-* / gate
+  routes keep their exact shape).
+- LOCAL PROOFS ALL GREEN: the javac gate EXIT=0 (BEFORE and AFTER);
+  cargo check -p centities-module Finished; cargo test 19 passed /
+  0 failed (registered_natives_match_compiled_ce_hooks green — the
+  natives match the new compiled body).
+- NEXT: the b30 gate dispatches on this head (the default direction
+  ppPorts=false ctWindow=false pfcCache=false); the named b31
+  candidate = the dtrace compound-guard hoist (its own fresh reading
+  first); the ranked surfaces behind: ttlCachedPath stays open (no
+  hoist-class member — any cut there needs its own class), fastQuery
+  3.1%, the Unsafe.getObject mirror floor 4.8-6.8%, AABB.intersects
+  5.2-6.3%.
+
+Task ID appendix (addendum 63 / the b30 cut):
+- Task 1: the ttlCachedPath fresh reading (no hoist-class member —
+  the surface moved to the dispatch route).
+- Task 2: the dispatch reading (itemDispatchItem: 3 per-visit sites —
+  7098/7148/7293; the census volume disp≈8.5-9.5M / dispFast≈11.6M).
+- Task 3: the cut (the three-site hoist) + the javap-exact AFTER
+  proof (+6, 3 hunks, 729 -> 735).
+- Task 4: the local-proof chain (javac EXIT=0 x2, cargo check
+  Finished, cargo test 19/0).
+- Task 5: this addendum + the push + the b30 gate dispatch + the
+  patch export 0028 + the read cron.
