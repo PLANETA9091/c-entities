@@ -6180,3 +6180,65 @@ Task ID appendix (addendum 63 / the b30 cut):
   Finished, cargo test 19/0).
 - Task 5: this addendum + the push + the b30 gate dispatch + the
   patch export 0028 + the read cron.
+
+Task ID: 29 addendum 64 — the B30 GATE (47260127077, the 0b30206d
+  dispatch-trio head) PASS all five — AB-PAIRED-GATE: PASS.
+- The honest per-flight reads (NO cross-flight ratio claims):
+    items-100k        off [103.7, 105.2, 101.4] on [26.2, 28.4, 26.0]
+                      med 103.69/26.20 = 0.253 PASS
+    mobs-25k          off [815.2, 867.8, 835.8] on [32.6, 29.7, 30.9]
+                      med 835.75/30.88 = 0.037 PASS
+    mixed-150k        off [3924.9] on [68.0] med 3924.86/68.01 = 0.017 PASS
+    spread-100k       off [515.2, 521.8, 520.9] on [51.4, 52.0, 49.1]
+                      med 520.89/51.41 = 0.099 PASS
+    mobs-despawn-10k  off [104.9, 100.7, 104.0] on [12.9, 11.1, 14.9]
+                      med 103.99/12.91 = 0.124 PASS (pop off=10014
+                      on=10011 delta=3 OK)
+- THE BELT CLEAN: zero runtime FATALs (every FATAL hit in the log sits
+  in the setup/belt script text, lines <=800; awk NR>800 count = 0 for
+  FATAL/isCollidable/pp=1/ct=1); the PFC bridge ABSENT at runtime;
+  pfc=0/0/0 on 174 ON-leg snapshots (the two '0/0/1' hits are the belt
+  script's own items-leg idle-shape text at lines 659/665 — the armed-
+  but-idle shape BY DESIGN); ct=0 pp=0 at runtime.
+- THE SLOWEST FAMILY OF THE SERIES (the honest lens): every OFF median
+  is the series high — items 103.69 (was 70.69), mobs 835.75 (was
+  474.84), mixed 3924.86 (was 1583.98), spread 520.89 (was 339.26),
+  despawn 103.99 (was 70.01) — the runner family slowed ~1.4-2.5x
+  between flights, so the ABSOLUTE numbers do not travel; the in-pair
+  judge does not care and the ratios stayed in-band.
+- THE CROSS-FLIGHT ON-MEDIAN TABLE (96/97/98/99/100, the family-stable
+  lens, default direction — the family caveat: ON medians are
+  code-comparable, family-comparable only within a flight):
+    flight  head      items  mobs   mixed  spread  despawn
+    96     e4fb84c8   19.71  16.26  57.82  27.89   6.12
+    97     b54c2954   24.42  27.36  75.13  48.41   11.55
+    98     116601fb   21.56  28.47  71.58  45.69   10.57
+    99     03abe177   16.57  21.50  62.70  38.78   8.70
+    100    0b30206d   26.20  30.88  68.01  51.41   12.91
+  (the ON medians track the family — flight 100's legs are the slowest
+  wall-clock of the series on BOTH legs, so the ON-median drift is the
+  family, not the cut; the same-flight OFF legs moved MORE than the ON
+  legs on items/mobs — the in-pair ratios held).
+- THE IN-PAIR VERDICT: mobs 0.037 and mixed 0.017 are the SERIES BEST
+  default-direction reads (was 0.045/0.040 at 99, 0.043/0.021 at 97);
+  spread 0.099 back under the 0.100 bar; despawn 0.124 flat in its
+  0.124-0.132 band; items 0.253 up from 0.234 with the OFF median
+  +47% and the ON median +58% — the family drift, in-band vs the
+  96-98 items band (0.222-0.267). The dispatch-trio hoist grades
+  CLEAN on the biggest hoist member since b27 (disp≈8.5-9.5M /
+  dispFast≈11.6M per leg): a win-shaped read on mobs/mixed, flat
+  elsewhere, no regression on any row — the cut stands, nothing to
+  roll back.
+- NEXT: the named b31 candidate = the dtrace compound-guard hoist
+  (itemDispatchItem's 'dtrace(e, "dispatch", active)' opens with
+  'if (DTRACE_ID >= 0 && entId(e) == DTRACE_ID)' — the same cost
+  class as the b30 trio, its own fresh javap-exact reading first);
+  the ranked surfaces behind: ttlCachedPath open (needs its own
+  class), fastQuery 3.1%, the Unsafe.getObject mirror floor 4.8-6.8%,
+  AABB.intersects 5.2-6.3%.
+
+Task ID appendix (addendum 64 / the b30 gate read):
+- Task 1: pull flight 47260127077 (g60) + the judge table + belt.
+- Task 2: this addendum (table + belt + the 96-100 ON-median table +
+  the clean verdict).
+- Task 3: commit/push + patch 0029 + the b31 reading/cut round.
