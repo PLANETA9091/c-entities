@@ -3058,7 +3058,15 @@ pub extern "system" fn n_quiet_sweep(
     out: jni::jintArray,
     flags: i32,
 ) -> i32 {
-    let _site_guard = centities_core::SiteGuard::enter(32);
+    // b33 (the flight-102 red light): the site id was 32 — outside the
+    // counting allocator's 22-slot ALLOC_SITE table (0..21), so the FIRST
+    // allocation inside the sweep entry panicked INSIDE GlobalAlloc::alloc
+    // (index OOB), the panic machinery re-entered the allocator, the
+    // double-panic aborted the process (signal 6) and the flight-102 ON leg
+    // died at boot. 14 is the one free id in the table's range (the census:
+    // 0..13,15..21 taken). The allocator itself is panic-proof now (the
+    // modulo indexing + the debug_assert in enter(), the b33 core change).
+    let _site_guard = centities_core::SiteGuard::enter(14);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors
     // the vtable pattern proven in lib.rs / n_prep_impl.
     unsafe { n_quiet_sweep_impl(env, arena, dq, quiet_fr, rm_bit, arena_id, entity_cls, item_cls, reports, out, flags) }

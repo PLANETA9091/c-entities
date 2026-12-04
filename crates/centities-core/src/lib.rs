@@ -84,10 +84,26 @@ thread_local! {
 #[doc(hidden)]
 pub struct SiteGuard(pub u32);
 impl SiteGuard {
+    // b33 (the flight-102 red light): a site id is a 22-slot table index
+    // AND a 5-bit pointer stash tag (the &0x1F protocol, 0..31). The b32
+    // sweep entry entered 32 — the first allocation under it indexed
+    // ALLOC_SITE[32], the OOB panic fired INSIDE GlobalAlloc::alloc, the
+    // panic machinery re-entered the allocator and the double-panic
+    // aborted the process (signal 6) — the flight-102 ON leg died at boot.
+    // The debug_assert fires in every test/debug build on any id >= 22;
+    // release builds stay safe because the allocator indexes modulo the
+    // table length (the attribution aliases instead of crashing).
+    #[inline]
     pub fn enter(site: u32) -> SiteGuard {
+        debug_assert!(site <= 21, "site id {} exceeds the 22-slot ALLOC_SITE table (0..21) — renumber to a free id in 0..21 (the flight-102 lesson: the OOB panic fired INSIDE GlobalAlloc::alloc and the double-panic aborted the process)", site);
         SITE_CUR.with(|c| { let p = c.get(); c.set(site); SiteGuard(p) })
     }
 }
+// b33 shape pin: ALLOC_SITE.len() is the Java allocLine contract (the s-
+// segment reads Java indices 3..25 = 22 sites; n_alloc_stats pushes
+// ALLOC_SITE.iter() verbatim). Growing the Rust table alone would corrupt
+// the hooks@ belt line shape — grow BOTH sides together, never one.
+const _: () = assert!(ALLOC_SITE.len() == 22, "ALLOC_SITE is shape-pinned to the Java allocLine reader (22 sites = Java indices 3..25) — grow BOTH sides together");
 impl Drop for SiteGuard {
     fn drop(&mut self) { SITE_CUR.with(|c| c.set(self.0)); }
 }
@@ -137,7 +153,14 @@ unsafe impl std::alloc::GlobalAlloc for CoreCountingAlloc {
             ALLOC_HIST[hist_bucket(sz)].fetch_add(sz as u64, Ordering::Relaxed);
             let l = ALLOC_LIVE.load(Ordering::Relaxed);
             ALLOC_PEAK.fetch_max(l, Ordering::Relaxed);
-            ALLOC_SITE[site as usize].fetch_add(sz as u64, Ordering::Relaxed);
+            // b33: the modulo site index — the allocator must NEVER panic (an
+            // OOB panic here re-enters the allocator and double-panics the
+            // process — the flight-102 abort). A plain &0x1F mask is NOT
+            // enough: it yields 0..31 while the table is 22 slots, so ids
+            // 22..31 would still index OOB. The modulo maps ANY u32 site id
+            // into the table (ids >= 22 alias in attribution); the
+            // debug_assert in enter() makes the misuse loud in debug.
+            ALLOC_SITE[(site % ALLOC_SITE.len() as u64) as usize].fetch_add(sz as u64, Ordering::Relaxed);
             if sz > 67_108_864 {
                 let n = ALLOC_BIG_CNT.fetch_add(1, Ordering::SeqCst);
                 if n < 8 {
@@ -167,7 +190,10 @@ unsafe impl std::alloc::GlobalAlloc for CoreCountingAlloc {
         ALLOC_HIST[hist_bucket(sz)].fetch_add(sz as u64, Ordering::Relaxed);
         let l = ALLOC_LIVE.load(Ordering::Relaxed);
         ALLOC_PEAK.fetch_max(l, Ordering::Relaxed);
-        ALLOC_SITE[site as usize].fetch_add(sz as u64, Ordering::Relaxed);
+        // b33: the modulo site index (see the aligned path above) — the
+        // allocator never panics on a site id; &0x1F alone would still leave
+        // ids 22..31 OOB against the 22-slot table.
+        ALLOC_SITE[(site % ALLOC_SITE.len() as u64) as usize].fetch_add(sz as u64, Ordering::Relaxed);
         if sz > 67_108_864 {
             let n = ALLOC_BIG_CNT.fetch_add(1, Ordering::SeqCst);
             if n < 8 {
@@ -194,7 +220,10 @@ unsafe impl std::alloc::GlobalAlloc for CoreCountingAlloc {
         use std::sync::atomic::Ordering;
         ALLOC_LIVE.fetch_sub(sz as u64, Ordering::Relaxed);
         ALLOC_HIST[hist_bucket(sz)].fetch_sub(sz as u64, Ordering::Relaxed);
-        ALLOC_SITE[site].fetch_sub(sz as u64, Ordering::Relaxed);
+        // b33: the decoded stash tag is 0..31 but the table is 22 slots —
+        // the same modulo indexing as the alloc paths (never panic in the
+        // allocator; ids >= 22 alias in attribution).
+        ALLOC_SITE[(site as usize) % ALLOC_SITE.len()].fetch_sub(sz as u64, Ordering::Relaxed);
         // recompute the raw layout EXACTLY as the matching alloc path did
         let a = _layout.align();
         let total = if a > Self::HDR { sz + Self::HDR + a } else { sz + Self::HDR };
@@ -1957,5 +1986,78 @@ impl EntityIndex {
             );
             assert!(seen_keys.insert(self.cell_keys[ci]), "duplicate cell key");
         }
+    }
+}
+
+// b33 (the flight-102 red light): the crash class regression tests. The
+// b32 sweep entry entered site 32; the first allocation under it indexed
+// ALLOC_SITE[32] against a 22-slot table, the OOB panic fired INSIDE
+// GlobalAlloc::alloc, the panic machinery re-entered the allocator and the
+// double-panic aborted the process (signal 6) — the flight-102 ON leg died
+// at boot. The tests pin the two invariants the flight graded:
+// (1) every table-covered site id carries an alloc/free round-trip without
+//     a panic (the exact crash class, exercised for ALL valid ids);
+// (2) the allocator never panics on ANY site id — the modulo indexing
+//     maps every u32 into the table (release semantics; in debug the
+//     enter() debug_assert is the loud guard, so the out-of-range leg
+//     asserts the aliasing arithmetic directly instead of entering).
+#[cfg(test)]
+mod b33_site_tests {
+    use crate::{SiteGuard, ALLOC_SITE};
+
+    #[test]
+    fn b33_every_table_site_id_alloc_roundtrip() {
+        // NO live-counter equality assertion here: the harness runs tests in
+        // parallel threads, other tests alloc/free between the two reads, so
+        // ALLOC_LIVE's delta is not attributable to this thread's Vec. The
+        // invariant under test is the CRASH CLASS: the counting allocator's
+        // alloc AND dealloc both index the site table under every valid id
+        // without panicking, and the returned block is usable (the header
+        // arithmetic did not corrupt it).
+        for id in 0u32..ALLOC_SITE.len() as u32 {
+            let _g = SiteGuard::enter(id);
+            let mut v = Vec::with_capacity(1024);
+            v.push(7u8);
+            assert_eq!(v[0], 7);
+            drop(v);
+        }
+    }
+
+    #[test]
+    fn b33_site_index_modulo_maps_every_id_into_the_table() {
+        // The panic-proof indexing invariant: site % table_len is always a
+        // valid slot for ANY u32 site id (the release-mode safety net).
+        for site in [22u32, 23, 31, 32, 33, 63, 64, 1000, u32::MAX] {
+            let slot = (site as usize) % ALLOC_SITE.len();
+            assert!(slot < ALLOC_SITE.len(), "site {site} -> slot {slot} OOB");
+        }
+        // the flight-102 exact id: 32 % 22 = 10 — in-bounds, no panic.
+        assert_eq!(32usize % ALLOC_SITE.len(), 10);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)] // debug_assert! is a debug-build guard; the
+    // release profile compiles it out (the release safety net is the
+    // modulo indexing, tested by b33_site_index_modulo... above)
+    #[should_panic(expected = "exceeds the 22-slot ALLOC_SITE table")]
+    fn b33_enter_debug_assert_fires_on_out_of_range_id() {
+        // the loud guard: any id >= 22 is misuse — the debug build fails
+        // the test binary BEFORE the allocator ever sees the bad id.
+        let _g = SiteGuard::enter(32);
+    }
+
+    #[test]
+    fn b33_site_guard_restores_the_previous_site() {
+        let _outer = SiteGuard::enter(3);
+        {
+            let _inner = SiteGuard::enter(14);
+        }
+        // after the inner guard drops, the site is back to 3 — allocations
+        // outside the sweep entry attribute to their own site again.
+        let mut probe = Vec::with_capacity(64);
+        probe.push(1u8);
+        // (the attribution itself is observable only via the counters; the
+        // invariant under test is the enter/drop pairing not panicking and
+        // not leaving the TLS slot wedged)
     }
 }

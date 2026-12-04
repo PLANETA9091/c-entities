@@ -6562,3 +6562,128 @@ Task ID appendix (addendum 67 / the b32 cut):
   export, renumbered), 0033 = the dispatch tooling (202947bf). Flight
   101 (47376321645, head 5ea62490) still in_progress at the pull — the
   404 is the logs-not-yet-exist shape, the read rides the cron.
+
+Task ID: 29 addendum 68 — THE B31 GATE READ + THE FLIGHT-102 RED LIGHT
+  AND THE B33 FIX — the cron session (2026-12-05 03:40 +08): flight 101
+  read in full (the ride-over from addendum 67), flight 102 read in
+  full, the red light diagnosed to the exact line, the fix landed and
+  proven, flight 103 dispatched — all IN ONE SESSION, no carry-over.
+- THE FLIGHT-101 READ (run 47376321645, head 5ea62490 = b31 the dtrace
+  compound-guard hoist): AB-PAIRED-GATE: PASS 5/5 —
+    items-100k          83.03 -> 20.39 = 0.246 PASS
+    mobs-25k           486.57 -> 23.49 = 0.048 PASS
+    mixed-150k        2439.18 -> 63.95 = 0.026 PASS
+    spread-100k        383.62 -> 43.07 = 0.112 PASS
+    mobs-despawn-10k    75.76 ->  9.53 = 0.126 PASS  pop off=10018
+    on=10013 delta=5 OK
+  THE BELT: 174x pfc=0/0/0 + 2x pfc=0/0/1 (the items-leg idle shape, BY
+  DESIGN), ct=0 everywhere, pp=0 on every runtime snapshot (the 2 pp=1
+  hits are the YAML echo lines 613/618, <800), desync=0 on all 173
+  runtime snapshots, ZERO runtime FATALs at >800, the isCollidable
+  bridge ABSENT at runtime, ON-INIT-FAIL only the judge-script echo
+  (line 10510) — the judge's own init scan found nothing (PASS covers
+  it). THE FAMILY CAVEAT: every OFF median BELOW flight 100's (83.03 vs
+  103.69 items, 486.57 vs 835.75 mobs, 2439.18 vs 3924.86 mixed, 383.62
+  vs 520.89 spread) — a faster runner family, the ratios drift with it
+  (the 95/29 precedent); the in-pair ratios stayed 10x under the bar.
+  THE B31 VERDICT: CLEAN — EVERY ON median improved vs flight 100 (the
+  same lens that graded b28/b29/b30): items 26.20 -> 20.39, mobs 30.88
+  -> 23.49, mixed 68.01 -> 63.95, spread 51.41 -> 43.07, despawn 12.91
+  -> 9.53; the append-route cohort the dtrace hoist rides (~237k/leg)
+  grades flat-to-positive, the cut STANDS, nothing to roll back.
+- THE CROSS-FLIGHT ON-MEDIAN TABLE (the default-direction series):
+    flight  items  mobs   mixed  spread despawn
+    98      21.56  28.47  71.58  45.69  10.57
+    99      16.57  21.50  62.70  38.78   8.70
+    100     26.20  30.88  68.01  51.41  12.91
+    101     20.39  23.49  63.95  43.07   9.53
+  flight 100 stays the SLOWEST family (every OFF median the series
+  high), flight 99 the fastest; 101 sits between, its ON medians beat
+  98/100 on every row — the b29/b30/b31 hoist series keeps the module
+  serial floor moving DOWN while the judge stays clean.
+- THE FLIGHT-102 RED LIGHT (run 47387645580, head f325b4e5 = b32
+  wave15.1 slice 1, qSweep=true, ppPorts=false ctWindow=false
+  pfcCache=true): completed FAILURE. The ON leg abp-r1-items-100k-on
+  died AT BOOT (right after the CE-INIT print, before any bot
+  connect): "panicked at crates/centities-core/src/lib.rs:170:9:" ->
+  "thread panicked while processing panic. aborting." -> the
+  crussty-runtime native fault signal 6 (fault #2) -> the server
+  process dead -> the bot ECONNREFUSED -> the step exit 1. Reported
+  AS-IS, NO rollback (the campaign discipline).
+- THE ROOT CAUSE (the exact reading): lib.rs:170 (now 196) is
+  ALLOC_SITE[site as usize] inside CoreCountingAlloc::alloc — the b32
+  sweep JNI entry n_quiet_sweep entered SiteGuard::enter(32)
+  (itemcore.rs:3061), but the site-id space is TWO-BOUND: the
+  ALLOC_SITE table has 22 slots (0..21, the Java allocLine reader
+  shape: the s-segment = indices 3..25) AND the pointer stash carries
+  only 5 bits (& 0x1F, 0..31). Site 32 broke BOTH: the FIRST
+  allocation inside the sweep entry indexed ALLOC_SITE[32] — the OOB
+  panic fired INSIDE GlobalAlloc::alloc — the panic machinery
+  re-entered the counting allocator and the double-panic aborted the
+  process. WHY THE LOCAL PROOFS MISSED IT: the JNI entry runs only
+  inside the JVM (cargo test compares the registered descriptors, the
+  qs_item twins never enter the site guard) — the first real
+  invocation was the flight's first ON tick. THE KILL-SWITCH LESSON:
+  the rc != 0 veto falls back to quietPass for the tick, but a
+  panic-abort kills the process before any veto can fire — the veto
+  covers graceful failures only, the allocator must be panic-proof by
+  construction (it is the wrong layer for a hard crash).
+- THE B33 FIX (2 files, Rust-only — NO Java edits, NO javap
+  obligation, the belt shape UNCHANGED, the walk/dispatch/flush
+  bytecodes untouched — the b27/b31 discipline trivially holds):
+  (1) itemcore.rs:3061 enter(32) -> enter(14) — the ONE free id in the
+      table's range (the census: 0..13,15..21 taken, 14 free);
+  (2) core lib.rs: ALL THREE site indexings (the aligned alloc path,
+      the plain alloc path, the dealloc path) now index
+      site % ALLOC_SITE.len() — HONESTY: the first fix attempt used
+      the &0x1F mask, which is NOT enough (it yields 0..31 while the
+      table is 22 slots — ids 22..31 would still index OOB); the
+      modulo maps ANY u32 site id into the table, the allocator can
+      never panic on a site id again (ids >= 22 alias in attribution —
+      diagnostic degradation, never a crash);
+  (3) the debug_assert in SiteGuard::enter (any id >= 22 is misuse —
+      loud in every debug/test build BEFORE the allocator sees it);
+  (4) the const shape pin: ALLOC_SITE.len() == 22 is the Java
+      allocLine contract — growing the Rust table alone would corrupt
+      the hooks@ belt line (the s-segment = Java indices 3..25); grow
+      BOTH sides together, never one;
+  (5) the 4 b33 regression tests (the crash class, forever pinned):
+      b33_every_table_site_id_alloc_roundtrip (alloc+free under EVERY
+      valid id 0..21 — no live-counter equality assertion: the
+      parallel test harness makes the delta unattributable, the
+      invariant is the no-panic round-trip itself);
+      b33_site_index_modulo_maps_every_id_into_the_table (the modulo
+      arithmetic incl. the exact flight-102 id: 32 % 22 = 10);
+      b33_enter_debug_assert_fires_on_out_of_range_id (the
+      should_panic leg, cfg(debug_assertions)-gated — CI runs
+      cargo test -p centities-core --release too, where the debug_assert
+      is compiled out by design);
+      b33_site_guard_restores_the_previous_site (the enter/drop
+      pairing does not wedge the TLS slot).
+- THE PROOFS, ALL GREEN: cargo check -p centities-module Finished;
+  cargo test -p centities-module 21 passed / 0 failed (incl.
+  registered_natives_match_compiled_ce_hooks ok, both qs_item twins
+  ok); cargo test -p centities-core: DEBUG 42 lib + every integration
+  suite 0 failed (order_parity, pidx_props, simd_parity...), RELEASE
+  41 lib (the should_panic leg compiled out — the cfg gate) + every
+  suite 0 failed. The module suite re-run with ALL edits in (the
+  roundtrip-test fix is test-only code, the core lib was already the
+  shipped shape).
+- NEXT: FLIGHT 103 dispatched on this head (the b32 verification
+  retried, the same wiring: ppPorts=false ctWindow=false pfcCache=true
+  qSweep=true); the belt asserts the qs= snapshot armed + swept>0 on
+  the ON legs (a silent veto cannot pass — the L185 lesson). Behind
+  it: wave15.1 slice 2 = the ordered dispatch hand-off; the honest
+  wall stands (addendum 66: the vanilla ~20ms floor is untouchable
+  under zero-diff).
+
+Task ID appendix (addendum 68 / the b33 hotfix):
+- Task 1: the flight-101 pull + the judge read + the belt read (the
+  gh_get 180s timeouts named — the runs list needed the 420s window).
+- Task 2: the flight-102 pull + the failure read (the 130KB log, the
+  boot crash, the backtrace) + the root cause to the exact line.
+- Task 3: the b33 fix (itemcore.rs + core lib.rs) + the 4 tests.
+- Task 4: the proofs (check + module 21 + core debug 42 / release 41,
+  all suites 0 failed, both profiles).
+- Task 5: this addendum + the push + the patch 0034 + the flight-103
+  dispatch + the cron re-target (~3h05m, the gate read).
