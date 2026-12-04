@@ -7295,7 +7295,15 @@ public final class CeHooks {
             // (tc<200) are unaffected: every clause returns active either
             // way.
             boolean active = itemCheckActive(e, true);
-            dtrace(e, "dispatch", active);
+            // b31: the dtrace compound-guard hoist — the callee opens with
+            // EXACTLY 'if (DTRACE_ID >= 0 && entId(e) == DTRACE_ID)' and
+            // nothing else (javap; entId is a pure plain-load replay), so
+            // hoisting the predicate to the call site is value-identical:
+            // one static read + branch instead of a call frame per
+            // dispatch-visit on the append route when the trace id is
+            // unset (the production default DTRACE_ID = -1 short-circuits
+            // the entId hop); identical output when set.
+            if (DTRACE_ID >= 0 && entId(e) == DTRACE_ID) dtrace(e, "dispatch", active);
             appendDispatch(e, active, eid);
             // b30: the stamp-routed tail — the same per-dispatch-visit frame,
             // the same hoist (the pre-B22 append route).

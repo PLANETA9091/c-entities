@@ -6242,3 +6242,82 @@ Task ID appendix (addendum 64 / the b30 gate read):
 - Task 2: this addendum (table + belt + the 96-100 ON-median table +
   the clean verdict).
 - Task 3: commit/push + patch 0029 + the b31 reading/cut round.
+
+Task ID: 29 addendum 65 — the wall-assault round 8: the b31 DTRACE
+  COMPOUND-GUARD HOIST (the named b31 candidate, the dispatch append
+  route) — its own fresh javap-exact reading first, then the cut.
+- THE FRESH READING (the addendum-63 NEXT executed verbatim):
+  itemDispatchItem has TWO dtrace call sites (javap jdk-25.0.5.1+2 on
+  the build.rs-compiled class): byteoff 984 'dtrace(e, "rest", active)'
+  (source 7206 — the rest routes, dead via L37f, NOT steady-state,
+  UNTOUCHED — the b27 discipline) and byteoff 1420
+  'dtrace(e, "dispatch", active)' (source 7298 — the append route,
+  UNGUARDED, sits between itemCheckActive and appendDispatch, right
+  before the b30-hoisted native/inactive dispDiag tail). The callee
+  (source 1738-1750, javap-verified) opens with EXACTLY
+  'if (DTRACE_ID >= 0 && entId(e) == DTRACE_ID)' and contains NOTHING
+  else (the println inside) — no side effects before the guard, so
+  hoisting the predicate to the call site is VALUE-IDENTICAL: when the
+  guard fails the callee would do nothing (skipping the call entirely
+  = identical), when it passes the callee re-evaluates the same
+  predicate (identical) and the println runs unchanged.
+- THE PURITY LEDGER (why the double read is value-identical): entId
+  (source 7893, javap) = the plain-load replay of Entity.id via
+  PP_ENT_ID VarHandle / Unsafe.getInt — pure, deterministic,
+  no side effects, no exception for a live entity; Entity.id is
+  written once at construction and never mutated in the dispatch
+  path; DTRACE_ID = 'private static final int DTRACE_ID = dtraceId()'
+  (source 1728, boot-set from PARITY_TRACE_ID, immutable) — javac does
+  NOT constant-fold it (a method-call initializer), the guard stays a
+  real getstatic + branch. PRODUCTION DEFAULT: DTRACE_ID = -1 → the
+  iflt short-circuits and the entId hop NEVER runs — the per-visit
+  cost collapses to ONE static read + branch instead of a call frame
+  + the in-callee guard.
+- THE CENSUS (flight 100 legs, the hooks@ disp triple
+  dispChecks/dispNative/dispInactive): dispChecks 15.3-18.4M/leg (the
+  itemDispatch entry visits), the append-route cohort the dtrace rides
+  = dispNative 172-174k + dispInactive 50-64k ≈ 237k/leg — the SAME
+  volume class as the b29 merge-verdict hoist (~216k/leg), the second
+  smallest member of the hoist series; the rest site rides the dead
+  routes (no steady-state volume — untouched).
+- THE JAVAP-EXACT PROOF: the BEFORE reading = itemDispatchItem(4-arg)
+  at 735 instructions (the b30 addendum's 729 -> 735 state); the AFTER
+  diff = EXACTLY +6 instructions in exactly ONE insertion hunk —
+  getstatic DTRACE_ID:I; iflt; aload_0; invokestatic entId(Entity)I;
+  getstatic DTRACE_ID:I; if_icmpne — inserted between 'istore 7'
+  (itemCheckActive's result) and the original call args (aload_0;
+  ldc_w "dispatch"; iload 7; invokestatic dtrace), the call body
+  UNTOUCHED; 735 -> 741; every other instruction identical (the raw
+  diff's second hunk is PURE branch-target renumbering, the mnemonic-
+  only diff = exactly 1 hunk, programmatically verified); the rest
+  site at 984 keeps its exact shape.
+- OBSERVATION (pre-existing, NOT touched by b31, named for honesty):
+  the entId fallback branch 'if (off < 0) return entId(e);' (source
+  7895) self-recurses (javap: invokestatic entId(Entity)I — the SAME
+  signature) — dead code since O_ENT_ID resolves at boot before any
+  dispatch visit (400M+ serves never took it), but if it ever fired it
+  would StackOverflow. Any future cut that touches the entId fallback
+  must first fix the fallback target (the vanilla instance read), NOT
+  b31's business (the minimal proven shape only).
+- LOCAL PROOFS ALL GREEN: the javac gate EXIT=0 (BEFORE and AFTER,
+  jdk-25.0.5.1+2 --release 17, the mapped paper jar + the recursive
+  libraries tree); cargo check -p centities-module Finished (the
+  build.rs gate re-compiled the edited CeHooks); cargo test 19 passed /
+  0 failed (registered_natives_match_compiled_ce_hooks green — the
+  natives match the new compiled body).
+- NEXT: the b31 gate dispatches on this head (the default direction
+  ppPorts=false ctWindow=false pfcCache=false); the ranked surfaces
+  behind: ttlCachedPath open (needs its own class), fastQuery 3.1%,
+  the Unsafe.getObject mirror floor 4.8-6.8%, AABB.intersects
+  5.2-6.3%.
+
+Task ID appendix (addendum 65 / the b31 cut):
+- Task 1: the fresh dtrace reading (2 sites; the callee = exactly the
+  compound guard; entId pure; DTRACE_ID boot-set immutable).
+- Task 2: the census (the append-route cohort ≈ 237k/leg, flight 100).
+- Task 3: the cut (the one-site hoist) + the javap-exact AFTER proof
+  (+6, 1 insertion hunk, 735 -> 741, renumbering-only otherwise).
+- Task 4: the local-proof chain (javac EXIT=0 x2, cargo check
+  Finished, cargo test 19/0).
+- Task 5: this addendum + the push + the b31 gate dispatch + the
+  patch export 0030 + the read cron.
