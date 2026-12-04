@@ -6321,3 +6321,111 @@ Task ID appendix (addendum 65 / the b31 cut):
   Finished, cargo test 19/0).
 - Task 5: this addendum + the push + the b31 gate dispatch + the
   patch export 0030 + the read cron.
+
+Task ID: 29 addendum 66 — THE ARCHITECTURE HUNT (the summer-scale order:
+  name the entity count where TPS dies, decompose it, and change the
+  architecture so it holds) — the flight-100 fresh profiles (the
+  e4fb84c8-era profile five artifacts 15744981143 mixed / 15743455633
+  spread, the freshest profile legs on record; the b27-b31 hoists moved
+  fractions of a ms since) + the gate-100 medians.
+- THE DEATH POINT (flight-100 family, the 2-vCPU gate runner, TPS =
+  min(20, 1000/MSPT)):
+    items-100k         26.20 ms  TPS 20.00  holds
+    mobs-25k           30.88 ms  TPS 20.00  holds
+    mobs-despawn-10k   12.91 ms  TPS 20.00  holds
+    spread-100k        51.41 ms  TPS 19.45  ON THE LINE
+    mixed-150k         68.01 ms  TPS 14.70  DIES
+  THE ANSWER: with the module armed, TPS first dies at mixed-150k
+  (105k items + 30k stands + 15k mobs, the profile.yml composition)
+  at TPS 14.7; spread-100k already rides the 50ms line. Without the
+  module everything dies at 10k despawn scale (9.6 TPS) — the module
+  moved the vanilla death point from ~10-25k to ~150k.
+- THE BREAK-EVEN ARITHMETIC (linear extrapolation from the gate ON
+  medians, the 50ms/20TPS budget, the caveats: the gate points only
+  prove their own counts, fixed level costs amortize at scale, memory
+  pressure worsens):
+    items (pure)          0.262 ms/1k -> break-even ~191k entities
+    mobs (pure, 2 vCPU)   1.235 ms/1k -> break-even ~40k entities
+    mixed-like mix        0.453 ms/1k -> break-even ~110k entities
+    spread-like mix       0.514 ms/1k -> break-even ~97k entities
+  On the 8-16 core production hosts the mob/native compute scales
+  (the wave14 executor: 2 vCPU -17% vs serial; the doc-55 par(4)
+  -90.5..-93.7% line) — the mobs break-even moves toward ~140k+ at 8
+  cores (ESTIMATE, the boundary work stays serial).
+- THE DECOMPOSITION OF THE DYING TICK (mixed-150k ON = 68ms; the
+  surface_hunt caller-depth read; the caveat: ExecutionSample counts
+  ALL threads — WatchdogThread 5.78% on spread, bzip2/paperclip boot
+  ~2%, StarLight light workers, GHASH TLS are background, the
+  tick-thread shares are proportionally higher):
+  THE MODULE SERIAL FLOOR (~40% ≈ 27ms):
+    tickListForEach walk self        10.03%  (the roster-dense loop,
+      the TL_MIRROR_IDS iteration + the verdict consult + the inlined
+      quiet arm — the l179 mirror walk + the b12 fuse inline live here)
+    the tracker complex               ~7-9%  (newTrackerTick$ 1.06 +
+      ttlCachedPath 5.78 + the canSee/updatePlayer HashMap 2.2 —
+      ChunkMap.tick() 9.07% caller)
+    itemTickFlush                     5.20%  (the flush driver +
+      isMergableMirror 1.13)
+    the Unsafe mirror floor           ~11%   (getObject 6.79 split
+      standMirror 3.59 / itemDispatch 3.59 / guardEntityTick 3.54,
+      getInt 1.86, getBoolean 1.39, getByte/putObject ~1.3)
+    spawnerCreateState$ mirror        2.05%
+    vec3Cached/quietFuseDelta/probeBox/canHold$/flushUpTo  ~2.6%
+  THE VANILLA FLOOR (~30% ≈ 20ms, untouchable under zero-diff):
+    ActivationRange.activateEntities + ChunkEntitySlices.getEntities +
+      AABB.intersects   ~5.2%  (the paper activation broadphase)
+    Level.tickBlockEntities ~5.2%
+    the removal churn (EntityLookup.removeEntity/moveEntity →
+      BasicEntityList.indexOf arraycopy) ~2.6%
+    the vanilla walk driver EntityTickList.forEach 12.91% caller mass
+      (the tick loop's own frame over 150k)
+    Player.aiStep/bot, Mob.isPersistenceRequired, ItemStack.isEmpty,
+      setPosRaw, getType...
+  So the 68ms tick = ~27ms module serial floor + ~20ms vanilla floor +
+  background/noise/unattributed ~21ms. BOTH floors own the death.
+- THE ARCHITECTURE VERDICT (honest): mixed-150k at 20 TPS on the
+  2-vCPU gate runner needs -18ms while the module's own serial floor
+  is ~27ms — but ~15-20ms of that floor is the walk/tracker/flush
+  iteration over entities the core ALREADY owns in dense arrays.
+  THE WAVE15 DESIGN (the native-first walk, the wave14 executor
+  pattern applied to the item walk):
+  - wave15.1 THE NATIVE QUIET SWEEP: the Rust core sweeps its roster
+    in parallel (exec.rs executor, the 126-suite twin precedent),
+    executes the quiet-arm effects natively (the tickCount/
+    totalEntityAge/age bumps + the fuse belt via the proven Unsafe
+    offsets — the same fields the mob applier already writes), and
+    the Java walk SKIPS the verdict==3 cohort entirely (on the items
+    legs the quiet share is ~60%+ of visits: wvQuiet 24-27M/leg vs
+    disp 8.5-9.5M) — the walk's Java work drops by the quiet share,
+    ONE JNI crossing per level tick (the contract stands).
+  - wave15.2 THE ORDERED DISPATCH HAND-OFF: the core returns the
+    dispatch cohort in roster order (the stats-stream contract order,
+    the twin-verified reduction); Java iterates ONLY the dispatch
+    visits (the vanilla gates read live entity state and stay Java).
+  - wave15.3 THE TRACKER TTL BATCH: newTrackerTick$ + ttlCachedPath
+    move their per-entity batch into the native sweep; the
+    canSee/updatePlayer Java remainder stays.
+  - the proof plan: the twin harness (bit-identical store dumps per
+    tick, the stats stream contract order), the JNI verifier, the
+    belt counters (walk= skip= quiet= per leg), the gate flights.
+  - the honest wall that stands: the vanilla ~20ms floor (activation,
+    block entities, removal churn, tracker visibility, pickup) is
+    player-visible behavior — zero-diff keeps it; on the 2-vCPU gate
+    runner mixed-150k can therefore NOT reach 20 TPS by module-side
+    changes alone (the floor's own share), while on the multi-core
+    production hosts wave15 + the native compute move the break-even
+    past the summer scale targets. The gate-runner numbers stay the
+    CONSERVATIVE bound.
+- NEXT: wave15.1 slice 1 = the native quiet sweep (the store/exec
+  feasibility read first, the JNI contract read, the twin shapes);
+  the ranked-cut series (fastQuery 3.1%, ttlCachedPath's own class,
+  the Unsafe.getObject floor, AABB.intersects) continues BEHIND wave15
+  (the architecture first — the user's order).
+
+Task ID appendix (addendum 66 / the architecture hunt):
+- Task 1: the death-point table + the break-even arithmetic (code-
+  computed, printed).
+- Task 2: the mixed/spread JFR pulls + the surface_hunt decomposition.
+- Task 3: the wave15 design + the honest wall statement.
+- Task 4: this addendum + the push + the cron re-target (the next
+  session reads flight 101, then starts wave15.1).
