@@ -6547,3 +6547,18 @@ Task ID appendix (addendum 67 / the b32 cut):
   mnemonic diff = 5 real hunks, the natives parity green).
 - Task 5: this addendum + the push + the patch export + the flight-102
   dispatch + the cron re-target.
+- Task 5 FACTS (the post-write execution): the first push hit a
+  non-fast-forward (the baseline bot's 9cb2cc6e "baseline: results
+  [skip ci]" landed after bfe9a675) — rebased (linear history kept),
+  pushed as 2ca0c45e; the gate wiring (the ab-paired qSweep input +
+  the b32 belt checks both directions + the EXTRA_JVM/EXTRA_ENV slots)
+  amended into the cut (f325b4e5, force-with-lease, the workflow YAML
+  validated); the dispatch tool grew the qSweep arg (202947bf); FLIGHT
+  102 DISPATCHED (204): ppPorts=false ctWindow=false pfcCache=true
+  qSweep=true on head f325b4e5 — the ON leg runs CE_QSWEEP=1 +
+  quietFuse=false, the belt asserts the qs= snapshot armed + swept>0
+  (the L185 lesson: a silent veto cannot pass). The patches: 0032 = the
+  b32 cut (f325b4e5 — the 0031 name was TAKEN by the addendum-66
+  export, renumbered), 0033 = the dispatch tooling (202947bf). Flight
+  101 (47376321645, head 5ea62490) still in_progress at the pull — the
+  404 is the logs-not-yet-exist shape, the read rides the cron.
