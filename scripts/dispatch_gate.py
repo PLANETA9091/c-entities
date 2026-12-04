@@ -17,14 +17,17 @@ ct = sys.argv[2] if len(sys.argv) > 2 else 'false'  # b23: shipped default = win
 # b24: the PFC opt-out direction (the cache-off pricing flight) rides the
 # third input; default 'true' = the shipped b24 default (env unset = ON).
 pfc = sys.argv[3] if len(sys.argv) > 3 else 'true'
+# b32: the native quiet sweep A/B (CE_QSWEEP=1 + -Dcentities.quietFuse=false
+# on both legs via the workflow's qSweep input; default false = shipped).
+qs = sys.argv[4] if len(sys.argv) > 4 else 'false'
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
     data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct
-          + '","pfcCache":"' + pfc + '"}}').encode(),
+          + '","pfcCache":"' + pfc + '","qSweep":"' + qs + '"}}').encode(),
     headers={'Authorization': f'Bearer {token()}',
              'Accept': 'application/vnd.github+json',
              'Content-Type': 'application/json'},
     method='POST')
 r = urllib.request.urlopen(req, timeout=60)
 print('dispatch status:', r.status, '(204 = accepted) ppPorts=' + pp
-      + ' ctWindow=' + ct + ' pfcCache=' + pfc)
+      + ' ctWindow=' + ct + ' pfcCache=' + pfc + ' qSweep=' + qs)
