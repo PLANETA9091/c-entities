@@ -5945,3 +5945,69 @@ Task ID appendix (addendum 60 / the b28 gate read):
 - Task 3: the belt (pfc=0/0/0 x177 runtime, FATAL >800 empty,
   isCollidable >800 empty, ct=0 x307, pp=0 x176).
 - Task 4: this addendum + the push + the patch export 0025.
+
+## Addendum 61 (b29: the apply loop's merge-verdict dispDiag frame hoist — the itemTickFlush fresh reading named the one unguarded per-visit frame of the apply loops — javap-exact +2 instructions, all local proofs green)
+- THE B29 READING (the addendum-60 NEXT: the itemTickFlush apply loop,
+  the fresh profile five's items 3.2-4.5% / mixed 3.24% / spread
+  3.16%): the method spans ~1300 source lines (9248-10542) over two
+  per-visit loops — loop A (per n rows: the verdict-mirror + the quiet
+  stamp) and loop B (per cn rows: the full tail over the core's
+  compact !TAIL_NONE list). The per-visit call-frame census:
+  loop A carries NO unguarded frame — restSectionTouched rides a
+  constant-false short-circuit (javac drops the call), isMergableMirror
+  rides the SCANCLEAN_OFF legacy branch, fullStackQuiet rides the ||
+  short-circuit, wvBelt rides 'if (WV_ON)', despawnTail rides the
+  bit-7+age gate, vec3Cached rides O_ENT_DELTA>0 + REST_GEN + the
+  DELTA_SAME gate (and is value-producing — not the hoist class).
+  loop B's frames are value-producing or rare: setFallDist behind
+  value compares, despawnTail per despawn row, stackFast/
+  mergeMaxStack/flushUpTo per scanner. THE ONE unguarded per-visit
+  frame: dispDiag(e, "merge-verdict") at the bit-5 MERGE-cadence
+  branch — the L157 lesson (the guard hoisted onto the merge-scan
+  route string, which also protects its concat) was applied to the
+  merge-scan site but NOT to the merge-verdict site.
+- THE BEFORE READING (jdk-25.0.5.1+2 javap -p -c on the
+  build.rs-compiled class, --release 17, paper-26.3 + the libraries
+  walk): itemTickFlush = 2887 instructions with EXACTLY 2 invokestatic
+  dispDiag sites — bytecode 4162 = 'merge-verdict' (UNGUARDED: the
+  bit-5 gate 'iload 21; bipush 32; iand; ifeq 5496' flows straight
+  into 'aload 24; ldc_w "merge-verdict"; invokestatic dispDiag') and
+  bytecode 4432 = 'merge-scan' (the L157 guard shape: 'getstatic
+  DISP_TRACE_ON:Z; ifeq' before the invokedynamic concat + call).
+- THE B29 CUT: the guarded hoist on the 4162 route —
+  'if (DISP_TRACE_ON) dispDiag(e, "merge-verdict");' — the same
+  proven class as b27/b28 (the callee's first statement is
+  'if (!DISP_TRACE_ON) return;'), the arg is a CONSTANT (no concat at
+  the call site — the frame cost is pure invoke + prologue + return),
+  one static read instead of a call frame per merge-verdict row when
+  the trace is off, the diagnostic path unchanged when on.
+  VOLUME HONESTY: the merge-verdict route fires per MERGE-cadence row
+  (bit 5, the L118 census ~216k verdicts per items leg) — orders of
+  magnitude below the b27/b28 quiet-arm volume (wvQuiet 24-27M/leg);
+  this is the smallest member of the hoist series so far, but it is
+  IN the named surface (the apply loop) and exactly the proven class.
+- THE JAVAP-EXACT PROOF: the AFTER diff = EXACTLY +2 instructions —
+  one (getstatic DISP_TRACE_ON:Z; ifeq 4171) pair inserted after the
+  bit-5 gate (ifeq 5496) and before 'aload 24; ldc_w "merge-verdict";
+  invokestatic dispDiag' (the call body intact at 4163-4168); a single
+  hunk, every other instruction identical (itemTickFlush 2887 ->
+  2889), the 4432 merge-scan site's pre-existing guard untouched.
+- LOCAL PROOFS ALL GREEN: the javac gate EXIT=0 (BEFORE and AFTER);
+  cargo check -p centities-module Finished; cargo test 19 passed /
+  0 failed (registered_natives_match_compiled_ce_hooks green — the
+  natives match the new compiled body).
+- NEXT: the b29 gate dispatches on this head (the default direction
+  ppPorts=false ctWindow=false pfcCache=false); the ranked surfaces
+  behind it: ttlCachedPath 4.5%, fastQuery 3.1%, the Unsafe.getObject
+  mirror floor 4.8-6.8%, AABB.intersects 5.2-6.3% — each lands only
+  on its own fresh javap-exact reading.
+
+Task ID appendix (addendum 61 / the b29 cut):
+- Task 1: the fresh javap-exact BEFORE reading (itemTickFlush: 2887
+  instructions, 2 dispDiag sites — 4162 UNGUARDED / 4432 guarded).
+- Task 2: the cut (the single-site hoist on the merge-verdict route) +
+  the javap-exact AFTER proof (+2, single hunk, 2889).
+- Task 3: the local-proof chain (javac EXIT=0 x2, cargo check
+  Finished, cargo test 19/0).
+- Task 4: this addendum + the push + the b29 gate dispatch + the
+  patch export 0026 + the read cron.

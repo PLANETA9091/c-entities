@@ -10104,7 +10104,12 @@ public final class CeHooks {
                     e.needsSync = true;
                 }
                 if ((bits & (1 << 5)) != 0) { // MERGE cadence -> exact L3 path
-                    dispDiag(e, "merge-verdict");
+                    // b29: the guarded hoist (the b27/b28 class) — the merge-verdict
+                    // route is a per-merge-verdict-row frame in the apply loop; the
+                    // callee opens with 'if (!DISP_TRACE_ON) return;' so the hoisted
+                    // guard is value-identical: one static read instead of a call
+                    // frame when the trace is off, the diagnostic unchanged when on.
+                    if (DISP_TRACE_ON) dispDiag(e, "merge-verdict");
                     // B22: vanilla's absorb writes the survivor's pickupDelay
                     // DIRECTLY (the javap merge body: pickupDelay =
                     // Math.max(this, other) — a putfield, NO setter call), so
