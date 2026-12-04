@@ -5865,3 +5865,83 @@ Task ID appendix (addendum 59 / the b28 cut):
   cargo test 19/0).
 - Task 4: this addendum + the push + the b28 gate dispatch + the patch
   export 0024.
+
+## Addendum 60 (the b28 gate read — flight 47206506896, head 116601fb: PASS 5/5, the items row reads the best ratio AND the best ON median of the default-direction series (0.222 / 21.56) — the helper-route hoist grades clean on the raw-walk twin volume; plus the cross-flight in-pair ratio table 94→98)
+- THE FLIGHT: ab-paired workflow_dispatch 47206506896, head
+  116601fb (the b28 cut — the dispatchQuietSkip quiet-route dispDiag
+  frame hoist, addendum 59), created 21:25:44Z -> completed 23:31:37Z
+  (~2h06m), SUCCESS. Direction = the shipped default (ppPorts=false
+  ctWindow=false pfcCache=false), CE_PFC_CACHE=0 on BOTH legs, the
+  same direction as flights 96/97 — the in-pair ratio lens applies.
+- THE JUDGE TABLE — AB-PAIRED-GATE: PASS 5/5 (off / on medians ->
+  ratio): items-100k 97.13/21.56 = 0.222 PASS; mobs-25k 621.72/28.47 =
+  0.046 PASS; mixed-150k 3080.08/71.58 = 0.023 PASS; spread-100k
+  458.57/45.69 = 0.100 PASS; mobs-despawn-10k 83.94/10.57 = 0.126
+  PASS, pop off=10016 on=10010 delta=6 OK. NO REGRESSION on any row:
+  items 0.222 is the BEST items ratio of the flight series and the
+  items ON 21.56 is the BEST items ON median of the default-direction
+  flights (94/96/97/98 ON items: 23.31/24.68/24.42/21.56); despawn
+  0.126 flat-in-band (94/96/97: 0.117/0.131/0.132) with the despawn ON
+  10.57 the second-best default-direction read (97's 11.55 was the
+  best); mobs 0.046 / mixed 0.023 / spread 0.100 all flat-in-band —
+  the mobs/mixed ratio drift tracks the OFF-median family drift
+  (785.07 -> 746.35 -> 798.79 -> 635.54 -> 621.72 on mobs), the
+  in-pair lens holds as the stable comparison.
+- THE BELT (the default OFF-shape, judge-graded in-flight, ZERO
+  runtime FATALs): pfc=0/0/0 on ALL 177 ON-leg hooks@ snapshots (the
+  only non-0/0/0 pfc hits sit in the YAML echo source lines 620-682 —
+  the opt-in 'armed-but-idle shape pfc=0/0/1' check text and the
+  ppPorts arm text, script source, not runtime); the isCollidable
+  bridge ABSENT beyond the boot strip (the single 'patched
+  LivingEntity.isCollidable' hit is the workflow's own grep command
+  echo); ct=0 on all 307 telemetry snapshots, pp=0 on all 176 runtime
+  snapshots (the pp=1 hits are the ppPorts arm-check echo lines); the
+  'PFC cache disabled (CE_PFC_CACHE)' assertion passed per leg (the
+  line lives in the per-leg server logs the harness greps, the console
+  carries only the check verdicts — zero FATAL echoes beyond the boot
+  strip, line >800 = empty on every probe).
+- THE CROSS-FLIGHT IN-PAIR RATIO TABLE (94/95/96/97/98 — the in-pair
+  med-on/med-off ratio per row; the OFF medians drift by runner family
+  so the ratio, not the raw median, is the stable lens):
+  items:   94=0.252  95=0.267  96=0.253  97=0.238  98=0.222 (down =
+  better; 98 the best of the series)
+  mobs:    94=0.035  95=0.022  96=0.037  97=0.043  98=0.046 (flat
+  band 0.035-0.046; the ON medians 27.36/16.26/29.56/27.36/28.47 —
+  flat too; the 95 row is the fast-family lens, not comparable)
+  mixed:   94=0.018  95=0.018  96=0.017  97=0.021  98=0.023 (flat
+  band 0.017-0.023)
+  spread:  94=0.095  95=0.068  96=0.094  97=0.107  98=0.100 (flat
+  band 0.094-0.107 around the 0.100 line)
+  despawn: 94=0.117  95=0.076  96=0.131  97=0.132  98=0.126 (flat
+  band 0.117-0.132; 98 back under the 97 read)
+  The items row is the one the b27/b28 cuts predicted to move (the
+  walk + the dispatch-quiet helper ride the ItemEntity visit volume,
+  the wvQuiet census 24-27M per items leg) and it HAS moved: 0.252 ->
+  0.222 across the two hoist cuts, monotone down through 96 -> 97 ->
+  98 (0.253 -> 0.238 -> 0.222).
+- THE B28 VERDICT: the helper-route hoist rides the raw-walk twin
+  volume (the L173 raw-walk twin calls dispatchQuietSkip per
+  ItemEntity visit; the helper's own dispDiag 'quiet' site was the
+  last per-quiet-visit call frame of the class) and the judge reads
+  CLEAN — a win on the items row, flat everywhere else, zero
+  regressions, the belt green end to end. The cut stands, nothing to
+  roll back. The two-frame hoist series (b27 walk arms + b28 helper
+  route) now covers every per-quiet-visit dispDiag site; the
+  remaining dispDiag sites (the rev-exit arm, the verbose routes)
+  are NOT per-visit volume and stay untouched.
+- NEXT: the b29 surface = itemTickFlush (the apply loop; the fresh
+  profile five: items 3.2-4.5% / mixed 3.24% / spread 3.16%) — its
+  own fresh javap-exact reading first, the guarded-hoist class lands
+  only if the bytecode supports a value-identical cut; the deeper
+  top-10 rows (Unsafe.getObject mirror floor 4.8-6.8%,
+  AABB.intersects 5.2-6.3%, ttlCachedPath 4.5%, fastQuery 3.1%) stay
+  ranked behind it.
+
+Task ID appendix (addendum 60 / the b28 gate read):
+- Task 1: the flight-98 log pull (pull_run_logs.py 47206506896 ->
+  work/logs/g58/28gate-paired.log 1.13MB).
+- Task 2: the judge table extraction (the LAST AB-PAIRED-GATE
+  occurrence; PASS 5/5 + pop delta=6 OK).
+- Task 3: the belt (pfc=0/0/0 x177 runtime, FATAL >800 empty,
+  isCollidable >800 empty, ct=0 x307, pp=0 x176).
+- Task 4: this addendum + the push + the patch export 0025.
