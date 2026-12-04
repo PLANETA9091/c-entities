@@ -38,6 +38,9 @@ fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     s.insert(("nativeItemTick", "(II[J[I[DI[I[D[I[D[I[II[J[II)I"));
     // B21: the kernel verdict walk — the walk-verdict precompute (doc 66).
     s.insert(("nativeWalkPrep", "(I[J[I[I[IIIIIIII)I"));
+    // WAVE15.1 (b32): the native quiet sweep — the cohort's body on the
+    // rayon pool; the report list feeds the Java tail.
+    s.insert(("nativeQuietSweep", "([Lnet/minecraft/world/entity/Entity;[J[F[I[ILjava/lang/Class;Ljava/lang/Class;[I[II)I"));
     // i0-b v3: the in-process merge scan (one crossing per scan at the
     // loop B's timing; the candidates fill in the vanilla order)
     s.insert(("nativeMergeScan", "(IDDDDDJ[J)I"));

@@ -2387,6 +2387,11 @@ public final class CeHooks {
                 + " wl=" + walkLvlCaptures + "/" + walkLvlSkips + "/" + (WALK_LVL_ON ? 1 : 0)
                 + " wv=" + wvPreps + "/" + wvQuiet + "/" + wvFast + "/" + wvOvf
                 + "/" + (WV_ON ? 1 : 0)
+                // b32: the native quiet sweep — swept/delta/despawn/belt/dead
+                // + the arm bit (the kill switch CE_QSWEEP).
+                + " qs=" + quietSwept + "/" + quietSweepDelta + "/" + quietSweepDesp
+                + "/" + quietSweepBeltNative + "/" + quietSweepDead
+                + "/" + (CE_QSWEEP ? 1 : 0)
                 + " ttlDecl=" + ttlDeclChunk + "/" + ttlDeclSeen + "/" + ttlDeclSe
                 + "/" + ttlDeclTrk + "/" + ttlDeclInterp + "/" + ttlDeclHard
                 + "/" + ttlDeclSync
@@ -9262,6 +9267,128 @@ public final class CeHooks {
         }
     }
 
+    // ==================================================================
+    // b32 (WAVE15.1): THE NATIVE QUIET SWEEP — the cohort's per-tick body
+    // (the tickCount/totalEntityAge/age bumps + the gates) executes on the
+    // native rayon pool via JNI field access; Java keeps ONLY the two
+    // player-visible bodies (the friction delta via vec3Cached, the despawn
+    // tail via despawnTail) on the report list, run at the sweep's own
+    // position in the sweep's slot order — the exact quietPass order.
+    // EXACTNESS: native reads the live fields every item every tick (no
+    // counter caches — no invalidation protocol over the Java-side quiet
+    // exits); the gates carry the SAME post-bump operands quietPass reads;
+    // the despawn fire skips the native belt arm (the continue semantics)
+    // and the tail replicates the catch fall-through (the belt arm on
+    // failure, the bit clear on success). The RM_BIT/not-an-item arm
+    // clears the bit natively (the last-seen-id license: a fresh occupant
+    // pays one class check; the registration choke points clear the bit
+    // BEFORE the rebind).
+    // Kill switch: CE_QSWEEP=1 (env, default OFF — quietPass serves). Any
+    // native veto (rc != 0) falls back to quietPass() for the tick.
+    // ==================================================================
+    public static final boolean CE_QSWEEP = "1".equals(System.getenv("CE_QSWEEP"));
+    // the b32 sweep counters (the belt print: the qs= segment).
+    public static long quietSwept = 0, quietSweepDelta = 0, quietSweepDesp = 0,
+            quietSweepBeltNative = 0, quietSweepDead = 0;
+    // the report scratch — sized to the ARENA (the reports per sweep never
+    // exceed the seen slots); allocated once on the first armed sweep.
+    private static int[] QS_REPORTS;
+    private static final int[] QS_OUT = new int[8];
+
+    private static native int nativeQuietSweep(Entity[] arena, long[] dq,
+            float[] quietFr, int[] rmBit, int[] arenaId,
+            Class<?> entityCls, Class<?> itemCls,
+            int[] reports, int[] out, int flags);
+
+    /** b32: the armed sweep — the native crossing + the Java tail. Any
+     *  failure path lands on quietPass() (the exact old shape). */
+    private static void quietSweepNative() {
+        long[] dq = DS_QUIET;
+        if (dq == null) {
+            quietPass();
+            return;
+        }
+        if (QS_REPORTS == null) {
+            QS_REPORTS = new int[AMASK + 1];
+        }
+        // flags bit0 = the delta arm (O_ENT_DELTA > 0 && U != null), bit1 =
+        // the despawn-rate arm (the fid resolves at the native boot; a
+        // failure vetoes the whole sweep -> quietPass).
+        int flags = (O_ENT_DELTA > 0 && U != null ? 1 : 0) | 2;
+        int rc = nativeQuietSweep(ARENA, dq, QUIET_FR, RM_BIT, ARENA_ID,
+                net.minecraft.world.entity.Entity.class,
+                net.minecraft.world.entity.item.ItemEntity.class,
+                QS_REPORTS, QS_OUT, flags);
+        if (rc != 0) {
+            quietPass();
+            return;
+        }
+        quietSwept += QS_OUT[1];
+        quietSweepDelta += QS_OUT[2];
+        quietSweepDesp += QS_OUT[3];
+        quietSweepBeltNative += QS_OUT[4];
+        quietSweepDead += QS_OUT[6];
+        int repN = QS_OUT[5];
+        if (repN > 0) {
+            quietTailApply(repN);
+        }
+    }
+
+    /** b32: the Java tail — the reported slots, in the sweep's slot order.
+     *  The delta clause is VERBATIM quietPass's body (the same gate
+     *  re-evaluated on the field-applied state); the despawn arm is
+     *  VERBATIM quietPass's try/catch (the success clears the bit, the
+     *  failure falls to the belt arm — the exact fall-through order). */
+    private static void quietTailApply(int repN) {
+        long[] dq = DS_QUIET;
+        for (int i = 0; i < repN; i++) {
+            int rep = QS_REPORTS[i];
+            int slot = rep >>> 2;
+            int flags = rep & 3;
+            Object o = ARENA[slot];
+            if (!(o instanceof ItemEntity e)) {
+                continue; // native pre-checked; defensive twin of arm 1
+            }
+            if ((flags & 2) != 0) {
+                // the open-tick friction decay — quietPass's delta clause
+                // verbatim (the gate re-evaluated on the SAME operands).
+                float qf = QUIET_FR != null ? QUIET_FR[slot] : 1.0f;
+                if (qf != 1.0f && ((e.tickCount + ARENA_ID[slot]) & 3) == 0
+                        && O_ENT_DELTA > 0 && U != null) {
+                    Object dv = U.getObject(e, O_ENT_DELTA);
+                    if (dv instanceof net.minecraft.world.phys.Vec3 v3) {
+                        double ndx = v3.x * qf;
+                        double ndz = v3.z * qf;
+                        if (ndx != v3.x || ndz != v3.z) {
+                            U.putObject(e, O_ENT_DELTA,
+                                    vec3Cached(slot, ndx, v3.y, ndz));
+                        }
+                    }
+                }
+            }
+            if ((flags & 1) != 0) {
+                // the despawn tail — quietPass's arm verbatim: the success
+                // clears the bit and counts, the failure falls through to
+                // the belt arm (the catch fall-through, the exact order).
+                boolean ok = false;
+                try {
+                    despawnTail(e);
+                    quietDespawns++;
+                    ok = true;
+                } catch (Throwable tf) {
+                    // event/discard trouble: stay quiet (vanilla's failure
+                    // mode is the same throw)
+                }
+                if (ok) {
+                    if (dq != null) dq[slot >> 6] &= ~(1L << (slot & 63));
+                } else if ((e.tickCount & 255) == 0) {
+                    if (dq != null) dq[slot >> 6] &= ~(1L << (slot & 63));
+                    quietBelt++;
+                }
+            }
+        }
+    }
+
     public static void itemTickFlush(Level level) {
         int n = ibN;
         int fn = fastN; // B22: the fast-row lane drains with the batch
@@ -9310,7 +9437,16 @@ public final class CeHooks {
             long gt = level.getLevelData().getGameTime();
             if (QUIET_LAST_TICK != gt) {
                 QUIET_LAST_TICK = gt;
-                quietPass();
+                if (CE_QSWEEP) {
+                    // b32 (wave15.1): the NATIVE quiet sweep — the cohort's
+                    // per-tick body off the server thread. Any veto (rc != 0:
+                    // the boot init failure, the worker attach failure, the
+                    // shape mismatch) falls back to quietPass() for this
+                    // tick — the exact old path, the bisect shape preserved.
+                    quietSweepNative();
+                } else {
+                    quietPass();
+                }
             }
         }
         // L119b NOTE (the skipped-flush boundary): the n==0 flushes (the

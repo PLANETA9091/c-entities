@@ -6429,3 +6429,121 @@ Task ID appendix (addendum 66 / the architecture hunt):
 - Task 3: the wave15 design + the honest wall statement.
 - Task 4: this addendum + the push + the cron re-target (the next
   session reads flight 101, then starts wave15.1).
+
+Task ID: 29 addendum 67 — WAVE15.1 SLICE 1 LANDED: THE NATIVE QUIET
+  SWEEP (b32) — the user's order executed in-session ("do it now, fully,
+  no carry-over"): the addendum-66 NEXT implemented end to end in ONE
+  session, all proofs green, the gate dispatches on this head.
+- THE ANSWER (the death point, from addendum 66, restated for the reply):
+  with the module armed, TPS first dies at mixed-150k = TPS 14.70
+  (68.01ms) on the 2-vCPU gate-runner family; spread-100k rides the line
+  (19.45); items-100k / mobs-25k / despawn-10k hold 20.00. The module
+  moved vanilla's own death point (~10-25k) to ~150k. The honest wall
+  stands: the ~20ms vanilla floor keeps mixed-150k on 2 vCPU under 20 TPS
+  by module-side changes alone; the multi-core production hosts are the
+  wave15 target.
+- THE ARCHITECTURE CUT (b32 = wave15.1 slice 1): the quiet cohort's
+  per-tick body LEAVES the server thread. The cohort executes today in
+  one of two Java places: the walk's fused arm (CE_QUIET_FUSE, default)
+  or quietPass() (quietFuse=false, the bisect shape, ~2ms/tick serial at
+  the 100k-item scale). b32 arms CE_QSWEEP=1 + quietFuse=false: at the
+  EXACT quietPass position (itemTickFlush entry, the L161a gameTime
+  gate, ONE JNI crossing per real server tick — the contract stands)
+  the body runs on the native rayon pool (the flush phase-2 pool
+  precedent): per quiet item the workers JNI-read the four live fields
+  (Entity.tickCount / Entity.totalEntityAge / ItemEntity.age /
+  ItemEntity.despawnRate — all "I", javap 26.3, despawnRate private =
+  the VH license), compute the decision in the PURE CORE (qs_item), and
+  JNI-write the three +1 counters. Java keeps ONLY the two
+  player-visible bodies on the report list (bit1 = the friction delta
+  via vec3Cached — the Java-side cache; bit0 = the despawn tail via
+  despawnTail — the vanilla discard), run in the sweep's slot order at
+  the sweep's position, the delta-then-despawn order and the
+  catch-fall-through belt arm VERBATIM quietPass's.
+- THE EXACTNESS CONTRACT: (1) NO native counter caches — the fields are
+  read live every item every tick, so no invalidation protocol over the
+  Java-side quiet exits (the probes, the re-verdicts, the applier
+  resets) is needed — exact by construction; (2) the gates carry the
+  SAME post-bump operands (the delta gate qf!=1.0 && ((tc+id)&3)==0 &&
+  the arm flags; the despawn gate ag>=rate — the >= of quietPass 9246;
+  the belt gate (tc&255)==0, skipped on despawn fire = the continue);
+  (3) the RM_BIT/not-an-item dead-skip arm clears the bit with the
+  last-seen-id license (a quiet slot's occupant can only change through
+  probeAdd/probeRemove — the quietClearSlot callers clear BEFORE the
+  rebind — so a fresh id pays one class check, the steady state pays
+  none); (4) the kill switch: CE_QSWEEP=1 env (default OFF), any veto
+  (rc != 0: the boot init failure, the worker attach failure, the ARENA
+  identity mismatch) falls back to quietPass() for that tick — the
+  exact old path preserved; (5) the wv consult and the walk body are
+  UNTOUCHED (the b27/b31 discipline trivially holds — no walk diff).
+- THE PROOFS, ALL GREEN: cargo check Finished; cargo test 21 passed /
+  0 failed (19 + the TWO new pure-core twins: qs_item_twin_vs_quietpass_
+  reference — 20000 randomized vectors against the INDEPENDENT quietPass
+  transcription, every arm asserted; qs_item_edge_cases — the belt
+  rollover 255->256, the despawn >= boundary ag==rate, the delta phase
+  (tc+id)&3, the qf=1.0 veto, the double-fire report word (slot<<2 |
+  delta<<1 | despawn), the rm arm, the packing round-trip);
+  registered_natives_match_compiled_ce_hooks green (the new
+  nativeQuietSweep descriptor in BOTH sides). THE JAVAP-EXACT PROOF:
+  BEFORE (HEAD 5ea62490) and AFTER compiled --release 17 (both
+  JAVAC_EXIT=0), javap -c -p full-class diff -> the MNEMONIC-ONLY diff
+  (the b31 discipline: offsets/numeric operands/#N stripped, the script
+  scripts/b32_mnemonic.py) = EXACTLY 5 hunks, ZERO renumbering noise:
+  [1+2] the hooks@ print's qs= segment (5 counter getstatics + the
+  CE_QSWEEP arm bit + the makeConcatWithConstants signature growth) —
+  the belt observability; [3] +253 lines = the NEW METHODS
+  (quietSweepNative + quietTailApply) — pure additions; [4] the CALL
+  SITE: getstatic CE_QSWEEP; ifeq; invokestatic quietSweepNative; goto;
+  invokestatic quietPass — EXACTLY the if/else insertion, the quietPass
+  fall-through intact; [5] +22 lines = the static initializer's field
+  inits (the env read + the 5 counters + the QS_OUT newarray). The walk,
+  the dispatch, the flush drain: ZERO instruction changes.
+- THE JNI PLUMBING (new patterns, named honestly): the worker threads
+  attach to the JVM ONCE (AttachCurrentThreadAsDaemon, daemon, the
+  thread_local env latch — rayon workers persist); the ARENA array and
+  the ItemEntity class ride global refs created at the boot-once ctx
+  init (the IsSameObject sanity gate per call); the field ids resolve
+  once (GetFieldID, process-global); the per-worker local refs are
+  DeleteLocalRef'd per item (no table growth); the UnsafeCell last-id
+  cache is licensed by the chunk-disjoint slot partition (the word
+  chunks partition the slot space); the QS_REPORTS scratch is sized to
+  the ARENA (the reports per sweep never exceed the seen slots).
+- THE HONEST COST MODEL (stated BEFORE the flight): per quiet item the
+  sweep pays ~9 JNI hops (elem + 4 reads + 3 writes + delref) vs
+  quietPass's ~5 plain Java ops — the sweep is MORE expensive per item
+  on ONE thread; the win is the PARALLELISM (the wave14 executor
+  arithmetic): on the 2-vCPU gate runner the expected reading is a WASH
+  to slightly positive (the workers share the server core), on 8-16
+  core production hosts the expected win is ~1-2ms/tick at the 150k
+  scale (the quiet cohort leaves the server thread entirely) — the
+  gate-runner numbers stay the CONSERVATIVE bound; the judge compares
+  RATIOS (med-on <= 1.05x med-off) and the sweep moves the mixed ratio
+  by <0.001 — the flight verifies the parity, the pop judge guards the
+  cohort identity, the qs= belt segment makes the swept/delta/despawn/
+  belt/dead counts observable per leg.
+- NEXT: the flight-101 read (the b31 gate, run 47376321645 — the pull
+  hit the GitHub API slowness this session; the read lands with the
+  flight-102 read) + the flight-102 verdict on this head; wave15.1
+  slice 2 = the ordered dispatch hand-off (15.2: the walk iterates ONLY
+  the dispatch visits — the wv verdict array is the substrate, the
+  sweep arms the cohort mirrors natively); the ranked cuts
+  (fastQuery 3.1%, ttlCachedPath's own class, the Unsafe.getObject
+  floor, AABB.intersects) continue BEHIND wave15 per the user's order.
+
+Task ID appendix (addendum 67 / the b32 cut):
+- Task 1: the flight-101 read attempt + the background pull (the API
+  slowness named; the read rides the next session if the pull stays
+  empty).
+- Task 2: the wave15.1 feasibility read (the store/exec/JNI/twin
+  surfaces: n_prep's verdict machinery, quietPass's body, the ARENA/
+  DS_QUIET/ARENA_ID/QUIET_FR declarations, the despawnRate javap, the
+  quietClearSlot caller census, the rayon precedent, the JNI helper
+  inventory of jvmti-bindings 2.3.0).
+- Task 3: the b32 implementation (itemcore.rs: the pure core + the JNI
+  layer + the tests; lib.rs: the registration; natives_parity.rs: the
+  Rust-side descriptor; CeHooks.java: CE_QSWEEP + the call site +
+  quietSweepNative + quietTailApply + the qs= belt segment).
+- Task 4: the proofs (cargo check/test 21 green, the javap-exact
+  mnemonic diff = 5 real hunks, the natives parity green).
+- Task 5: this addendum + the push + the patch export + the flight-102
+  dispatch + the cron re-target.

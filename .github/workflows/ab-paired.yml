@@ -20,6 +20,10 @@ on:
         description: "true = both legs get CE_PFC_CACHE=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b24 pushFlags chunk-flag cache; default false = the var not set = the shipped b26 default OFF — the flight-graded verdict: the cache taxed the mob-heavy ON legs, the opt-out flight 46920711901 read mobs 0.022 / spread 0.068 / despawn 0.076, the best rows of the campaign)"
         required: false
         default: 'false'
+      qSweep:
+        description: "true = the b32 native quiet sweep arms on BOTH legs (CE_QSWEEP=1 via the EXTRA_ENV slot + -Dcentities.quietFuse=false via the EXTRA_JVM slot — identical argv/env keeps the pairing honest; the OFF leg never loads the module so both are inert there; default false = the shipped quietPass/fused-arm behavior)"
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -70,6 +74,7 @@ jobs:
           CE_PP_PORTS: ${{ github.event.inputs.ppPorts || 'false' }}
           CE_CT_WINDOW_INPUT: ${{ github.event.inputs.ctWindow || 'false' }}
           CE_PFC_INPUT: ${{ github.event.inputs.pfcCache || 'true' }}
+          CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
           # single-sample 1.057 vs margin 1.05 — profiles proved the module
@@ -128,6 +133,15 @@ jobs:
             # dispatch layer's cost. Default false = the shipped b21 policy.
             EJVM=""
             if [ "${CE_PP_PORTS:-false}" = "true" ]; then EJVM="-Dcentities.ppPorts=true"; fi
+            # b32 (wave15.1) — the native quiet sweep A/B: the sweep arms via
+            # CE_QSWEEP=1 (the EXTRA_ENV slot on BOTH legs) and the cohort
+            # switches to the sweep-mode shape via -Dcentities.quietFuse=false
+            # (the EXTRA_JVM argv slot on BOTH legs — identical argv/env, the
+            # pairing rule). The OFF leg never loads the module, so both are
+            # inert there; the paired delta IS the native sweep's effect.
+            # Default false = the shipped quietPass/fused-arm behavior.
+            QENV=""
+            if [ "${CE_QSWEEP_INPUT:-false}" = "true" ]; then QENV="CE_QSWEEP=1"; EJVM="$EJVM -Dcentities.quietFuse=false"; fi
             # addendum 51 — the CE_CT_WINDOW A/B, the b23 default: the switch
             # is System.getenv-read inside the module, so it cannot ride the
             # EXTRA_JVM argv slot — it goes through the run-baseline.sh
@@ -163,7 +177,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT='3000' XMX='8G' \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -240,6 +254,24 @@ jobs:
                     grep -q "PFC cache disabled (CE_PFC_CACHE)" "$LOG" || { echo "FATAL: PFC opt-out NOT honored (r$r $SC)"; grep "PFC" "$LOG" | tail -3; exit 1; }
                     grep -q "patched LivingEntity.isCollidable" "$LOG" && { echo "FATAL: PFC bridge armed with the cache off (r$r $SC)"; exit 1; }
                     grep "hooks@" "$LOG" | tail -1 | grep -q "pfc=0/0/0" || { echo "FATAL: pfc counters dirty with the cache off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b32 — the qSweep belt, both directions judge-graded: the
+                  # opt-in flight (qSweep=true -> CE_QSWEEP=1 +
+                  # -Dcentities.quietFuse=false) asserts the qs= snapshot
+                  # with a non-zero swept count (a silent veto kept
+                  # quietPass behind a PASS once-shaped failure — the L185
+                  # lesson) and the arm bit 1; the default flight
+                  # (qSweep=false) asserts the arm bit 0 (the shipped
+                  # quietPass/fused-arm behavior, the counters flat).
+                  if [ "${CE_QSWEEP_INPUT:-false}" = "true" ]; then
+                    QSSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "qs=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]")
+                    case "$QSSNAP" in
+                      qs=0/*) echo "FATAL: the b32 sweep never swept (r$r $SC snap=$QSSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
+                      qs=*/1) : ;;
+                      *) echo "FATAL: qs= snapshot wrong/unarmed (r$r $SC snap=$QSSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
+                    esac
+                  else
+                    grep "hooks@" "$LOG" | tail -1 | grep -q "qs=0/0/0/0/0/0" || { echo "FATAL: qs counters dirty with the sweep off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                 fi
               done

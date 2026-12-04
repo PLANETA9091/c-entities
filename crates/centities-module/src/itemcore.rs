@@ -2525,6 +2525,545 @@ unsafe fn n_prep_impl(
     0
 }
 
+// ============================================================================
+// WAVE15.1 (b32): THE NATIVE QUIET SWEEP — quietPass's per-tick body in Rust.
+//
+// The quiet cohort (DS_QUIET, the arena-keyed bitset) today executes its
+// per-tick body (the tickCount/totalEntityAge/age bumps, the open-tick
+// friction delta, the despawn gate, the 256-tick belt clear) in ONE of two
+// Java places: the walk's fused arm (CE_QUIET_FUSE, the default) or the
+// quietPass() bitset sweep (quietFuse=false, the bisect shape). Both run on
+// the server thread, serially. The mixed-150k decomposition (addendum 66)
+// put the walk's quiet arm inside the 10.03% walk-self and quietPass at
+// ~2ms/tick at the 100k-item scale.
+//
+// THE ARCHITECTURE CHANGE: the cohort's body moves OFF the server thread
+// into the native executor (the wave14 pattern): ONE JNI crossing per real
+// server tick (the contract stands — the crossing REPLACES quietPass's
+// position at itemTickFlush entry), inside it the roster sweep runs on the
+// rayon worker pool (the flush phase-2 pool, the same precedent), and the
+// per-item body executes natively via JNI field access on the entity
+// objects. Java keeps ONLY the two bodies that are player-visible logic:
+// the friction delta (vec3Cached — a Java-side cache) and the despawn tail
+// (despawnTail — the vanilla discard). Both ride the report list, in the
+// sweep's slot order, at the sweep's own position (pre-flush) — the exact
+// quietPass order.
+//
+// EXACTNESS CONTRACT (bit-exact vs quietPass, quietFuse=false shape):
+// * the counters: native READS the live fields every item every tick
+//   (JNI GetIntField — the same reads VH/plain fields do) and writes +1
+//   (SetIntField). NO native counter caches — a cache would need an
+//   invalidation protocol over every Java-side quiet-exit (the probes, the
+//   dispatch re-verdicts, the applier resets); reading is cheap and exact
+//   by construction. tickCount/totalEntityAge are Entity fields, age and
+//   despawnRate are ItemEntity fields (javap 26.3: all four are ints; the
+//   despawnRate is private — JNI ignores access, the same license
+//   VH_DESPAWN_RATE.getInt carries).
+// * the gates: the delta gate is (post-bump tc + true id) & 3 == 0 &&
+//   qf != 1.0f && the delta-arm flags (O_ENT_DELTA > 0 && U != null, the
+//   boot constants passed as bits); the despawn gate is post-bump age >=
+//   the live despawnRate field (the >= of quietPass line 9246); the belt
+//   gate is (post-bump tc & 255) == 0. The operands are the SAME values
+//   quietPass reads (the post-bump field values), the order is the SAME
+//   (delta clause -> despawn gate -> belt arm).
+// * the reports: bit0 = the despawn tail, bit1 = the delta clause; the
+//   tail runs delta-then-despawn per slot (the quietPass order), the
+//   despawn success clears the bit + counts quietDespawns, the failure
+//   falls to the tail's own belt arm (tc & 255) — the catch fall-through
+//   of quietPass verbatim. The belt clear for despawn-fired items is
+//   SKIPPED natively (the continue semantics).
+// * the RM_BIT/instanceof arm: quietPass arm 1 (rm==1 or not an
+//   ItemEntity) clears the bit and runs nothing else. Native replicates:
+//   RM_BIT from the region read (bit-exact), and the class identity via
+//   the last-seen-id cache: a quiet slot's occupant can only change
+//   through probeAdd/probeRemove (the registration choke points — the
+//   quietClearSlot callers clear the bit BEFORE the rebind), so a fresh
+//   id on a visited slot = a fresh occupant = one GetObjectClass +
+//   IsSameObject check; the steady state pays zero class hops. A failed
+//   check = the dead-skip arm, bit-exact.
+// * the kill switch: CE_QSWEEP=1 (env, default OFF — quietPass serves);
+//   any native veto (rc != 0: the init failure, the attach failure, the
+//   shape mismatch) falls back to quietPass() for that tick — the exact
+//   old path, the bisect shape preserved.
+// ============================================================================
+
+/// The report-word layout: (slot << 2) | bit1 = the delta clause |
+/// bit0 = the despawn tail. Slots are arena indices (< 1<<20), so the
+/// word fits i32 with two flag bits to spare.
+#[inline]
+pub fn qs_report(slot: usize, delta: bool, despawn: bool) -> i32 {
+    ((slot as i32) << 2)
+        | (if delta { 2 } else { 0 })
+        | (if despawn { 1 } else { 0 })
+}
+
+/// WAVE15.1 PURE CORE: one quiet item's sweep decision — the Rust twin of
+/// quietPass's per-slot body (CeHooks.quietPass lines 9211-9259, the
+/// quietFuse=false shape). `inp` carries exactly what the JNI layer reads
+/// for the slot; the output carries the new counter values, the report
+/// word and the belt decision. Unit-tested against the transcribed
+/// reference below — the transport (the JNI hops, the word write-back)
+/// is belt-verified by the gate flight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QsItemIn {
+    pub slot: usize,
+    /// ARENA_ID[slot] — the true entity id (the delta gate's id term).
+    pub id: i32,
+    /// the live fields PRE-bump (JNI GetIntField).
+    pub tc: i32,
+    pub tea: i32,
+    pub ag: i32,
+    /// the live despawnRate field (JNI GetIntField).
+    pub rate: i32,
+    /// QUIET_FR[slot] (1.0 when the array is absent — quietPass's guard).
+    pub qf: f32,
+    /// RM_BIT[slot].
+    pub rm: i32,
+    /// O_ENT_DELTA > 0 && U != null — the boot constants as one bit.
+    pub delta_armed: bool,
+    /// the despawn-rate fid resolved at boot (else the gate never fires —
+    /// the native veto covers the total-failure case, this is the shape).
+    pub rate_armed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QsItemOut {
+    pub tc: i32,
+    pub tea: i32,
+    pub ag: i32,
+    /// Some(report word) when the tail must run at this slot.
+    pub report: Option<i32>,
+    /// true = clear the DS_QUIET bit (the 256-tick belt arm).
+    pub belt_clear: bool,
+    /// true = the RM_BIT/not-an-item arm: clear the bit, run nothing.
+    pub dead_skip: bool,
+}
+
+pub fn qs_item(inp: QsItemIn) -> QsItemOut {
+    // quietPass arm 1: removed (or not an item — the dead-skip arm): the
+    // bit clears, nothing else runs.
+    if inp.rm == 1 {
+        return QsItemOut {
+            tc: inp.tc,
+            tea: inp.tea,
+            ag: inp.ag,
+            report: None,
+            belt_clear: false,
+            dead_skip: true,
+        };
+    }
+    let tc = inp.tc.wrapping_add(1);
+    let tea = inp.tea.wrapping_add(1);
+    let ag = inp.ag.wrapping_add(1);
+    // the open-tick friction decay: quietPass's gate is
+    //   qf != 1.0f && ((e.tickCount + ARENA_ID[slot]) & 3) == 0
+    //   && O_ENT_DELTA > 0 && U != null
+    // with e.tickCount = the POST-bump value (= tc here).
+    let delta = inp.delta_armed
+        && inp.qf != 1.0f32
+        && (tc.wrapping_add(inp.id)) & 3 == 0;
+    // the despawn gate: quietPass's try { if (e.age >= rate) { despawnTail;
+    // live &= ~bit; quietDespawns++; continue; } } catch {} — the FIRE is
+    // decided here (the report), the belt arm is skipped (the continue),
+    // and the success/failure split lands in the Java tail.
+    let despawn = inp.rate_armed && ag >= inp.rate;
+    // the belt arm: quietPass's if ((e.tickCount & 255) == 0) — the
+    // post-bump tc, skipped exactly when the despawn gate fired.
+    let belt_clear = !despawn && (tc & 255) == 0;
+    let report = if delta || despawn {
+        Some(qs_report(inp.slot, delta, despawn))
+    } else {
+        None
+    };
+    QsItemOut {
+        tc,
+        tea,
+        ag,
+        report,
+        belt_clear,
+        dead_skip: false,
+    }
+}
+
+// ---- the sweep context: the boot-resolved handles (one-time init) ----
+
+/// The JVM-wide sweep handles: the global refs (the ARENA array, the two
+/// classes) and the field ids (Entity.tickCount/totalEntityAge,
+/// ItemEntity.age/despawnRate — all "I", javap 26.3). Raw JNI handles are
+/// process-global constants once created; the wrapper is the Send/Sync
+/// license for the rayon workers (the SAME license the flush phase-2
+/// carries for its store handles).
+struct QsCtx {
+    vm: *mut jni::JavaVM,
+    arena: jni::jobject,      // the global ref of ARENA (static final — stable)
+    item_cls: jni::jobject,   // the global ref of ItemEntity.class
+    fid_tc: jni::jfieldID,
+    fid_tea: jni::jfieldID,
+    fid_age: jni::jfieldID,
+    fid_rate: jni::jfieldID,
+    /// the last-seen entity id per ARENA slot — the class-identity license:
+    /// a visited slot whose id differs from the last-seen one is a FRESH
+    /// occupant (the registration choke points clear the bit before the
+    /// rebind), so the worker class-checks once and re-arms the cache.
+    /// UnsafeCell: the sweep chunks own DISJOINT slot ranges (the word
+    /// chunks partition the slot space), so the concurrent writes never
+    /// collide — the Sync impl is licensed by that partition.
+    last_id: std::cell::UnsafeCell<Vec<i32>>,
+}
+unsafe impl Send for QsCtx {}
+unsafe impl Sync for QsCtx {}
+
+static QS_CTX: std::sync::Mutex<Option<std::sync::Arc<QsCtx>>> =
+    std::sync::Mutex::new(None);
+/// The permanent veto latch: a failed boot init (a missing field, a
+/// failed global ref) retires the sweep for the process — quietPass
+/// serves from then on (the exact old path).
+static QS_DEAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The per-worker JNIEnv latch: rayon workers persist, so each attaches
+/// to the JVM exactly once (as a daemon) and reuses the env forever.
+fn qs_worker_env(vm: *mut jni::JavaVM) -> Option<JniEnv> {
+    thread_local! {
+        static WENV: std::cell::Cell<*mut jni::JNIEnv> =
+            const { std::cell::Cell::new(std::ptr::null_mut()) };
+    }
+    WENV.with(|c| {
+        let cur = c.get();
+        if !cur.is_null() {
+            return Some(unsafe { JniEnv::from_raw(cur) });
+        }
+        unsafe {
+            let attach = (**vm).AttachCurrentThreadAsDaemon;
+            let mut p: *mut std::ffi::c_void = std::ptr::null_mut();
+            if attach(vm, &mut p, std::ptr::null_mut()) != jni::JNI_OK || p.is_null() {
+                return None;
+            }
+            let env = p as *mut jni::JNIEnv;
+            c.set(env);
+            Some(JniEnv::from_raw(env))
+        }
+    })
+}
+
+/// The out-array indices (packed into the QS_OUT int[8] the caller owns).
+#[allow(dead_code)]
+pub const QS_OUT_SWEPT: usize = 1;
+#[allow(dead_code)]
+pub const QS_OUT_DELTA: usize = 2;
+#[allow(dead_code)]
+pub const QS_OUT_DESPAWN: usize = 3;
+#[allow(dead_code)]
+pub const QS_OUT_BELT: usize = 4;
+#[allow(dead_code)]
+pub const QS_OUT_REPORTS: usize = 5;
+#[allow(dead_code)]
+pub const QS_OUT_DEAD: usize = 6;
+#[allow(dead_code)]
+pub const QS_OUT_SEEN: usize = 7;
+
+/// The per-chunk sweep result (the parallel fold unit).
+struct QsChunk {
+    reports: Vec<i32>,
+    swept: u64,
+    delta: u64,
+    despawn: u64,
+    belt: u64,
+    dead: u64,
+    seen: u64,
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn n_quiet_sweep_impl(
+    env: *mut jni::JNIEnv,
+    arena: jni::jobjectArray,
+    dq: jni::jlongArray,
+    quiet_fr: jni::jfloatArray,
+    rm_bit: jni::jintArray,
+    arena_id: jni::jintArray,
+    entity_cls: jni::jclass,
+    item_cls: jni::jclass,
+    reports: jni::jintArray,
+    out: jni::jintArray,
+    flags: i32,
+) -> i32 {
+    if QS_DEAD.load(std::sync::atomic::Ordering::Relaxed) {
+        return -1;
+    }
+    if arena.is_null() || dq.is_null() || rm_bit.is_null() || arena_id.is_null()
+        || reports.is_null() || out.is_null()
+    {
+        return -1;
+    }
+    let e = JniEnv::from_raw(env);
+    let raw = e.raw();
+    let vt = *raw;
+
+    // ---- the context: boot-once (the global refs + the field ids) ----
+    let ctx = {
+        let mut g = match QS_CTX.lock() {
+            Ok(g) => g,
+            Err(_) => return -1,
+        };
+        if let Some(c) = g.as_ref() {
+            // the ARENA is a static final array — the IsSameObject check is
+            // a one-hop sanity gate per call; a mismatch (never expected)
+            // retires the sweep honestly.
+            if !e.is_same_object(c.arena, arena as jni::jobject) {
+                drop(g);
+                QS_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            }
+            c.clone()
+        } else {
+            // the field ids: Entity.tickCount/totalEntityAge ("I"), the
+            // ItemEntity.age/despawnRate ("I" — javap 26.3; despawnRate is
+            // private: JNI ignores access, the VH license).
+            let ent_g = e.new_global_ref(entity_cls as jni::jobject);
+            let item_g = e.new_global_ref(item_cls as jni::jobject);
+            let arena_g = e.new_global_ref(arena as jni::jobject);
+            if ent_g.is_null() || item_g.is_null() || arena_g.is_null() {
+                drop(g);
+                QS_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            }
+            let (Some(f_tc), Some(f_tea)) = (
+                e.get_field_id(entity_cls, "tickCount", "I"),
+                e.get_field_id(entity_cls, "totalEntityAge", "I"),
+            ) else {
+                drop(g);
+                QS_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            };
+            let (Some(f_age), Some(f_rate)) = (
+                e.get_field_id(item_cls, "age", "I"),
+                e.get_field_id(item_cls, "despawnRate", "I"),
+            ) else {
+                drop(g);
+                QS_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            };
+            let Ok(vm) = e.get_java_vm() else {
+                drop(g);
+                QS_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            };
+            let n_slots = ((*vt).GetArrayLength)(raw, arena as jni::jobject) as usize;
+            let c = std::sync::Arc::new(QsCtx {
+                vm,
+                arena: arena_g,
+                item_cls: item_g,
+                fid_tc: f_tc,
+                fid_tea: f_tea,
+                fid_age: f_age,
+                fid_rate: f_rate,
+                last_id: std::cell::UnsafeCell::new(vec![0i32; n_slots.max(1)]),
+            });
+            *g = Some(c.clone());
+            c
+        }
+    };
+
+    // ---- the region reads (server thread, one pass) ----
+    let n_words = ((*vt).GetArrayLength)(raw, dq) as usize;
+    let mut words = vec![0i64; n_words];
+    e.get_long_array_region(dq, 0, n_words as i32, &mut words);
+    let n_slots = n_words << 6;
+    let mut rm = vec![0i32; n_slots];
+    e.get_int_array_region(rm_bit, 0, n_slots as i32, &mut rm);
+    let mut ids = vec![0i32; n_slots];
+    e.get_int_array_region(arena_id, 0, n_slots as i32, &mut ids);
+    // QUIET_FR: optional (null = qf 1.0 everywhere — quietPass's guard).
+    let fr_null = quiet_fr.is_null();
+    let mut fr = vec![1.0f32; n_slots];
+    if !fr_null {
+        ((*vt).GetFloatArrayRegion)(raw, quiet_fr, 0, n_slots as i32, fr.as_mut_ptr() as *mut jni::jfloat);
+    }
+    let rep_cap = ((*vt).GetArrayLength)(raw, reports) as usize;
+    let delta_armed = flags & 1 != 0;
+    let rate_armed = flags & 2 != 0;
+
+    // ---- the parallel sweep: word chunks on the rayon pool ----
+    use rayon::prelude::*;
+    const CHUNK_WORDS: usize = 256; // 16384 slots per chunk
+    let n_threads = rayon::current_num_threads().max(1);
+    let cw = if n_threads <= 1 { n_words } else { CHUNK_WORDS };
+    let chunk_results: Vec<Option<QsChunk>> = words
+        .par_chunks_mut(cw)
+        .enumerate()
+        .map(|(ci, wchunk)| {
+            let Some(wenv) = qs_worker_env(ctx.vm) else {
+                return None; // the attach failure: the caller vetoes the tick
+            };
+            let wr = wenv.raw();
+            let wvt = *wr;
+            let mut acc = QsChunk {
+                reports: Vec::new(),
+                swept: 0,
+                delta: 0,
+                despawn: 0,
+                belt: 0,
+                dead: 0,
+                seen: 0,
+            };
+            for wi in 0..wchunk.len() {
+                let mut word = wchunk[wi] as u64;
+                if word == 0 {
+                    continue;
+                }
+                let base_slot = (ci * cw + wi) << 6;
+                while word != 0 {
+                    let b = word.trailing_zeros() as usize;
+                    word &= word - 1;
+                    let slot = base_slot | b;
+                    if slot >= n_slots {
+                        break;
+                    }
+                    acc.seen += 1;
+                    // the identity gate: a fresh occupant (a fresh id) pays
+                    // ONE class check; the steady state pays none. The raw
+                    // slot writes are chunk-disjoint (the word chunks
+                    // partition the slot space) — the Sync license above.
+                    let last_ptr = (*ctx.last_id.get()).as_mut_ptr();
+                    let fresh = *last_ptr.add(slot) != ids[slot];
+                    if fresh {
+                        *last_ptr.add(slot) = ids[slot];
+                    }
+                    let obj = wenv.get_object_array_element(
+                        ctx.arena as jni::jobjectArray,
+                        slot as jni::jsize,
+                    );
+                    let mut inp = QsItemIn {
+                        slot,
+                        id: ids[slot],
+                        tc: 0,
+                        tea: 0,
+                        ag: 0,
+                        rate: 0,
+                        qf: fr[slot],
+                        rm: rm[slot],
+                        delta_armed,
+                        rate_armed,
+                    };
+                    let mut live_obj = !obj.is_null();
+                    if live_obj && fresh {
+                        // not-an-ItemEntity => the dead-skip arm (the
+                        // quietPass arm 1 twin). ItemEntity has no loaded
+                        // subclass in the server; the IsSameObject compare
+                        // against the boot class is the exact check.
+                        let oc = wenv.get_object_class(obj);
+                        live_obj = wenv.is_same_object(oc, ctx.item_cls);
+                        ((*wvt).DeleteLocalRef)(wr, oc as jni::jobject);
+                    }
+                    if live_obj {
+                        inp.tc = wenv.get_int_field(obj, ctx.fid_tc);
+                        inp.tea = wenv.get_int_field(obj, ctx.fid_tea);
+                        inp.ag = wenv.get_int_field(obj, ctx.fid_age);
+                        inp.rate = wenv.get_int_field(obj, ctx.fid_rate);
+                    }
+                    let o = qs_item(inp);
+                    if o.dead_skip || !live_obj {
+                        // the dead-skip arm: the bit clears, no counters,
+                        // no reports.
+                        acc.dead += 1;
+                        wchunk[wi] &= !(1i64 << b);
+                    } else {
+                        acc.swept += 1;
+                        wenv.set_int_field(obj, ctx.fid_tc, o.tc);
+                        wenv.set_int_field(obj, ctx.fid_tea, o.tea);
+                        wenv.set_int_field(obj, ctx.fid_age, o.ag);
+                        if o.report.is_some() {
+                            let r = o.report.unwrap();
+                            if r & 2 != 0 {
+                                acc.delta += 1;
+                            }
+                            if r & 1 != 0 {
+                                acc.despawn += 1;
+                            }
+                            if acc.reports.len() < rep_cap {
+                                acc.reports.push(r);
+                            }
+                        }
+                        if o.belt_clear {
+                            acc.belt += 1;
+                            wchunk[wi] &= !(1i64 << b);
+                        }
+                    }
+                    ((*wvt).DeleteLocalRef)(wr, obj);
+                }
+            }
+            Some(acc)
+        })
+        .collect();
+
+    // ---- the fold + the write-backs ----
+    let mut rep_buf: Vec<i32> = Vec::new();
+    let mut swept = 0u64;
+    let mut delta = 0u64;
+    let mut despawn = 0u64;
+    let mut belt = 0u64;
+    let mut dead = 0u64;
+    let mut seen = 0u64;
+    for r in &chunk_results {
+        let Some(c) = r else {
+            return -1; // a worker attach failure: the caller runs quietPass
+        };
+        rep_buf.extend_from_slice(&c.reports);
+        swept += c.swept;
+        delta += c.delta;
+        despawn += c.despawn;
+        belt += c.belt;
+        dead += c.dead;
+        seen += c.seen;
+    }
+    // the belt-and-suspenders cap: the per-chunk pushes already respect
+    // rep_cap; the fold truncates defensively (the Java scratch is sized
+    // SLOT_CAP — the seen slots per sweep never exceed it).
+    if rep_buf.len() > rep_cap {
+        rep_buf.truncate(rep_cap);
+    }
+    if !rep_buf.is_empty() {
+        ((*vt).SetIntArrayRegion)(raw, reports, 0, rep_buf.len() as i32, rep_buf.as_ptr());
+    }
+    ((*vt).SetLongArrayRegion)(raw, dq, 0, n_words as i32, words.as_ptr());
+    let outv = [
+        0i32,
+        swept as i32,
+        delta as i32,
+        despawn as i32,
+        belt as i32,
+        rep_buf.len() as i32,
+        dead as i32,
+        seen as i32,
+    ];
+    ((*vt).SetIntArrayRegion)(raw, out, 0, outv.len() as i32, outv.as_ptr());
+    0
+}
+
+/// WAVE15.1 (b32): the native quiet sweep — ONE JNI crossing per real
+/// server tick at the quietPass position (itemTickFlush entry, the
+/// L161a gameTime gate). The Java side arms it with CE_QSWEEP=1 and
+/// falls back to quietPass() on any non-zero rc.
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn n_quiet_sweep(
+    env: *mut jni::JNIEnv,
+    _cls: jni::jclass,
+    arena: jni::jobjectArray,
+    dq: jni::jlongArray,
+    quiet_fr: jni::jfloatArray,
+    rm_bit: jni::jintArray,
+    arena_id: jni::jintArray,
+    entity_cls: jni::jclass,
+    item_cls: jni::jclass,
+    reports: jni::jintArray,
+    out: jni::jintArray,
+    flags: i32,
+) -> i32 {
+    let _site_guard = centities_core::SiteGuard::enter(32);
+    // SAFETY: the JVM passes a live env; every raw JNI call below mirrors
+    // the vtable pattern proven in lib.rs / n_prep_impl.
+    unsafe { n_quiet_sweep_impl(env, arena, dq, quiet_fr, rm_bit, arena_id, entity_cls, item_cls, reports, out, flags) }
+}
+
 #[cfg(test)]
 mod parse_tests {
     use super::*;
@@ -2721,5 +3260,183 @@ mod b22_tests {
         let ghost: i64 = (42 << 17) + 1;
         let g_slot = (ghost as u64 & STORE_MASK) as usize;
         assert!(!b22_row_valid(&w.entries[g_slot], ghost, w.prep_gen, 1));
+    }
+
+    // ==================================================================
+    // b32 (WAVE15.1): the native quiet sweep — the pure-core twins.
+    // ==================================================================
+
+    /// The INDEPENDENT transcription of quietPass's per-slot body
+    /// (CeHooks.quietPass, the quietFuse=false shape) — the twin reference.
+    /// Returns (tc, tea, ag, delta_fired, despawn_fired, belt_cleared).
+    #[cfg(test)]
+    fn quiet_pass_reference(
+        rm: i32, tc0: i32, tea0: i32, ag0: i32, rate: i32, qf: f32, id: i32,
+        delta_armed: bool, rate_armed: bool,
+    ) -> (i32, i32, i32, bool, bool, bool) {
+        // arm 1: removed -> the bit clears, nothing runs
+        if rm == 1 {
+            return (tc0, tea0, ag0, false, false, false);
+        }
+        let tc = tc0.wrapping_add(1);
+        let tea = tea0.wrapping_add(1);
+        let ag = ag0.wrapping_add(1);
+        // the delta gate: qf != 1.0f && ((e.tickCount + ARENA_ID[slot]) & 3) == 0
+        // && O_ENT_DELTA > 0 && U != null — the POST-bump tickCount.
+        let delta = qf != 1.0f32
+            && (tc.wrapping_add(id)) & 3 == 0
+            && delta_armed;
+        // the despawn gate: try { if (e.age >= rate) { ...; continue; } }
+        let despawn = rate_armed && ag >= rate;
+        // the belt arm: if ((e.tickCount & 255) == 0) — skipped on despawn.
+        let belt = !despawn && (tc & 255) == 0;
+        (tc, tea, ag, delta, despawn, belt)
+    }
+
+    /// The randomized twin: qs_item must agree with the quietPass
+    /// transcription on EVERY arm for ANY input vector.
+    #[test]
+    fn qs_item_twin_vs_quietpass_reference() {
+        // a deterministic LCG (reproducible failures)
+        let mut s: u64 = 0x9E3779B97F4A7C15;
+        let mut nxt = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 33) as u32
+        };
+        for _ in 0..20000 {
+            let rm = if nxt() % 8 == 0 { 1 } else { 0 };
+            let tc0 = (nxt() % (1 << 20)) as i32;
+            let tea0 = (nxt() % (1 << 20)) as i32;
+            let ag0 = (nxt() % 8000) as i32;
+            let rate = (nxt() % 12000) as i32;
+            let qf = [1.0f32, 0.5, 0.25, 0.0, 2.0][(nxt() % 5) as usize];
+            let id = (nxt() % (1 << 20)) as i32;
+            let delta_armed = nxt() % 2 == 0;
+            let rate_armed = nxt() % 4 != 0;
+            let inp = QsItemIn {
+                slot: (nxt() % (1 << 20)) as usize,
+                id,
+                tc: tc0,
+                tea: tea0,
+                ag: ag0,
+                rate,
+                qf,
+                rm,
+                delta_armed,
+                rate_armed,
+            };
+            let out = qs_item(inp);
+            let (tc, tea, ag, delta, despawn, belt) =
+                quiet_pass_reference(rm, tc0, tea0, ag0, rate, qf, id, delta_armed, rate_armed);
+            if rm == 1 {
+                assert!(out.dead_skip, "rm==1 must dead-skip");
+                assert!(!out.belt_clear && out.report.is_none());
+                continue;
+            }
+            assert!(!out.dead_skip);
+            assert_eq!(out.tc, tc, "tc twin");
+            assert_eq!(out.tea, tea, "tea twin");
+            assert_eq!(out.ag, ag, "ag twin");
+            assert_eq!(out.belt_clear, belt, "belt twin");
+            assert_eq!(
+                out.report.map(|r| r & 2 != 0).unwrap_or(false),
+                delta,
+                "delta twin (qf={qf}, tc={tc}, id={id}, armed={delta_armed})"
+            );
+            assert_eq!(
+                out.report.map(|r| r & 1 != 0).unwrap_or(false),
+                despawn,
+                "despawn twin (ag={ag}, rate={rate}, armed={rate_armed})"
+            );
+            if delta || despawn {
+                assert!(out.report.is_some(), "a fired arm must report");
+            }
+            if despawn {
+                assert!(!out.belt_clear, "the despawn continue skips the belt arm");
+            }
+        }
+    }
+
+    /// The hand-computed boundaries: the belt rollover, the despawn
+    /// >= boundary, the delta phase, the double-fire report layout.
+    #[test]
+    fn qs_item_edge_cases() {
+        // the belt boundary: pre-tc 255 -> post 256 -> 256 & 255 == 0 fires
+        let out = qs_item(QsItemIn {
+            slot: 7, id: 1, tc: 255, tea: 9, ag: 3, rate: 6000, qf: 1.0,
+            rm: 0, delta_armed: false, rate_armed: true,
+        });
+        assert_eq!(out.tc, 256);
+        assert!(out.belt_clear, "tc 255 -> 256 must belt-clear");
+        // one below: post 257 -> no fire
+        let out = qs_item(QsItemIn {
+            slot: 7, id: 1, tc: 256, tea: 9, ag: 3, rate: 6000, qf: 1.0,
+            rm: 0, delta_armed: false, rate_armed: true,
+        });
+        assert_eq!(out.tc, 257);
+        assert!(!out.belt_clear);
+        // the despawn boundary: post-ag == rate fires (quietPass's >=)
+        let out = qs_item(QsItemIn {
+            slot: 9, id: 5, tc: 10, tea: 10, ag: 5999, rate: 6000, qf: 1.0,
+            rm: 0, delta_armed: false, rate_armed: true,
+        });
+        assert_eq!(out.ag, 6000);
+        assert!(out.report.is_some() && out.report.unwrap() & 1 != 0, "ag==rate despawns");
+        assert!(!out.belt_clear, "the despawn continue skips the belt arm");
+        // one below: no fire, the belt arm owns the visit
+        let out = qs_item(QsItemIn {
+            slot: 9, id: 5, tc: 10, tea: 10, ag: 5998, rate: 6000, qf: 1.0,
+            rm: 0, delta_armed: false, rate_armed: true,
+        });
+        assert!(out.report.is_none() && !out.belt_clear);
+        // the delta phase: post-tc + id divisible by 4 with qf != 1.0
+        let out = qs_item(QsItemIn {
+            slot: 3, id: 1, tc: 6, tea: 0, ag: 0, rate: 6000, qf: 0.5,
+            rm: 0, delta_armed: true, rate_armed: true,
+        });
+        assert_eq!(out.tc, 7);
+        assert!(out.report.is_some() && out.report.unwrap() & 2 != 0, "(7+1)&3==0 delta fires");
+        // the SAME phase with qf == 1.0: no delta
+        let out = qs_item(QsItemIn {
+            slot: 3, id: 1, tc: 6, tea: 0, ag: 0, rate: 6000, qf: 1.0,
+            rm: 0, delta_armed: true, rate_armed: true,
+        });
+        assert!(out.report.is_none(), "qf 1.0 never deltas");
+        // the disarmed delta: the gate never fires
+        let out = qs_item(QsItemIn {
+            slot: 3, id: 1, tc: 6, tea: 0, ag: 0, rate: 6000, qf: 0.5,
+            rm: 0, delta_armed: false, rate_armed: true,
+        });
+        assert!(out.report.is_none(), "delta_armed=false never deltas");
+        // the double fire: delta + despawn in one visit — the report word
+        // carries BOTH bits; the despawn continue still skips the belt arm.
+        let out = qs_item(QsItemIn {
+            slot: 0x3FFFF, id: 1, tc: 6, tea: 0, ag: 5999, rate: 6000, qf: 0.5,
+            rm: 0, delta_armed: true, rate_armed: true,
+        });
+        let rep = out.report.expect("both arms fire");
+        assert_eq!(rep & 3, 3, "delta bit + despawn bit");
+        assert_eq!(rep >> 2, 0x3FFFF, "the slot rides the top bits");
+        assert!(!out.belt_clear);
+        // the rm arm: the bit clears, no counters, no reports
+        let out = qs_item(QsItemIn {
+            slot: 4, id: 1, tc: 255, tea: 1, ag: 1, rate: 1, qf: 0.5,
+            rm: 1, delta_armed: true, rate_armed: true,
+        });
+        assert!(out.dead_skip && out.report.is_none() && !out.belt_clear);
+        assert_eq!(out.tc, 255, "the rm arm runs no counters");
+        // the report packing round-trip
+        for slot in [0usize, 1, 63, 1 << 12, (1 << 20) - 1] {
+            for d in [false, true] {
+                for s in [false, true] {
+                    let r = qs_report(slot, d, s);
+                    assert_eq!(r >> 2, slot as i32);
+                    assert_eq!(r & 2 != 0, d);
+                    assert_eq!(r & 1 != 0, s);
+                }
+            }
+        }
     }
 }

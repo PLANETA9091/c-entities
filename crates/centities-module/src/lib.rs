@@ -5072,6 +5072,14 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
         "(I[J[I[I[IIIIIIII)I",
         itemcore::n_prep as *const c_void
     );
+    // WAVE15.1 (b32): the native quiet sweep — quietPass's body off the
+    // server thread (the rayon pool, the JNI field hops), the report list
+    // feeds the Java tail (the delta clause + the despawn tail).
+    push!(
+        "nativeQuietSweep",
+        "([Lnet/minecraft/world/entity/Entity;[J[F[I[ILjava/lang/Class;Ljava/lang/Class;[I[II)I",
+        itemcore::n_quiet_sweep as *const c_void
+    );
     // THE STORM BISECT: the call happens, the result is ignored.
     push!(
         "nativeMergeScan",
