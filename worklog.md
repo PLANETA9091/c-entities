@@ -6011,3 +6011,84 @@ Task ID appendix (addendum 61 / the b29 cut):
   Finished, cargo test 19/0).
 - Task 4: this addendum + the push + the b29 gate dispatch + the
   patch export 0026 + the read cron.
+
+## Addendum 62 (the b29 gate read — flight 47236470143, head 03abe177: PASS 5/5 with EVERY ON median the campaign's best default-direction read — the merge-verdict hoist grades clean; the ratio drift tracks the fast-family OFF medians, the 95 precedent)
+- THE FLIGHT: ab-paired workflow_dispatch 47236470143, head 03abe177
+  (the b29 cut — the apply loop's merge-verdict dispDiag frame hoist,
+  addendum 61), created 00:28:13Z -> completed 01:59:42Z (~1h31m — the
+  FASTEST flight of the series, the fast-family signature showing
+  before the judge even prints), SUCCESS. Direction = the shipped
+  default (ppPorts=false ctWindow=false pfcCache=false), the same
+  direction as flights 96/97/98 — the in-pair ratio lens applies.
+- THE JUDGE TABLE — AB-PAIRED-GATE: PASS 5/5 (off / on medians ->
+  ratio): items-100k 70.69/16.57 = 0.234 PASS; mobs-25k 474.84/21.50 =
+  0.045 PASS; mixed-150k 1583.98/62.70 = 0.040 PASS; spread-100k
+  339.26/38.78 = 0.114 PASS; mobs-despawn-10k 70.01/8.70 = 0.124
+  PASS, pop off=10015 on=10016 delta=1 OK. THE ON MEDIANS ARE ALL
+  CAMPAIGN-BEST DEFAULT-DIRECTION READS (94/96/97/98 ON: items
+  23.31/24.68/24.42/21.56 -> 16.57; mobs 27.36/29.56/27.36/28.47 ->
+  21.50; mixed 79.71/66.82/75.13/71.58 -> 62.70; spread
+  46.54/46.36/48.41/45.69 -> 38.78; despawn 12.03/12.73/11.55/10.57
+  -> 8.70) — items ON 16.57 even beats the fast-family 95 read
+  (19.71). ZERO regressions in absolute terms on any row.
+- THE BELT (the default OFF-shape, judge-graded in-flight, ZERO
+  runtime FATALs): pfc=0/0/0 on ALL 170 ON-leg hooks@ snapshots (the
+  non-0 pfc/pp hits sit below line 800 — the YAML echo source lines,
+  the opt-in 'armed-but-idle shape pfc=0/0/1' check text and the
+  ppPorts arm text); the isCollidable bridge ABSENT beyond the boot
+  strip; ct=0 on all 294 telemetry snapshots, pp=0 on all 169 runtime
+  snapshots; pop delta=1 OK.
+- THE FAST-FAMILY CAVEAT (the 95 precedent, both legs fast): the OFF
+  medians moved even MORE than the ON medians (items 97.13 -> 70.69,
+  mobs 621.72 -> 474.84 = the fastest mobs OFF of the series, mixed
+  3080.08 -> 1583.98 = the fastest mixed OFF of the series by 2x,
+  spread 458.57 -> 339.26, despawn 83.94 -> 70.01), so the in-pair
+  RATIOS drifted up where the denominator collapsed: items
+  0.222 -> 0.234, mixed 0.023 -> 0.040 (the highest mixed ratio of
+  the series — the OFF median halved, the ON median improved), spread
+  0.100 -> 0.114, flat on mobs 0.046 -> 0.045 and despawn
+  0.126 -> 0.124. The 95 precedent is exact: when BOTH legs ride the
+  fast runner family, the ratio lens drifts with the OFF medians and
+  the ON medians carry the comparison — and here the ON medians are
+  the best of the whole default-direction series. Nothing to roll
+  back.
+- THE CROSS-FLIGHT IN-PAIR RATIO TABLE (95/96/97/98/99 — the in-pair
+  med-on/med-off ratio per row; the OFF medians drift by runner
+  family so the ratio, not the raw median, is the stable lens; the
+  95/99 rows are the fast-family rows):
+  items:   95=0.267  96=0.253  97=0.238  98=0.222  99=0.234 (the
+  default-direction monotone down through 96 -> 98 holds; 99 back up
+  a step with the fast OFF leg)
+  mobs:    95=0.022  96=0.037  97=0.043  98=0.046  99=0.045 (flat
+  band 0.037-0.046)
+  mixed:   95=0.018  96=0.017  97=0.021  98=0.023  99=0.040 (the 99
+  row = the halved OFF median, the ON median is the series best)
+  spread:  95=0.068  96=0.094  97=0.107  98=0.100  99=0.114 (the 99
+  row = the fastest OFF leg of the series)
+  despawn: 95=0.076  96=0.131  97=0.132  98=0.126  99=0.124 (flat
+  band 0.117-0.132)
+- THE B29 VERDICT: the merge-verdict hoist rides the MERGE-cadence
+  volume (~216k verdicts per items leg, the L118 census shape) — the
+  SMALLEST member of the hoist series (b27 walk arms 24-27M/leg, b28
+  the helper route, b29 this) — and the judge reads CLEAN: PASS 5/5,
+  the belt green end to end, the ON medians the campaign-best
+  default-direction reads, the ratio drift fully explained by the
+  fast-family OFF medians (the 95 precedent). The cut stands, nothing
+  to roll back. The hoist series now covers the walk quiet arms (b27),
+  the helper quiet route (b28) and the apply loop's merge-verdict
+  route (b29); the apply loop's OTHER dispDiag site (merge-scan) has
+  carried its L157 guard since the original cut.
+- NEXT: the b30 surface = the next ranked row by the fresh profile
+  five — the candidates: ttlCachedPath 4.5%, fastQuery 3.1%, the
+  Unsafe.getObject mirror floor 4.8-6.8%, AABB.intersects 5.2-6.3% —
+  its own fresh javap-exact reading first, the guarded-hoist class
+  lands only if the bytecode supports a value-identical cut.
+
+Task ID appendix (addendum 62 / the b29 gate read):
+- Task 1: the flight-99 log pull (pull_run_logs.py 47236470143 ->
+  work/logs/g59/29gate-paired.log 1.07MB).
+- Task 2: the judge table extraction (the LAST AB-PAIRED-GATE
+  occurrence; PASS 5/5 + pop delta=1 OK).
+- Task 3: the belt (pfc=0/0/0 x170 runtime, FATAL >800 empty,
+  isCollidable >800 empty, ct=0 x294, pp=0 x169).
+- Task 4: this addendum + the push + the patch export 0027.
