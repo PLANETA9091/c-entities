@@ -6813,3 +6813,67 @@ Task ID appendix (addendum 69 / the feasibility read):
   measurements needed.
 - Task 3: this addendum + the push + the patch 0035 + the cron
   re-target. NO code lands (the walk-structure cut rides whole).
+
+Task ID: 29 addendum 70 — THE FLIGHT-103 RED LIGHT + THE B35 BELT-SCOPE
+  FIX (the b24 precedent, round 2): flight 103 (run 47414790850, head
+  771ca03c = b33, qSweep=true) completed FAILURE — and the failure is a
+  DIFFERENT class than flight 102's: the b33 allocator fix WORKED (zero
+  panics, zero signal 6, the server ran) and the sweep SWEPT — the red
+  is the b32 belt assert SCOPED WRONG, not the cut.
+- THE READ: the step died at "FATAL: the b32 sweep never swept (r1
+  mobs-25k snap=qs=0/0/0/0/0/1)" — the first ITEMLESS leg of the
+  matrix. THE EVIDENCE FROM THE LOG: the items-100k ON legs r1-r3
+  completed their belt checks BEFORE the abort with the sweep visibly
+  working — 33 runtime snapshots with swept CUMULATIVE 372,991 →
+  23,300,997 (delta 916k → 5.8M, belt events 3,261 → 110,834, despawn
+  0, dead 0, armed=1 on every snapshot) — the sweep swept MILLIONS of
+  quiet items per leg; then 23 snapshots of qs=0/0/0/0/0/1 (armed, all
+  counters flat) — the mobs-25k r1 leg: ITEMS=0.0 BY CONSTRUCTION (the
+  workflow scenario table: items-100k ITEMS=1.0, mobs-25k ITEMS=0.0,
+  mixed-150k ITEMS=0.7, spread-100k ITEMS=0.6, mobs-despawn-10k
+  ITEMS=0.0), so the quiet cohort is EMPTY on the mobs legs and
+  armed=1 with swept=0 is the HEALTHY shape — the assert
+  (ab-paired.yml: the qs= case, the b32 wiring commit 202947bf) demands
+  swept>0 on EVERY ON leg unconditionally, which is unsatisfiable on
+  the two itemless scenarios. The exact b24 lesson repeated: THE BELT
+  WAS SCOPED WRONG, NOT THE CUT.
+- THE B35 FIX (the workflow belt only — no Java, no Rust, no bytecode
+  surface): the qs= case gains the scenario scoping — the ITEMLESS
+  legs (mobs-25k, mobs-despawn-10k) accept EXACTLY qs=0/0/0/0/0/1
+  (armed + every counter flat; any other shape = dirty = FATAL — a
+  wiring break or a stray sweep event still caught); the ITEM-BEARING
+  legs (items-100k, mixed-150k, spread-100k) keep the L185 swept>0
+  FATAL verbatim (a silent veto cannot pass where items exist); the
+  OFF-leg assert (qs=0/0/0/0/0/0 with qSweep=false) stands unchanged.
+  THE VETO COVERAGE stays intact: a sweep veto on an items leg yields
+  swept=0 → FATAL; the itemless legs cannot distinguish a veto from an
+  empty cohort — the item-bearing legs carry that detection, the
+  matrix never runs itemless-only.
+- THE PROOFS: the YAML parses (yaml.safe_load, jobs=paired); bash -n
+  on the edited block EXIT=0; the case logic SIMULATED against the
+  flight-103 evidence (mobs-25k qs=0/0/0/0/0/1 → OK; items-100k
+  qs=0/0/0/0/0/1 → FATAL never-swept; mobs-25k armed=0 → FATAL dirty;
+  items-100k swept=13.4M → OK) — all four verdicts the intended ones.
+- THE FLIGHT-103 READS BEYOND THE FAILURE (recorded for honesty): the
+  b33 allocator carried the full items matrix without a single panic
+  (flight 102 died at the FIRST leg's boot; flight 103 ran 3 legs +
+  the 4th's full measure window) — the crash class is CLOSED; the
+  swept/delta/belt magnitudes land in the expected envelope (swept ≈
+  13-23M per items leg with ~10 periodic snapshots, delta ≈ 21-25% of
+  swept = the friction-cadence share, belt ≈ 0.5% = the (tc&255) rollover
+  share, despawn/dead 0 on the items legs = the 400-tick window is
+  younger than the despawn ages — all consistent with the addendum-67
+  cost model); the judge table never ran (the abort was mid-matrix) —
+  the flight-104 judge grades the b32 ratios.
+- NEXT: FLIGHT 104 dispatched on this head (the same wiring, qSweep=
+  true) — the b32 verification attempt 3; the slice-2 plan (addendum
+  69) rides after the flight-104 read.
+
+Task ID appendix (addendum 70 / the b35 belt-scope fix):
+- Task 1: the flight-103 pull + the failure read (the FATAL at
+  mobs-25k r1, the items legs' swept evidence).
+- Task 2: the scenario ITEMS table read (the workflow case lines 88-
+  118) — the item-bearing vs itemless sets named.
+- Task 3: the ab-paired.yml qs= case fix + the YAML/bash/logic proofs.
+- Task 4: this addendum + the push + the patch 0036 + the flight-104
+  dispatch + the cron re-target.

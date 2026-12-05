@@ -266,7 +266,23 @@ jobs:
                   if [ "${CE_QSWEEP_INPUT:-false}" = "true" ]; then
                     QSSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "qs=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]")
                     case "$QSSNAP" in
-                      qs=0/*) echo "FATAL: the b32 sweep never swept (r$r $SC snap=$QSSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
+                      qs=0/*)
+                        # b35 (the flight-103 lesson, the b24 precedent: the
+                        # assert was SCOPED WRONG, not the cut): swept=0 on
+                        # the ITEMLESS legs (mobs-25k, mobs-despawn-10k —
+                        # ITEMS=0.0) is the CORRECT shape: the quiet cohort
+                        # is empty BY CONSTRUCTION, so armed=1 with every
+                        # counter flat is exactly what a healthy sweep
+                        # prints. On the item-bearing legs (items-100k,
+                        # mixed-150k, spread-100k) swept=0 stays the L185
+                        # FATAL (a silent veto cannot pass).
+                        if [ "$SC" = "mobs-25k" ] || [ "$SC" = "mobs-despawn-10k" ]; then
+                          [ "$QSSNAP" = "qs=0/0/0/0/0/1" ] || { echo "FATAL: the b32 sweep counters dirty on an itemless leg (r$r $SC snap=$QSSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        else
+                          echo "FATAL: the b32 sweep never swept (r$r $SC snap=$QSSNAP)"
+                          grep "hooks@" "$LOG" | tail -1
+                          exit 1
+                        fi ;;
                       qs=*/1) : ;;
                       *) echo "FATAL: qs= snapshot wrong/unarmed (r$r $SC snap=$QSSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
                     esac
