@@ -6953,3 +6953,126 @@ Task ID appendix (addendum 71 / the flight-104 read):
   echo exclusion by the active= shape) + the per-leg swept
   attribution table.
 - Task 3: this addendum + the push + the patch 0037.
+
+## Addendum 72 (b37: the wave15.1 slice 2 whole — phase A the verdict consult to the bisect config + phase B the dense walk list, AND the soundness twin the plan missed — javap-exact 10 hunks all intended, the full battery green, flight 105 dispatched)
+- THE CONTEXT: the flight-104 read (addendum 71) verified the b32+b33+b35
+  stack PASS 5/5 with the sweep sweeping millions per items leg — the
+  quiet cohort is real and the wave15.1 substrate holds. The slice-2
+  plan (addendum 69) called for phase A (the verdict machinery to the
+  bisect config) + phase B (the ordered dispatch hand-off) implemented
+  WHOLE with all proofs. Both landed this session, plus one soundness
+  fix the plan did not name (see THE TWIN below).
+- PHASE A (wvPrep, CeHooks.java): the null-return gate drops the
+  !CE_QUIET_FUSE clause (the wid guard stays) — the verdict consult
+  arms in the bisect config (quietFuse=false + CE_QSWEEP=1, the wave15
+  wiring). The fused arm is BYTE-IDENTICAL (the clause only blocked the
+  bisect config; the fused consult was the b21-proven shape). The wv=
+  belt segment proves the arming per flight: WV_ON=1 is hardcoded at
+  the run-baseline line (CE_WVERD=1), so preps>0 in the tail snapshot
+  proves the gate actually OPENED (flight 104's wv=0/0/0/<ovf> shape —
+  the belt full and never drained — was the pre-A state, 1M+ overflow
+  events per items leg with the prep fused-gated off).
+- THE SOUNDNESS TWIN (the plan missed it, the code read caught it): in
+  the bisect config the cohort's exits do NOT emit the belt CLR —
+  quietPass's belt arm (tc&255==0) and the native sweep's quietTailApply
+  belt arm both clear the DS_QUIET bit with quietBelt++ and NOTHING
+  else, while the walk-born quietFuseBelt (the fused arm) always emitted
+  wvBelt(wid, eid, CLR). Arming the consult without the emission leaves
+  the kernel's quiet mirror stale (qstamp=true, the bit gone) on every
+  256-tick exit — verdict 3 forever, the walk skips a live item out of
+  its tick, the item freezes (the sweep never visits it either: the bit
+  is 0). THE FIX: both belt arms now emit `if (WV_ON)
+  wvBelt(worldId(e.level()), entId(e), true)` — the bisect twin of the
+  fused event, rare by construction (1/256 per item), the kernel's
+  tag+id check makes any id drift harmless (the event lands on the
+  exact store entry or nowhere). The mirror now tracks the bitset
+  bit-exactly in BOTH configs. Named in the wvPrep doc comment.
+- PHASE B (the ordered dispatch hand-off):
+  - itemcore.rs n_prep: the SAME crossing emits the compact walk list —
+    per live slot in slot order one packed int (slot << 2) | kind, kind
+    0 = accept/mob/non-item, 1/2 = the fast dispatch verdicts, 3 =
+    quiet; DENSE (no empty words, no dead slots); out[0] = the length
+    (-1 = the list vetoed, the verdicts stay valid, the walk rides the
+    bitmap loop). NO new JNI hops (the ~2/level-tick rule intact). The
+    list build is the pure wlist_build_into (the shared tail runs on
+    EVERY prep path — the ovf reset, the world-less walk, the verdict
+    pass — a missed slot would vanish from the walk).
+  - CeHooks.java: WV_LIST (grown in lockstep with TL_MIRROR_IDS at the
+    mirror regrow site) + WV_PREP_OUT + WV_LIST_N + the CE_WLIST
+    kill-switch (env, default OFF — the shipped walk stays the bitmap
+    scan) + the DENSE walk loop: the gate (wv != null && CE_WLIST &&
+    WV_LIST_N in [0, bound]) → the list walk decoding p+kind, EVERY
+    kind's body the EXISTING walk code verbatim — the kind arms sit
+    under the SAME ty gates the bitmap consult sits under (v=3 lands
+    only on item slots; the ty byte answers first), the wDq fallback +
+    the mob arm + the accept preserved — and the bitmap loop kept
+    byte-for-byte as the fallback behind the else. The TLO hash
+    sequence is bit-identical by the order argument (slot order =
+    bitmap order = walk order, the hash sits after the null-mir check
+    in both loops). The belt segment is wvl= (entries/quiet/disp + the
+    arm bit) — the plan's "wl=" was TAKEN by walkLvl (named honestly).
+  - The per-visit stores ride walk-local ints (wlq/wld), the adds land
+    once per walk (the b16 store-floor rule).
+- THE PROOFS, all green:
+  - javac gate EXIT=0 (the b31 script, jdk-25 --release 17).
+  - cargo test -p centities-module: 23 passed / 0 failed in BOTH
+    profiles — the natives-parity test green with the descriptor
+    (I[J[I[I[IIIIIIII[I[I)I updated on BOTH sides (lib.rs +
+    natives_parity.rs + the Java declaration); the b37 twin suite
+    added (the 20000-vector twin + the edges).
+  - cargo test -p centities-core: debug 76 / release 75 passed, all
+    suites 0 failed.
+  - THE B37 TWIN: wlist_build_into (the production builder) vs an
+    INDEPENDENT slot-by-slot transcription — 20000 randomized vectors
+    (empty words, full words, dead slots, unaligned bounds, junk words
+    beyond the bound, all four kinds) + the edges (the empty roster,
+    the single slot, the word-aligned bound, the packing layout).
+  - THE JAVAP-EXACT MNEMONIC DIFF (b32_mnemonic.py, the compiled old
+    vs new classes): 10 hunks, ALL intended — (1) the wvl= print
+    segment +8, (2) the print's makeConcatWithConstants shape growth,
+    (3) the phase-A clause drop -2 (getstatic CE_QUIET_FUSE + ifeq
+    gone), (4) WV_LIST_N = WV_PREP_OUT[0] +2, (5) the descriptor swap
+    + the veto WV_LIST_N=-1 +6, (6) quietPass's belt CLR +9, (7)
+    quietTailApply's belt CLR +9, (8) the WV_LIST grow +4, (9) the
+    dense walk block + the gate insertion +383, (10) the static init
+    +23. ZERO renumbering noise — the bitmap loop's instruction
+    sequence is untouched.
+  - THE WORKFLOW: the wvList input (default false) rides CE_WLIST=1
+    via the EXTRA_ENV slot (the pairing rule); the belt asserts the
+    opt-in shape (wv= preps>0 + wvl entries>0 + the arm bit 1) and the
+    opt-out shape (the EXACT wvl=0/0/0/0 — the counters never move
+    without the dense loop); bash -n EXIT=0 on the extracted run
+    block; the case-logic simulation 7/7 the intended verdicts (the
+    flight-103 discipline: assert the SHAPE, not the workload — no
+    value asserts on quiet/disp); YAML parses (jobs=paired);
+    dispatch_gate.py grew the 5th arg (wvList).
+- THE VETO COVERAGE: rc!=0 → wv=null + WV_LIST_N=-1 → the bitmap loop
+  (the exact old shape, zero behavior change); the CE_WLIST default
+  OFF keeps the shipped walk; the list veto (out[0]=-1, the short
+  array never expected) keeps the VERDICTS and drops only the list;
+  the ovf tick emits the full kind-0 list (the traversal survives the
+  overflow reset).
+- NEXT: flight 105 dispatched on this head (run 47520997887,
+  e67619ea, the qSweep=true + wvList=true wiring — the bisect-config
+  consult + the dense list together); the read rides the same judge +
+  belt (the qs= asserts unchanged verbatim, the wv/wvl asserts added);
+  PASS → the walk floor arithmetic gets its flight number (the 6.8 →
+  ~2.5-3ms estimate at mixed-150k); RED → the exact line, the fix
+  here, no rollback.
+
+Task ID appendix (addendum 72 / the slice-2 whole):
+- Task 1: the flight-104 read (addendum 71, the b36 commit) — the
+  substrate verified before the cut.
+- Task 2: the surfaces re-read (wvPrep, the walk loop, n_prep,
+  quietPass, quietTailApply, the wvBelt callers, the grow site) — the
+  soundness twin found.
+- Task 3: the Rust cut (the signature, the shared tail, the pure
+  builder, the twin tests, the descriptor both sides).
+- Task 4: the Java cut (the statics, wvPrep, the declaration, the
+  grow site, the dense walk, the two belt CLRs, the print).
+- Task 5: the workflow (the input, the plumbing, the belt) + the
+  dispatch tool.
+- Task 6: the proofs (javac, cargo x2 profiles x2 crates, the twin,
+  the mnemonic diff, the YAML/bash/case battery).
+- Task 7: this addendum + the push + the patch 0038 + the flight-105
+  dispatch + the cron re-target.
