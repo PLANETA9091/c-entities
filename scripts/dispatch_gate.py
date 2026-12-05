@@ -20,14 +20,20 @@ pfc = sys.argv[3] if len(sys.argv) > 3 else 'true'
 # b32: the native quiet sweep A/B (CE_QSWEEP=1 + -Dcentities.quietFuse=false
 # on both legs via the workflow's qSweep input; default false = shipped).
 qs = sys.argv[4] if len(sys.argv) > 4 else 'false'
+# b37: the wave15.1 slice-2 dense walk list (CE_WLIST=1 via the workflow's
+# wvList input; the phase-A consult rides CE_WVERD=1 already hardcoded at
+# the run-baseline line; default false = shipped bitmap walk).
+wl = sys.argv[5] if len(sys.argv) > 5 else 'false'
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
     data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct
-          + '","pfcCache":"' + pfc + '","qSweep":"' + qs + '"}}').encode(),
+          + '","pfcCache":"' + pfc + '","qSweep":"' + qs
+          + '","wvList":"' + wl + '"}}').encode(),
     headers={'Authorization': f'Bearer {token()}',
              'Accept': 'application/vnd.github+json',
              'Content-Type': 'application/json'},
     method='POST')
 r = urllib.request.urlopen(req, timeout=60)
 print('dispatch status:', r.status, '(204 = accepted) ppPorts=' + pp
-      + ' ctWindow=' + ct + ' pfcCache=' + pfc + ' qSweep=' + qs)
+      + ' ctWindow=' + ct + ' pfcCache=' + pfc + ' qSweep=' + qs
+      + ' wvList=' + wl)

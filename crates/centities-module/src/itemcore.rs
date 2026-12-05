@@ -2295,6 +2295,8 @@ thread_local! {
     static T_PREP_BELT: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
     static T_PREP_DIRTY: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static T_PREP_VERD: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
+    /// b37 phase B scratch: the compact walk list (reused, dense).
+    static T_PREP_LIST: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
 }
 
 /// B21 verdict bytes (Java int[] out): 0 = the exact Java chain,
@@ -2313,6 +2315,15 @@ thread_local! {
 /// runs itemDispatchItem(preVerdict) whose cohort check + appendDispatch
 /// fallback are the untouched L152 shape. Any drift falls to verdict 0 =
 /// the exact chain, and the belt overflow resets the quiet mirrors.
+///
+/// b37 phase B: the SAME crossing emits the compact walk list (the second
+/// output int[]): per live slot in slot order one packed int
+/// (slot << 2) | kind, kind 0 = accept/mob/non-item, 1/2 = the fast
+/// dispatch verdicts, 3 = quiet. DENSE (no empty words, no dead slots);
+/// slot order = the bitmap order = the walk order. out[0] carries the
+/// list length (-1 = the list vetoed, the verdicts stay valid and the
+/// walk rides the bitmap loop). No new JNI hops (the ~2/level-tick rule
+/// intact — the list rides the prep that already happens).
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn n_prep(
     env: *mut jni::JNIEnv,
@@ -2329,11 +2340,13 @@ pub extern "system" fn n_prep(
     stamp_epoch: i32,
     quiet_rev: i32,
     ovf: i32,
+    list: jni::jintArray,
+    out: jni::jintArray,
 ) -> i32 {
     let _site_guard = centities_core::SiteGuard::enter(21);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors the
     // vtable pattern proven in lib.rs.
-    unsafe { n_prep_impl(env, wid, alive, ids, verd, belt, belt_n, cur_rev, cur_epoch, stamp_rev, stamp_epoch, quiet_rev, ovf) }
+    unsafe { n_prep_impl(env, wid, alive, ids, verd, belt, belt_n, cur_rev, cur_epoch, stamp_rev, stamp_epoch, quiet_rev, ovf, list, out) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2351,8 +2364,12 @@ unsafe fn n_prep_impl(
     stamp_epoch: i32,
     quiet_rev: i32,
     ovf: i32,
+    list: jni::jintArray,
+    out: jni::jintArray,
 ) -> i32 {
-    if wid < 0 || wid >= 8 || alive.is_null() || ids.is_null() || verd.is_null() {
+    if wid < 0 || wid >= 8 || alive.is_null() || ids.is_null() || verd.is_null()
+        || list.is_null() || out.is_null()
+    {
         return -1;
     }
     let Ok(mut g) = crate::INDEX.try_lock() else {
@@ -2421,7 +2438,10 @@ unsafe fn n_prep_impl(
         if ovf != 0 {
             // The mirrors are untrustworthy: full quiet reset on every
             // materialized world, all verdicts 0 — the exact chain serves
-            // the tick and the next flush re-stamps.
+            // the tick and the next flush re-stamps. The walk LIST still
+            // emits (every live slot, kind 0) — the b37 dense walk is
+            // verdict-free on an overflow tick but the traversal itself
+            // stays list-shaped; the shared tail below does the copies.
             for w in 0..8usize {
                 if wzero & (1 << w) != 0 {
                     if let Some(iw) = cst
@@ -2437,8 +2457,6 @@ unsafe fn n_prep_impl(
             }
             vbuf.clear();
             vbuf.resize(bound, 0);
-            ((*vt).SetIntArrayRegion)(raw, verd, 0, bound as i32, vbuf.as_ptr());
-            return;
         }
         let mut iw_guard = cst
             .items
@@ -2516,13 +2534,64 @@ unsafe fn n_prep_impl(
             vbuf.clear();
             vbuf.resize(bound, 0);
         }
+        // b37 phase B shared tail: the compact walk list + the out word +
+        // the verdict copy. EVERY prep path lands here (the ovf reset, the
+        // world-less walk, the verdict pass), so the list covers every
+        // live slot on every tick — a missed slot would vanish from the
+        // dense walk. A short list array (never expected: the Java side
+        // grows WV_LIST in lockstep with TL_MIRROR_IDS) vetoes the LIST
+        // only (out[0] = -1); the verdicts stay valid and the walk rides
+        // the bitmap loop.
+        T_PREP_LIST.with(|tl| {
+        let mut lbuf = tl.borrow_mut();
+        let mut out0: i32 = -1;
+        {
+            lbuf.clear();
+            wlist_build_into(&wbuf, &vbuf, &mut lbuf);
+            let list_n = lbuf.len();
+            let llen = ((*vt).GetArrayLength)(raw, list) as usize;
+            if llen >= list_n {
+                ((*vt).SetIntArrayRegion)(raw, list, 0, list_n as i32, lbuf.as_ptr());
+                out0 = list_n as i32;
+            }
+        }
+        ((*vt).SetIntArrayRegion)(raw, out, 0, 1, &out0);
         ((*vt).SetIntArrayRegion)(raw, verd, 0, bound as i32, vbuf.as_ptr());
+        });
     });
     });
     });
     });
     });
     0
+}
+
+/// b37 phase B PURE CORE: the compact walk list builder — the production
+/// shape the twin tests (below, the b32 twin discipline). Per live slot in
+/// slot order one packed int `(slot << 2) | kind`, kind = the verdict int
+/// masked to its two low bits (0 = accept/mob/non-item, 1/2 = the fast
+/// dispatch verdicts, 3 = quiet). DENSE: only live slots — no empty words,
+/// no dead slots. Slot order = the bitmap order = the walk order (the
+/// same trailing-zeros traversal the verdict pass and the Java bitmap loop
+/// perform), so the dense loop's entity sequence (and the TLO hash
+/// sequence) is bit-identical to the bitmap loop's. `dst` is reused
+/// scratch (no per-walk allocation). Slots at/after `verd.len()` never
+/// emit (the production invariant: the alive tail beyond the mirror bound
+/// is zero; the guard makes the builder robust to junk words anyway).
+pub fn wlist_build_into(words: &[i64], verd: &[i32], dst: &mut Vec<i32>) {
+    dst.clear();
+    'outer: for (wi, &w0) in words.iter().enumerate() {
+        let mut word = w0 as u64;
+        while word != 0 {
+            let b = word.trailing_zeros() as usize;
+            word &= word - 1;
+            let p = (wi << 6) | b;
+            if p >= verd.len() {
+                break 'outer;
+            }
+            dst.push(((p as i32) << 2) | (verd[p] & 3));
+        }
+    }
 }
 
 // ============================================================================
@@ -3446,5 +3515,100 @@ mod b22_tests {
                 }
             }
         }
+    }
+}
+
+/// b37 phase B — the compact walk list: the twin + the edges. The
+/// production builder (`wlist_build_into`, the same fn the n_prep tail
+/// calls) vs an INDEPENDENT slot-by-slot transcription — the b32 twin
+/// discipline (the transport itself is belt-verified by the gate flight).
+#[cfg(test)]
+mod b37_tests {
+    use super::*;
+
+    /// The INDEPENDENT transcription: slot-by-slot bit test — no word-scan,
+    /// no trailing-zeros — the reference the builder must agree with.
+    fn wlist_reference(words: &[i64], verd: &[i32]) -> Vec<i32> {
+        let mut out = Vec::new();
+        for p in 0..verd.len() {
+            let wi = p >> 6;
+            if wi >= words.len() {
+                break;
+            }
+            if ((words[wi] as u64) >> (p & 63)) & 1 == 1 {
+                out.push(((p as i32) << 2) | (verd[p] & 3));
+            }
+        }
+        out
+    }
+
+    /// 20000 randomized vectors (the b32 twin shape): the builder and the
+    /// transcription must produce the IDENTICAL packed list on every
+    /// vector — empty words, full words, dead slots, unaligned bounds,
+    /// junk words beyond the bound, all four kinds.
+    #[test]
+    fn b37_wlist_twin_20000_vectors() {
+        let mut s: u64 = 0x243F6A8885A308D3;
+        let mut nxt = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 33) as u32
+        };
+        for _ in 0..20000 {
+            let bound = 1 + (nxt() % 5000) as usize;
+            let words_n = (bound + 63) >> 6;
+            let junk = (nxt() % 3) as usize;
+            let mut words = vec![0i64; words_n + junk];
+            for w in 0..words_n {
+                let mut x = ((nxt() as u64) | ((nxt() as u64) << 32)) as i64;
+                if nxt() % 4 == 0 {
+                    x = 0; // the empty words
+                }
+                if nxt() % 8 == 0 {
+                    x = !0i64; // the full words
+                }
+                words[w] = x;
+            }
+            let tail = bound & 63;
+            if tail != 0 {
+                words[words_n - 1] &= (((1u64 << tail) - 1) as i64);
+            }
+            for _ in 0..junk {
+                words[words_n + (nxt() as usize) % junk] = nxt() as i64;
+            }
+            let verd: Vec<i32> = (0..bound).map(|_| (nxt() & 3) as i32).collect();
+            let mut a = Vec::new();
+            wlist_build_into(&words, &verd, &mut a);
+            let b = wlist_reference(&words, &verd);
+            assert_eq!(a, b, "wlist twin (bound={bound}, junk={junk})");
+        }
+    }
+
+    /// The edges: the empty roster, the single live slot, the word-aligned
+    /// bound (the tail mask must not fire), the junk word beyond the bound,
+    /// the density (the dead slots skip), the packing layout itself.
+    #[test]
+    fn b37_wlist_edges() {
+        let mut dst = Vec::new();
+        // the empty roster: no live slots -> the empty list
+        wlist_build_into(&[0, 0, 0], &[0; 192], &mut dst);
+        assert!(dst.is_empty());
+        // one live slot at 5 with kind 3: the packed word 5<<2|3 = 23
+        wlist_build_into(&[1 << 5], &[0, 3, 1, 2, 0, 3], &mut dst);
+        assert_eq!(dst, vec![23]);
+        // the word-aligned bound (64): the tail mask must not fire
+        let words = [!0i64, 0];
+        let verd: Vec<i32> = (0..128).map(|i| (i & 3) as i32).collect();
+        wlist_build_into(&words, &verd, &mut dst);
+        assert_eq!(dst.len(), 64);
+        assert_eq!(dst[0], (0 << 2) | 0);
+        assert_eq!(dst[63], (63 << 2) | 3);
+        // the junk word beyond the bound never emits
+        wlist_build_into(&[1, 1], &[0; 64], &mut dst);
+        assert_eq!(dst, vec![0]);
+        // the density: the dead slots between the live ones skip
+        wlist_build_into(&[(1 << 1) | (1 << 40)], &[0; 64], &mut dst);
+        assert_eq!(dst, vec![(1 << 2), (40 << 2)]);
     }
 }

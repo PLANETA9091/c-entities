@@ -5069,7 +5069,7 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     // B21: the kernel verdict walk — the walk-verdict precompute (doc 66).
     push!(
         "nativeWalkPrep",
-        "(I[J[I[I[IIIIIIII)I",
+        "(I[J[I[I[IIIIIIII[I[I)I",
         itemcore::n_prep as *const c_void
     );
     // WAVE15.1 (b32): the native quiet sweep — quietPass's body off the

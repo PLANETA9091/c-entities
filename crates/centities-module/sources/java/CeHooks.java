@@ -2387,6 +2387,10 @@ public final class CeHooks {
                 + " wl=" + walkLvlCaptures + "/" + walkLvlSkips + "/" + (WALK_LVL_ON ? 1 : 0)
                 + " wv=" + wvPreps + "/" + wvQuiet + "/" + wvFast + "/" + wvOvf
                 + "/" + (WV_ON ? 1 : 0)
+                // b37 phase B: the dense walk list — entries/quiet/disp + the
+                // CE_WLIST arm bit (the kill switch, default OFF).
+                + " wvl=" + wvlEntries + "/" + wvlQuiet + "/" + wvlDisp
+                + "/" + (CE_WLIST ? 1 : 0)
                 // b32: the native quiet sweep — swept/delta/despawn/belt/dead
                 // + the arm bit (the kill switch CE_QSWEEP).
                 + " qs=" + quietSwept + "/" + quietSweepDelta + "/" + quietSweepDesp
@@ -7587,6 +7591,27 @@ public final class CeHooks {
     // (the mirror regrow/compaction/appends cannot leave stale verdicts:
     // the array is fully rewritten from the live roster each walk).
     private static volatile int[] WV_VERD = new int[1 << 18];
+    // b37 phase B: the compact walk list — the prep's SECOND output int[],
+    // filled in the SAME JNI crossing (no new hops, the ~2/level-tick rule
+    // intact): per live slot in slot order one packed int (slot << 2) | kind,
+    // kind 0 = accept/mob/non-item, 1/2 = the fast dispatch verdicts,
+    // 3 = quiet. DENSE (no empty words, no dead slots); slot order = the
+    // bitmap order = the walk order, so the dense loop's traversal (and the
+    // TLO hash sequence) is bit-identical to the bitmap loop's. Grown in
+    // lockstep with TL_MIRROR_IDS at the mirror regrow site. WV_PREP_OUT
+    // carries the list length (out[0]; -1 = the list vetoed — the walk
+    // rides the bitmap loop, the verdicts stay valid). CE_WLIST is the
+    // kill switch (env, default OFF — the shipped walk stays the bitmap
+    // scan); WV_LIST_N < 0 vetoes the dense loop for that walk.
+    private static volatile int[] WV_LIST = new int[1 << 18];
+    private static final int[] WV_PREP_OUT = new int[2];
+    private static int WV_LIST_N = -1;
+    public static final boolean CE_WLIST = "1".equals(System.getenv("CE_WLIST"));
+    // b37 phase B belt counters (the wvl= hooks@ segment): the dense-walk
+    // entries / the quiet skips / the fast dispatch rows. Plain longs
+    // (server-thread only — the b16 store-floor rule); the per-visit
+    // increments ride the walk-local ints, the adds happen once per walk.
+    public static long wvlEntries = 0, wvlQuiet = 0, wvlDisp = 0;
     // The per-wid event belt: (id<<1|kind) ints, FIFO — kind 0 = quiet SET
     // (the applier's stamp / the stale-but-boring re-stamp), kind 1 = CLR
     // (l7ExternalMutation, the fuse bump's 256-tick belt). The belt carries
@@ -7639,13 +7664,19 @@ public final class CeHooks {
     /** B21: the walk prep — resolves the walk's wid (the first live roster
      *  entity's level; one memoized worldId call per walk), drains THIS
      *  wid's belt into the kernel and reads the verdict array back. Any
-     *  failure returns null and the walk runs the exact per-visit chain. */
+     *  failure returns null and the walk runs the exact per-visit chain.
+     *  b37 phase A: the CE_QUIET_FUSE clause is DROPPED from the gate — the
+     *  verdict consult arms in the bisect config too (quietFuse=false +
+     *  CE_QSWEEP=1, the wave15 wiring). THE SOUNDNESS TWIN (the part the
+     *  plan missed): the bisect cohort exits (quietPass's belt arm and the
+     *  native sweep's quietTailApply belt arm) now emit the belt CLR the
+     *  walk-born quietFuseBelt always emitted — without it the kernel's
+     *  quiet mirror would go stale on every 256-tick exit and verdict 3
+     *  would freeze a live item forever. With it, the mirror tracks the
+     *  bitset bit-exactly in BOTH configs. The fused arm is unchanged. */
     private static int[] wvPrep() {
         int[] verd = WV_VERD;
-        // CE_QUIET_FUSE=false (the bisect sweep mode): the sweep's bump runs
-        // OUTSIDE any walk, so its belt events have no trustworthy wid — the
-        // consult is a fused-mode feature; the bisect keeps the exact chain.
-        if (!WV_ON || !TL_ROSTER || !CE_QUIET_FUSE
+        if (!WV_ON || !TL_ROSTER
                 || WV_WALK_WID < 0 || WV_WALK_WID >= 16) {
             return null;
         }
@@ -7654,21 +7685,25 @@ public final class CeHooks {
                 WV_BELT[wid], WV_BELT_N[wid],
                 WORLD_REV, MODE_EPOCH,
                 WV_STAMP_REV[wid], WV_STAMP_EPOCH[wid], WV_QUIET_REV[wid],
-                WV_OVF[wid]);
+                WV_OVF[wid], WV_LIST, WV_PREP_OUT);
         if (rc == 0) {
             WV_BELT_N[wid] = 0;
             WV_OVF[wid] = 0;
             wvPreps++;
+            WV_LIST_N = WV_PREP_OUT[0];
             return verd;
         }
+        WV_LIST_N = -1; // the list rides the verdicts' veto
         return null; // the belt stays (a lost drain must not lose its CLRs)
     }
 
-    /** B21 native: the walk-verdict precompute (see itemcore::n_prep). */
+    /** B21 native: the walk-verdict precompute (see itemcore::n_prep).
+     *  b37 phase B: + list/out — the compact walk list + the out word
+     *  (out[0] = the list length, -1 = vetoed), the SAME crossing. */
     private static native int nativeWalkPrep(
             int wid, long[] alive, int[] ids, int[] verd, int[] belt, int beltN,
             int curRev, int curEpoch, int stampRev, int stampEpoch,
-            int quietRev, int ovf);
+            int quietRev, int ovf, int[] list, int[] out);
 
     // Per-section revision stamps: the flush drain stamps every invalidated
     // section with the post-bump WORLD_REV. A rest item whose environment
@@ -9261,6 +9296,18 @@ public final class CeHooks {
                 if ((e.tickCount & 255) == 0) {
                     live &= ~bit;
                     quietBelt++;
+                    // b37 phase A: the belt-arm CLR rides the verdict belt —
+                    // the kernel's quiet mirror must see the exit (a missed
+                    // CLR would leave a stale verdict 3 = a live item frozen
+                    // out of its tick forever). This is the bisect twin of
+                    // the walk-born quietFuseBelt event (which always emitted
+                    // in the fused mode the consult was scoped to). Rare by
+                    // construction (1/256 per item); the tag+id check makes
+                    // any id drift harmless (the event lands on the exact
+                    // store entry or nowhere).
+                    if (WV_ON) {
+                        wvBelt(worldId(e.level()), entId(e), true);
+                    }
                 }
             }
             dq[w] = live;
@@ -9384,6 +9431,14 @@ public final class CeHooks {
                 } else if ((e.tickCount & 255) == 0) {
                     if (dq != null) dq[slot >> 6] &= ~(1L << (slot & 63));
                     quietBelt++;
+                    // b37 phase A: the sweep's twin of the quietPass belt-arm
+                    // CLR (see quietPass) — the kernel mirror must see the
+                    // 256-tick exit or verdict 3 freezes the item. The fused
+                    // walk's quietFuseBelt emitted this event always; the
+                    // bisect cohort's exits now do too.
+                    if (WV_ON) {
+                        wvBelt(worldId(e.level()), entId(e), true);
+                    }
                 }
             }
         }
@@ -11514,6 +11569,7 @@ public final class CeHooks {
         if (ncap > TL_MIRROR_CAP || ncap <= 0) return false;
         TL_MIRROR = java.util.Arrays.copyOf(TL_MIRROR, ncap);
         TL_MIRROR_ALIVE = java.util.Arrays.copyOf(TL_MIRROR_ALIVE, ncap >> 6);
+        WV_LIST = java.util.Arrays.copyOf(WV_LIST, ncap);
         if (TL_ROSTER) {
             TL_MIRROR_IDS = java.util.Arrays.copyOf(TL_MIRROR_IDS, ncap);
             TL_MIRROR_TYPE = java.util.Arrays.copyOf(TL_MIRROR_TYPE, ncap);
@@ -11687,6 +11743,173 @@ public final class CeHooks {
                         StringBuilder tlo = tloOn ? new StringBuilder(512) : null;
                         long tloH = 0;
                         int tloN = 0;
+                        // b37 phase B: the DENSE-LIST walk (CE_WLIST=1, the
+                        // walk-verdict list from the SAME prep crossing) — the
+                        // kernel's compact (slot<<2|kind) list replaces the
+                        // bitmap scan (the empty words + the dead slots + the
+                        // per-row wv load); every row's body is the EXISTING
+                        // walk body verbatim (the prologue, the quiet/fast
+                        // arms, the wDq fallback, the mob arm, the accept).
+                        // Slot order = bitmap order = walk order, so the TLO
+                        // hash sequence is bit-identical. The kind arms sit
+                        // under the SAME ty gates the bitmap consult sits
+                        // under (v=3 lands only on item slots, and the ty
+                        // byte answers first — the consult's exact shape).
+                        // The fallback (rc!=0, the switch off, the list shape
+                        // bad) is the EXACT old loop below — zero behavior
+                        // change on any veto path.
+                        if (wv != null && CE_WLIST
+                                && WV_LIST_N >= 0 && WV_LIST_N <= bound) {
+                            final int[] wvl = WV_LIST;
+                            final int wvlN = WV_LIST_N;
+                            wvlEntries += wvlN;
+                            int wlq = 0;
+                            int wld = 0;
+                            for (int i = 0; i < wvlN; i++) {
+                                final int packed = wvl[i];
+                                final int p = packed >>> 2;
+                                final int kind = packed & 3;
+                                Entity e = mir[p];
+                                if (e == null) continue;
+                                int eid;
+                                byte ty;
+                                if (TL_ROSTER) {
+                                    eid = TL_MIRROR_IDS[p];
+                                    ty = TL_MIRROR_TYPE[p];
+                                } else {
+                                    eid = entId(e);
+                                    ty = tlTypeOf(e);
+                                }
+                                if (tloOn) {
+                                    tloH = tloH * 0x9E3779B97F4A7C15L + eid;
+                                    tloH ^= Long.rotateLeft(tloH, 13);
+                                    if (tloN < 48) {
+                                        tlo.append(e.getId()).append(' ');
+                                    }
+                                    tloN++;
+                                }
+                                if (ty == 1) {
+                                    if (kind == 3) {
+                                        // the quiet arm — the bitmap walk's wv
+                                        // arm verbatim (the fused body stays
+                                        // behind the CE_QUIET_FUSE gate; the
+                                        // sweep owns the cohort body at the
+                                        // flush entry).
+                                        wlq++;
+                                        quietSkips++;
+                                        wvQuiet++;
+                                        if (DISP_TRACE_ON) dispDiag(e, "quiet");
+                                        if (CE_QUIET_FUSE) {
+                                            // b12: the B30 hot prefix INLINE at the
+                                            // walk's wv quiet arm — verbatim the
+                                            // fused arm's body (the value- and
+                                            // order-identical shape; the cold
+                                            // bodies stay behind the exact B30
+                                            // gates as calls).
+                                            ItemEntity ie = (ItemEntity) e;
+                                            int q = eid & AMASK;
+                                            quietFuse++;
+                                            int tc = ie.tickCount + 1;
+                                            ie.tickCount = tc;
+                                            ie.totalEntityAge = ie.totalEntityAge + 1;
+                                            int ag = ie.age + 1;
+                                            ie.age = ag;
+                                            if (((tc + eid) & 3) == 0 && QUIET_FR != null
+                                                    && O_ENT_DELTA > 0 && U != null) {
+                                                quietFuseDelta(ie, q);
+                                            }
+                                            if (VH_READY && O_DESPAWN_RATE >= 0
+                                                    && ag >= despawnRateMirror(ie, q)) {
+                                                quietFuseDespawn(ie, q);
+                                                continue; // the despawn tail owns the visit
+                                            }
+                                            if ((tc & 255) == 0) {
+                                                quietFuseBelt(q, eid);
+                                            }
+                                        }
+                                        continue; // the quiet pass owns this item's tick
+                                    }
+                                    if (kind != 0) {
+                                        // the fast arm — the verdict rides the
+                                        // packed kind (1/2); the IB_CAP false
+                                        // falls to the exact chain below (the
+                                        // same fall-through the bitmap walk has).
+                                        wld++;
+                                        wvFast++;
+                                        if (itemDispatchItem((ItemEntity) e, eid, true, kind)) {
+                                            continue; // native flush computes this tick
+                                        }
+                                    }
+                                    // the wDq fallback arm — the bitmap walk's
+                                    // exact chain verbatim (L188/L190a shape).
+                                    if (wDq != null) {
+                                        int q = eid & AMASK;
+                                        if ((wDq[q >> 6] & (1L << (q & 63))) != 0) {
+                                            if (QUIET_REV[q] == WORLD_REV) {
+                                                quietSkips++;
+                                                if (DISP_TRACE_ON) dispDiag(e, "quiet");
+                                                if (CE_QUIET_FUSE) {
+                                                    // b12: the same prefix INLINE
+                                                    // (the wDq arm's fused twin —
+                                                    // verbatim the helper order).
+                                                    ItemEntity ie = (ItemEntity) e;
+                                                    quietFuse++;
+                                                    int tc = ie.tickCount + 1;
+                                                    ie.tickCount = tc;
+                                                    ie.totalEntityAge = ie.totalEntityAge + 1;
+                                                    int ag = ie.age + 1;
+                                                    ie.age = ag;
+                                                    if (((tc + eid) & 3) == 0 && QUIET_FR != null
+                                                            && O_ENT_DELTA > 0 && U != null) {
+                                                        quietFuseDelta(ie, q);
+                                                    }
+                                                    if (VH_READY && O_DESPAWN_RATE >= 0
+                                                            && ag >= despawnRateMirror(ie, q)) {
+                                                        quietFuseDespawn(ie, q);
+                                                        continue;
+                                                    }
+                                                    if ((tc & 255) == 0) {
+                                                        quietFuseBelt(q, eid);
+                                                    }
+                                                }
+                                                continue; // the quiet pass owns this item's tick
+                                            }
+                                            // bit set, rev stale: the helper
+                                            // runs the env check / re-stamp; a
+                                            // cleared bit falls through — the
+                                            // EXACT old shape.
+                                            if (dispatchQuietSkip((ItemEntity) e, eid)) {
+                                                continue;
+                                            }
+                                        }
+                                        if (itemDispatchWalk((ItemEntity) e, eid)) {
+                                            continue; // native flush computes this tick
+                                        }
+                                    } else if (itemDispatchWalk((ItemEntity) e, eid)) {
+                                        continue; // native flush computes this tick
+                                    }
+                                } else if (ty == 2 && mobRoute) {
+                                    net.minecraft.world.entity.Mob m = (net.minecraft.world.entity.Mob) e;
+                                    if (m.getPassengers().isEmpty()) {
+                                        // L190b: the residency byte answers the
+                                        // store consult (the bitmap arm verbatim).
+                                        if (NM_RES != null
+                                                && NM_RES[eid & AMASK] != 0) {
+                                            nmSkipped++;
+                                            walkMobNative++;
+                                            continue; // the wire computes this mob at the flush
+                                        }
+                                        if (nativeMobTick(m, eid)) {
+                                            walkMobNative++;
+                                            continue; // the wire computes this mob at the flush
+                                        }
+                                    }
+                                }
+                                consumer.accept(e);
+                            }
+                            wvlQuiet += wlq;
+                            wvlDisp += wld;
+                        } else {
                         for (int w = 0, wEnd = (bound + 63) >> 6; w < wEnd; w++) {
                             long word = al[w];
                             if (word == 0) continue;
@@ -11886,6 +12109,7 @@ public final class CeHooks {
                                 consumer.accept(e);
                             }
                         }
+                        } // b37: the else of the dense-list gate (the bitmap loop preserved verbatim)
                         tlMirrorTicks++;
                         if (tloOn && tloN > 0) {
                             // the dual hash: the RAW array's order, hashed the
