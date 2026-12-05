@@ -7152,3 +7152,73 @@ Task ID appendix (addendum 72 / the slice-2 whole):
   PASS → the walk-floor arithmetic gets its flight number (the 6.8 →
   ~2.5-3ms estimate at mixed-150k) and slice 3 planning opens; RED →
   the exact line, the fix here, no rollback.
+
+## Addendum 74 (the flight-106 gate read — run 47549874282, head a3762252 (b39): PASS 5/5 with the b39 belt proven in production, the slice-2 shapes REAL on every ON leg — the wave15.1 stack b32+b33+b35+b37 verified whole: the phase-A consult OPENED and the phase-B dense list SERVED at the 150k scale)
+- THE FLIGHT: run 47549874282, head a3762252 (b39), 17:47→20:05Z
+  (~2h18m, all 30 legs' worth of window), the same wiring as the
+  flight-105 attempt: ppPorts=false / ctWindow=false / pfcCache=false /
+  qSweep=true (CE_QSWEEP=1 + -Dcentities.quietFuse=false) /
+  wvList=true (CE_WLIST=1) on BOTH legs through the EXTRA_ENV slot,
+  CE_WVERD=1 hardcoded. The b37 slice-2 read, attempt 2 — the first
+  flight where the wvList belt ran INSIDE the M=on guard (b39), and
+  the conclusion is success: the belt graded all 13 ON legs and
+  skipped the OFF legs correctly (no module → no hooks@ → nothing to
+  grade — the guard placement working exactly as designed).
+- THE JUDGE (the last AB-PAIRED-GATE line): PASS 5/5, margin 1.05 —
+  items-100k 69.04/17.42 = 0.252 PASS; mobs-25k 820.68/22.33 = 0.027
+  PASS; mixed-150k 3194.51/66.38 = 0.021 PASS (REPS=1 BY DESIGN — the
+  workflow line 122 pins mixed REPS=1 on the 2-vCPU runner budget,
+  the gate tolerates the missing r2/r3 samples, the flight-104
+  protocol identical); spread-100k 473.86/30.98 = 0.065 PASS;
+  mobs-despawn-10k 85.27/10.70 = 0.125 PASS with pop off=10014
+  on=10015 delta=1 OK. Zero ON-INIT-FAIL lines. Zero ##[error] lines
+  in the whole job log.
+- VS FLIGHT-104 (the b32-stack baseline, in-pair ratios only — the
+  OFF medians are a different runner family and stay incomparable):
+  items 0.305→0.252, mobs 0.036→0.027, mixed 0.019→0.021, spread
+  0.113→0.065, despawn 0.157→0.125 — four of five improved, mixed
+  flat within family noise. Every ratio ≤ 0.252, the worst in the
+  table rides the items leg as always. The stack b32+b33+b35+b37
+  verified AS A WHOLE on one flight.
+- THE BELT (manual read past the workflow's own success; 174 runtime
+  snapshots parsed per-leg):
+  - active=true + desync=0 on ALL 174 — zero violations, zero
+    runtime FATALs, the parity spine intact.
+  - qs= (the b32 sweep, the b35 scoping): the item-bearing ON legs
+    swept MILLIONS armed=1 (items 2.75M/2.75M/2.75M, mixed 3.82M,
+    spread 3.11M/3.11M/3.12M swept cumulative) — the native quiet
+    sweep is doing its cohort work at scale; mobs-despawn-10k EXACT
+    qs=0/0/0/0/0/1 ×3 (the itemless quiet cohort empty BY
+    CONSTRUCTION); mobs-25k 109/234/109 swept — honest note: TRANSIENT
+    ZOMBIE-LOOT ITEMS (a few mobs died mid-leg, their drops entered
+    the quiet cohort, the sweep swept them) — the b35 belt accepted
+    via the qs=*/1 arm BY DESIGN (the itemless EXACT check fires only
+    on a qs=0/* snapshot; a swept snapshot is proof of live wiring,
+    not dirt). No other shape anywhere.
+  - wv= (the phase-A consult, the b37 gate-drop): preps>0 on EVERY ON
+    leg's final snapshot (787–1015 preps, arm bit 1; the boot
+    snapshots ride flat wv=0/0/0/0/1 arm=1 — armed at boot, counters
+    move with the walk) — the verdict machinery RAN under the bisect
+    config, the fused-only clause is gone and PROVEN in production,
+    not just in javap.
+  - wvl= (the phase-B dense list, the b37 walk): entries>0 on EVERY
+    ON leg (8.86M–17.4M on the mobs/despawn legs, 31.8M–62.3M on the
+    item-bearing legs, 61.1M on mixed-150k r1) with arm bit 1 — the
+    compact walk list genuinely SERVED the walk at the 150k scale;
+    the wv/wvl field interlock visible in the raw lines (the shared
+    verdict fields across both segments) — one crossing, one list,
+    the walk consumed it.
+- THE WALK-FLOOR STORY (honest): mixed-150k ON median 92.01 (flight
+  104) → 66.38 (flight 106) — the cross-flight family caveat STANDS
+  (the OFF medians 4815.07 vs 3194.51 name different runner
+  families), so the 28% ON improvement is direction, not proof; the
+  in-pair ratio 0.021 vs 0.019 is a wash within family noise. The
+  judge's job is the ratio ≤ 1.05 and it holds; the 6.8 → ~2.5-3ms
+  dense-list estimate keeps its estimate status until a dedicated
+  same-family read. What IS proven: the phase-B list served 61.1M
+  entries on the mixed leg with zero desync and zero judge cost.
+- NEXT: the wave15.1 slice-2 campaign item is CLOSED (implemented,
+  flight-verified, addenda 72-74). The ranked-cuts queue reopens:
+  slice 3 planning per the addendum-69 ranking, the next session
+  dispatches on the next cut; no flight rides this read commit (no
+  code surface changed — the b40 commit is the read + this addendum).
