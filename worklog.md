@@ -6687,3 +6687,129 @@ Task ID appendix (addendum 68 / the b33 hotfix):
   all suites 0 failed, both profiles).
 - Task 5: this addendum + the push + the patch 0034 + the flight-103
   dispatch + the cron re-target (~3h05m, the gate read).
+
+Task ID: 29 addendum 69 — THE WAVE15.1 SLICE-2 FEASIBILITY READ (no code
+  lands yet): the ordered dispatch hand-off read to the exact line, the
+  file-by-file slice plan, the gates, the proofs plan, the volume
+  arithmetic. Per the session rule (a walk-structure cut is NOT forced
+  into a half-session: the plan lands, the cut rides the next session
+  whole).
+- THE SURFACES READ (exact lines, head ea738608 = b33 + the baseline bot):
+  (1) the walk's mirror loop CeHooks.java 11690-11888: per live slot the
+      row prologue (mir[p] load 11701, the roster consult eid/type
+      11710-11718, the TLO dual-hash 11719-11726) then the ty==1 item
+      arms: the wv consult 11736-11788 (v==3 quiet 11738-11778 with the
+      CE_QUIET_FUSE inline body 11742-11776, v!=0 fast
+      itemDispatchItem 11781) and the wDq fallback arm 11811-11861
+      (the bitset+rev chain, dispatchQuietSkip, itemDispatchWalk), the
+      ty==2 mob arm 11863-11885, consumer.accept 11886.
+  (2) THE SUBSTRATE CAVEAT (the plan-changing find): wvPrep() 7643-7664
+      returns NULL when !CE_QUIET_FUSE (line 7648) — the wv verdict
+      array is a FUSED-MODE-ONLY feature. Under the wave15 config
+      (quietFuse=false + CE_QSWEEP=1, the b32 flight wiring) the walk
+      NEVER consults wv: the quiet visits ride the wDq arm
+      (eid&AMASK + the DS_QUIET word + QUIET_REV[q] = 3+ loads +
+      branches per quiet visit). The addendum-67 wording "the wv
+      verdict array is the substrate" requires EXTENDING the verdict
+      machinery to the bisect config FIRST (phase A below).
+  (3) n_prep / nativeWalkPrep (itemcore.rs 2271-2337, the B21 kernel):
+      ONE JNI crossing per walk; per live slot ONE verdict int
+      (0 = the exact Java chain, 1 = fast-native active, 2 =
+      fast-native inactive, 3 = quiet-owned — v=3 lands ONLY on quiet
+      item slots, the quiet verdict mirrors DS_QUIET + QUIET_REV
+      bit-exactly, doc 66/contract unchanged); the belt drain + the
+      overflow reset ride the same call; T_PREP_* scratch Vecs reused;
+      SiteGuard 21 (the s21 histogram row).
+  (4) the flush entry 9427-9451: the quiet pass gate
+      (CE_QUIET_ON && ACTIVE && ITEM_TICK_ON && cplugReady &&
+      !CE_QUIET_FUSE) → the gameTime once-per-real-tick latch →
+      CE_QSWEEP ? quietSweepNative() : quietPass() — the sweep owns
+      the cohort body AFTER the walk (the walk's quiet visits under
+      the sweep are bookkeeping-only today: quietSkips++/wvQuiet++ +
+      continue — the body runs at flush entry either way, sweep or
+      quietPass fallback, BOTH iterate DS_QUIET directly, NOT the walk
+      order — so a walk-side quiet skip is body-safe even on veto
+      ticks).
+- THE VOLUME (flight-100 census, the honest arithmetic): the walk =
+  10.03% of the dying mixed-150k tick (68.01ms → ~6.8ms); the quiet
+  share of the roster ~60%+ (wvQuiet 24-27M/leg on items legs, the b27
+  census); the walk's per-quiet-visit cost under the wave15 config =
+  the row prologue + the wDq chain ≈ 6 loads + 4 branches; phase B's
+  dense list removes the bitmap scan (empty words + dead slots) and
+  the per-row prologue for every skipped row — the walk floor est.
+  6.8 → ~2.5-3ms at mixed-150k on the gate runner (2 vCPU), the
+  production 8-16-core hosts bank the same serial reduction.
+- THE SLICE PLAN (file by file, two phases, each with its own proofs):
+  PHASE A (the substrate to the bisect — the small, provable step):
+    A1. CeHooks.java wvPrep() 7648: drop the !CE_QUIET_FUSE clause from
+        the null-return gate (the wid guard stays) — the verdict
+        machinery arms in the bisect config; the belt drain semantics
+        unchanged (a lost drain keeps its CLRs, the rc!=0 → null).
+    A2. the walk's wv quiet arm: ALREADY config-correct (CE_QUIET_FUSE
+        false → counters + continue, the fused body skipped) — NO body
+        change; the wDq arm stays as the rc!=0 fallback (the exact old
+        shape preserved behind the wvPrep null).
+    A3. the sweep interplay: wv re-computes per walk from the LIVE
+        mirrors (no cache — the b32 exactness contract "no native
+        counter caches" extends to the verdicts); the quietClearSlot
+        callers clear BEFORE the rebind (the RM_BIT license) — the
+        mirrors stay coherent, no invalidation protocol needed.
+    A4. the proofs: javac gate EXIT=0; the javap-exact mnemonic-only
+        diff = the wvPrep gate hunk ONLY (scripts/b32_mnemonic.py); the
+        registered natives UNCHANGED (no signature growth); cargo
+        suites green (no Rust change in phase A); the flight grades
+        the walk ratios + the belt (the qs= evidence carries the
+        cohort, wvQuiet gains the bisect visits — no value asserts on
+        it, the belt shape stands).
+  PHASE B (the hand-off itself — the architecture):
+    B1. itemcore.rs n_prep_impl: emit the compact walk list — a second
+        output int[] filled in the SAME crossing (no new JNI
+        crossings, the ~2/level-tick rule intact): per live slot in
+        slot order one packed int (slot << 2) | kind, kind 0 =
+        accept/mob/non-item, 1 = dispatch(v1), 2 = dispatch(v2),
+        3 = quiet; the list is DENSE (no empty words, no dead slots);
+        the pure-core twin: the list builder vs an INDEPENDENT bitmap
+        transcription, 20000 randomized vectors (the b32 twin shape).
+    B2. CeHooks.java: WV_LIST (reused, sized TL_MIRROR_LEN) +
+        WV_LIST_N; nativeWalkPrep's signature grows (the descriptor +
+        registered_natives parity test + the JNI verifier); the walk:
+        the list-valid gate (rc==0 && the CE_WLIST env kill-switch,
+        default OFF) → the DENSE loop over the list decoding p+kind,
+        every kind's body the EXISTING code verbatim (the v-arms, the
+        mob arm, consumer.accept — the order preserved by
+        construction: slot order = bitmap order = walk order); the
+        bitmap loop stays as the fallback (rc!=0 / the switch off →
+        the exact old shape, zero behavior change).
+    B3. the belt: the wl= segment (the list counters: entries/quiet
+        skips/dispatch rows) — the observability rides the hooks@ line
+        growth (the b32 qs= precedent); the TLO dual-hash: under the
+        list path the hash inputs = the list's live slots (the same
+        set the bitmap visits — an alive-bit row with a null mir[p]
+        still emits and still null-continues in the walk body, the
+        drift guard unchanged).
+    B4. the proofs: cargo test (the twin + the edge cases), javac
+        gate, javap-exact mnemonic diff = EXACTLY [the new loop + the
+        gate insertion + the wl= print segment + the static-init
+        growth] hunks, zero renumbering noise; the registered-natives
+        parity; the flight (the judge 5 rows + pop + the belt both
+        directions — the CE_WLIST opt-in leg vs the opt-out default).
+  THE KILL-SWITCH DISCIPLINE: phase A arms through the existing
+  WV_ON/TL_ROSTER gates + the flight's qSweep wiring (no new flag —
+  the verdict consult is the b21 feature armed in one more config);
+  phase B adds CE_WLIST (env, default OFF) — the shipped default keeps
+  the bitmap walk; any veto (rc != 0, the array shape mismatch, the
+  boot init failure) falls back to the bitmap loop for that walk.
+- NEXT SESSION (the cron ~35m): implement phase A + phase B whole,
+  all proofs, dispatch flight 104 (qSweep=true, the same wiring; the
+  CE_WLIST leg if the dispatch tool grows the arg — else the phase-B
+  gate rides EXTRA_ENV), patch 0036; the flight-103 read cron (562879,
+  07:09 +08) stands separately.
+
+Task ID appendix (addendum 69 / the feasibility read):
+- Task 1: the surfaces read (the walk loop, wvPrep's fuse gate, n_prep's
+  verdict contract, the flush entry gate) — the exact lines recorded.
+- Task 2: the volume arithmetic (the walk floor, the quiet share, the
+  phase-B estimate) — computed from the flight-100 census, no new
+  measurements needed.
+- Task 3: this addendum + the push + the patch 0035 + the cron
+  re-target. NO code lands (the walk-structure cut rides whole).
