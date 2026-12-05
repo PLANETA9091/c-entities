@@ -6877,3 +6877,79 @@ Task ID appendix (addendum 70 / the b35 belt-scope fix):
 - Task 3: the ab-paired.yml qs= case fix + the YAML/bash/logic proofs.
 - Task 4: this addendum + the push + the patch 0036 + the flight-104
   dispatch + the cron re-target.
+
+## Addendum 71 (the b35 gate read — flight 47500285466, head 1e4d9734: PASS 5/5 with the sweep SWEPT and the belt scoped clean — the b32 verification attempt 3 LANDS: b32 + b33 + b35 verified as one stack, the quiet cohort is real, the wave15.1 foundation holds)
+- THE FLIGHT: run 47500285466, head 1e4d9734 (b35), the same wiring as
+  the flight-103 attempt: ppPorts=false / ctWindow=false / pfcCache
+  (CE_PFC)=false / qSweep=true (CE_QSWEEP=1 + -Dcentities.quietFuse=
+  false on BOTH legs through the EXTRA_ENV slot) — the b32
+  verification attempt 3 after the flight-102 allocator abort (b33)
+  and the flight-103 belt mis-scope (b35).
+- THE GATE: PASS 5/5, no fails list, the judge table verbatim:
+  items-100k 93.28 -> 28.41 = 0.305; mobs-25k 813.11 -> 29.67 = 0.036;
+  mixed-150k 4815.07 -> 92.01 = 0.019; spread-100k 578.97 -> 65.55 =
+  0.113; mobs-despawn-10k 98.08 -> 15.39 = 0.157 with the pop judge
+  off=10012 / on=10013 delta=1 OK (the tightest pop read yet).
+- THE BELT, CLASS BY CLASS (the g64 pull, 34gate): 172 true runtime
+  hooks@ snapshots (the YAML-echo lines excluded by the active=
+  shape), EVERY one active=true; desync=0 on all 172; the runtime pfc
+  counters 0/0/0 on all 172 with the "PFC cache disabled
+  (CE_PFC_CACHE)" opt-out arm line present and NO isCollidable bridge
+  line (the cache-off wiring honored; the two non-0/0/0 pfc matches
+  in the raw grep are the belt script's own case-statement echo — BY
+  DESIGN); the >800-char scan zero FATAL / zero isCollidable / zero
+  pp=1 / zero ct=1.
+- THE qs= CLASS, THE B35 ASSERT PROVEN IN PRODUCTION: the 7
+  item-bearing ON legs all armed=1 with the sweep sweeping MILLIONS —
+  items-100k r1/r2/r3 swept cumulative 23,433,952 / 23,294,935 /
+  18,389,598 (belt events 111,586 / 110,834 / 85,686); mixed-150k r1
+  18,369,755 (84,781); spread-100k r1/r2/r3 13,892,980 / 11,341,451 /
+  13,922,905 (65,006 / 52,029 / 65,145); the 6 itemless ON legs
+  (mobs-25k r1-r3, mobs-despawn-10k r1-r3) all armed=1 with every
+  counter flat — exactly the qs=0/0/0/0/0/1 shape the b35 case
+  demands, no other shape present on any snapshot (a dirty counter or
+  a disarm would have been a FATAL). The flight-103 failure shape
+  (armed + flat on an ITEM leg) is absent: the itemless legs are
+  empty BY CONSTRUCTION and the belt now says so instead of lying red.
+- THE CROSS-FLIGHT ON-MEDIAN TABLE (items/mobs/mixed/spread/despawn,
+  the family caveat carries: the OFF medians are the slowest read of
+  the whole table — mobs off 813.11 vs 486.57 at flight 101, mixed
+  off 4815.07 vs 2439.18, spread off 578.97 vs 383.62 — the runner
+  family was slow this flight and the absolute ON medians ride it):
+  flight 98: 21.56/28.47/71.58/45.69/10.57; flight 99:
+  16.57/21.50/62.70/38.78/8.70; flight 100: 26.20/30.88/68.01/51.41/
+  12.91; flight 101: 20.39/23.49/63.95/43.07/9.53; flight 104:
+  28.41/29.67/92.01/65.55/15.39. THE IN-PAIR RATIOS are the honest
+  cross-flight metric and they carry the same story the flight-62
+  precedent named: mobs 0.036 and mixed 0.019 are the best-in-table
+  reads (101: 0.048/0.026), items 0.305 and despawn 0.157 drifted up
+  tracking the slow family (101: 0.246/0.126), spread 0.113
+  (0.112) flat. NO scenario is anywhere near the 1.05 margin; the
+  module leg stays 3x-52x FASTER than its own pair; the ratios read
+  the family, not the cut.
+- THE VERDICT: b32's native quiet sweep is VERIFIED — armed on every
+  ON leg, sweeping the quiet cohort where the cohort exists (tens of
+  millions of quiet-slot events per items leg), inert-by-design where
+  it does not, zero desync, zero pfc/ct/pp surface movement, and the
+  ab-paired judge green with the pop judge at delta=1. The b33
+  allocator fix is verified under the full matrix (zero panics, the
+  flight-102 crash class extinct). The b35 belt scope is verified
+  against the production log it was written from. THE STACK b32+b33+
+  b35 STANDS; the native quiet sweep is now the wave15.1 substrate.
+- NEXT: wave15.1 slice 2 per the addendum-69 plan — PHASE A first
+  (the wvPrep verdict machinery to the bisect config: the walk arm
+  already config-correct, the wDq arm stays the fallback, no Rust
+  change, javap = one hunk), then PHASE B (the compact walk list:
+  slot<<2|kind dense emission, the CE_WLIST kill-switch default OFF,
+  every kind's body the existing code verbatim, the wl= belt
+  segment); implemented WHOLE with all proofs (cargo full suite, the
+  JNI verifier, javap-exact mnemonic-only diffs, the twins
+  bit-identical) and dispatched as flight 105, same qSweep=true
+  wiring.
+
+Task ID appendix (addendum 71 / the flight-104 read):
+- Task 1: the g64 pull + the gate table extraction (PASS 5/5 verbatim).
+- Task 2: the belt class-by-class read (172 runtime snapshots, the
+  echo exclusion by the active= shape) + the per-leg swept
+  attribution table.
+- Task 3: this addendum + the push + the patch 0037.
