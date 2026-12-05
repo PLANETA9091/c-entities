@@ -301,32 +301,44 @@ jobs:
                   else
                     grep "hooks@" "$LOG" | tail -1 | grep -q "qs=0/0/0/0/0/0" || { echo "FATAL: qs counters dirty with the sweep off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                fi
-                # b37 — the wave15.1 slice-2 belt, both directions: the
-                # opt-in flight (wvList=true -> CE_WLIST=1) asserts the
-                # dense-list evidence on the tail snapshot — the wv= segment
-                # shows preps>0 (the phase-A consult ran; WV_ON=1 is
-                # hardcoded on every flight, so preps>0 proves the gate
-                # actually OPENED — the fused-only clause is gone) and the
-                # wvl= segment shows entries>0 with the arm bit 1 (the list
-                # served the walk). No value asserts on quiet/disp — the
-                # judge grades the timing, this grades the wiring (the
-                # flight-103 lesson: assert the SHAPE, not the workload).
-                # The opt-out (wvList=false) asserts the exact shipped shape
-                # wvl=0/0/0/0 (the counters never move without the dense
-                # loop; the arm bit 0 = the kill switch honored).
-                if [ "${CE_WVLIST_INPUT:-false}" = "true" ]; then
-                  WLSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wv=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]")
-                  echo "$WLSNAP" | grep -qE "^wv=[1-9][0-9]*/" || { echo "FATAL: the b37 verdict prep never ran (r$r $SC snap=$WLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  WVLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wvl=[0-9]+/[0-9]+/[0-9]+/[01]")
-                  case "$WVLNAP" in
-                    wvl=0/*) echo "FATAL: the b37 list empty on a live roster (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                    wvl=*/1) : ;;
-                    *) echo "FATAL: wvl= snapshot wrong/unarmed (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                  esac
-                else
-                  WVLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wvl=[0-9]+/[0-9]+/[0-9]+/[01]")
-                  [ "$WVLNAP" = "wvl=0/0/0/0" ] || { echo "FATAL: wvl counters dirty with the list off (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  # b37 — the wave15.1 slice-2 belt, both directions — and
+                  # b39: the block must sit INSIDE this M=on guard (the
+                  # flight-105 lesson). In b37 it was appended after the
+                  # guard's closing fi: on the OFF leg $LOG is never set
+                  # there, so the first belt grep read an empty filename
+                  # ("grep: : No such file or directory") and bash -e
+                  # killed the step the moment leg 1 (r1 items-100k off)
+                  # completed — the ON leg never ran. There is no OFF-leg
+                  # wvl assert to preserve BY CONSTRUCTION: the OFF leg
+                  # never loads the module, so no hooks@ snapshot (and no
+                  # wvl= counters) exists on it at all — the placement was
+                  # not a scope choice, it was a harness bug.
+                  # The opt-in flight (wvList=true -> CE_WLIST=1) asserts
+                  # the dense-list evidence on the tail snapshot — the wv=
+                  # segment shows preps>0 (the phase-A consult ran; WV_ON=1
+                  # is hardcoded on every flight, so preps>0 proves the
+                  # gate actually OPENED — the fused-only clause is gone)
+                  # and the wvl= segment shows entries>0 with the arm bit 1
+                  # (the list served the walk). No value asserts on
+                  # quiet/disp — the judge grades the timing, this grades
+                  # the wiring (the flight-103 lesson: assert the SHAPE,
+                  # not the workload). The opt-out (wvList=false) asserts
+                  # the exact shipped shape wvl=0/0/0/0 (the counters never
+                  # move without the dense loop; the arm bit 0 = the kill
+                  # switch honored).
+                  if [ "${CE_WVLIST_INPUT:-false}" = "true" ]; then
+                    WLSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wv=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]")
+                    echo "$WLSNAP" | grep -qE "^wv=[1-9][0-9]*/" || { echo "FATAL: the b37 verdict prep never ran (r$r $SC snap=$WLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                    WVLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wvl=[0-9]+/[0-9]+/[0-9]+/[01]")
+                    case "$WVLNAP" in
+                      wvl=0/*) echo "FATAL: the b37 list empty on a live roster (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      wvl=*/1) : ;;
+                      *) echo "FATAL: wvl= snapshot wrong/unarmed (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    WVLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wvl=[0-9]+/[0-9]+/[0-9]+/[01]")
+                    [ "$WVLNAP" = "wvl=0/0/0/0" ] || { echo "FATAL: wvl counters dirty with the list off (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
                 fi
               done
             done

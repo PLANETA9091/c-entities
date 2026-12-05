@@ -7076,3 +7076,79 @@ Task ID appendix (addendum 72 / the slice-2 whole):
   the mnemonic diff, the YAML/bash/case battery).
 - Task 7: this addendum + the push + the patch 0038 + the flight-105
   dispatch + the cron re-target.
+
+## Addendum 73 (the flight-105 red read — run 47520997887, head e67619ea: leg 1 COMPLETED then the belt step died on an empty grep filename — the b37 belt was placed OUTSIDE the M=on guard, a harness bug not a cut defect — the b39 fix moves it inside, the sim 8/8, flight 106 dispatched)
+- THE FLIGHT: run 47520997887, head e67619ea (the b37 code commit; the
+  b38 doc commit rode after the dispatch), the FIRST wvList flight:
+  ppPorts=false / ctWindow=false / pfcCache=false / qSweep=true /
+  wvList=true — CE_QSWEEP=1 + -Dcentities.quietFuse=false + CE_WLIST=1
+  on BOTH legs through the EXTRA_ENV slot (the pairing rule; the OFF
+  leg never loads the module, the vars inert there), CE_WVERD=1
+  hardcoded as always.
+- THE RED SHAPE: leg 1 of 30 (r1 items-100k OFF) ran to completion —
+  boot 12:41:55, the known pre-listen ECONNREFUSED window, login
+  12:42:18, the bot rejoin cycle during the fill (14 BOT-KICKED, the
+  harness's own rejoin pattern), measure window open 12:43:31,
+  baseline.json present 12:44:13, the graceful JVM exit, REPORT.md
+  written, "OK: results in bench/abp-r1-items-100k-off/results" —
+  and THEN the step died: one line, `grep: : No such file or
+  directory`, exit code 1. No FATAL echo, no judge, no ON leg, zero
+  of 30 legs graded. The leg was HEALTHY; the harness killed the
+  flight after it.
+- ROOT CAUSE (the b37 wiring, line-exact): the b37 belt block was
+  appended AFTER the closing fi of the `if [ "$M" = "on" ]` guard in
+  the ab-paired.yml belt step — outside the only place $LOG is set.
+  The loop order is `for ARM in off on`: the OFF leg runs FIRST in
+  every pair, $LOG is unset there, and the belt's first read
+  (`WLSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wv=...")`)
+  greps the empty filename — grep rc=2, `grep: : No such file or
+  directory`, bash -e kills the step. The b37 case simulation (7/7)
+  exercised the verdict matrix but ran the belt with LOG always set —
+  the OFF-arm path with the unset variable never simulated. Honest
+  note: had the loop order been on/off, the stale $LOG from the
+  previous pair's ON leg would have graded the WRONG file silently —
+  the guard placement is the only correct shape, not a style choice.
+- THE SCOPE FACT (why nothing is lost by the move): there IS no
+  OFF-leg wvl assert to preserve BY CONSTRUCTION — the OFF leg never
+  loads the module, so no hooks@ snapshot (and no wvl= counters)
+  exists on it at all. The b37 belt grades the wiring of a MODULE
+  print; asserting it on a moduleless leg is meaningless. The
+  placement was a bug, not a scope decision.
+- THE B39 FIX (workflow-only, no Java, no Rust, no bytecode surface):
+  the whole b37 belt block — both directions, the wvList=true arm and
+  the wvList=false arm verbatim — moved INSIDE the M=on guard, after
+  the qs belt's fi, before the guard's closing fi (+2-space indent,
+  the sibling belt style); the block comment carries the flight-105
+  lesson (the death mechanics, the unset-$LOG path, the no-OFF-leg-
+  snapshot fact) so the next belt edit cannot repeat it. The ON-leg
+  assert semantics unchanged verbatim — every FATAL string, every
+  case arm, byte-identical.
+- PROOFS (all green):
+  - YAML parse: yaml.safe_load EXIT=0, the belt step found (Paired
+    off/on runs, the 263-line run block extracted).
+  - bash -n on the extracted run block: EXIT=0.
+  - scripts/b39_belt_sim.sh — the harness extracts the b37 block
+    VERBATIM from the fixed YAML, wraps it twice (inside the M=on
+    guard = the b39 placement; outside = the b37 placement), runs
+    bash -e (the GitHub Actions default) per case: 8/8 PASSED —
+    (1) old/OFF/unset-LOG reproduces the flight-105 death exactly
+    (`grep: : No such file or directory`, rc=1);
+    (2) new/OFF/unset-LOG sails through (the fix);
+    (3) new/ON/wvList=true healthy shape (wv=12/34/5/6/1,
+        wvl=99/88/77/1) PASS;
+    (4) new/ON/wvList=true preps=0 → FATAL: the b37 verdict prep
+        never ran;
+    (5) new/ON/wvList=true list empty → FATAL: the b37 list empty on
+        a live roster;
+    (6) new/ON/wvList=true unarmed → FATAL: wvl= snapshot
+        wrong/unarmed;
+    (7) new/ON/wvList=false shipped shape (wvl=0/0/0/0) PASS;
+    (8) new/ON/wvList=false dirty → FATAL: wvl counters dirty with
+        the list off. Every verdict the intended one — the b37 matrix
+        preserved 7/7 inside the sim's 8 (case 2 is the new
+        placement proof).
+- NEXT: flight 106 dispatched on this head (the b39 commit), the same
+  qSweep=true + wvList=true wiring — the b37 slice-2 read, attempt 2.
+  PASS → the walk-floor arithmetic gets its flight number (the 6.8 →
+  ~2.5-3ms estimate at mixed-150k) and slice 3 planning opens; RED →
+  the exact line, the fix here, no rollback.
