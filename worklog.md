@@ -7529,3 +7529,85 @@ Task ID: 29 addendum 77 — THE FLIGHT-107 GATE READ (the b42 slice-3 read,
   arm's Vec3 write + the updateDataBeforeSync virtual stay Java per
   the b41 design note). No flight rides this read commit (no code
   surface changed).
+
+Task ID: 29 addendum 78 — THE WAVE15.3 PHASE-B FEASIBILITY READ (no code
+  lands yet): the SIT-arm batch read to the exact line at head 2c1339a6
+  (b43), the raw-loop serving DEFERRED to phase C with the reason named.
+- THE SURFACES (exact lines, head 2c1339a6): the b42 batch prologue
+  CeHooks 18527-18557 (nativeTrackerBatch + TB_OUT[1..6], the veto =
+  the bitmap stays zero); the walk-head skip 18569-18575 (ONE word
+  test, the whole per-tick debt paid natively); the quiet cohort
+  18576-18589; ttlCachedPath 18118-18303: the bulk arm 18160-18177
+  (b42-served), the SIT arm 18179-18274, the tail 18275-18299 (the sv
+  consume + updateDataBeforeSync + the tm bump); the SIT bits TT_SIT=2
+  TT_SITAL=8 TT_SITN=16 TT_SITLIVE=32 (17248-17265, 17048-17049); the
+  fill stamp 18702-18720; the natives itemcore.rs 3421-3641 (the rayon
+  block walk, the per-block region read, tb_slot_decide 3216-3240 +
+  tb_block 3270-3322 — the ONE pair the twin drives).
+- THE ELIGIBILITY CENSUS (the natives decide on the shape word alone):
+  TT_OK set implies the fill completed and ARENA[sid] is the owner
+  (the b41 census — probeRemove zeroes same-thread, the SIT poison
+  clears the sub-bits never TT_OK, the reconcile writes [lb+1] only);
+  TT_SITN implies the probes own every steps mutator (the b27 census);
+  TT_SITLIVE == (the stamped SITN_ARR[sid] != 0) exactly while TT_SITN
+  stands (the B29 fold, one store pair same thread). So the batched
+  SIT class = (sh & (OK|SIT)) == (OK|SIT) && (sh & SITN) != 0 &&
+  (sh & LIVE) == 0 — the UBS bit is independent and irrelevant (the
+  fill stamps both freely, 18672+18720). The statics gate: the SIT arm
+  declines EVERY row when O_SIT_DELTA/O_SIT_TICKS/O_ENT_SYNC_POS < 0
+  (18183) — the natives get flags bit2 (the statics resolved) and
+  never queue without it.
+- THE BUMP-ORDER CRUX (the design's soundness center): the tail's
+  declines (sitObj null 18187, the syncPosition branch live 18253, the
+  sv ServerPlayer decline 18277) must precede the mirror bump (18287)
+  — a native eager bump + a decline would fork the mirror (the vanilla
+  chain's L70 re-capture is gate-guarded, NOT airtight). THE FIX: the
+  natives queue SIT rows WITHOUT bumping — the batched bit + the
+  TB_OUT[7] sit counter only; the walk-head routes the tbb-set SIT row
+  (the shape word TT_SIT read in-hand) to the EXACT 18252-18290 chain
+  inline, whose every decline FALLS THROUGH to the vanilla chain
+  (the exact ttlCachedPath-false semantics) and whose success path
+  carries the bump + ttlCache++ + continue. The sv consume stays in
+  the body (syncVelReadWord + the decline + syncVelClearWord verbatim
+  — the natives never touch the sv word for SIT rows). TB_OUT[7] =
+  the sit count (the int[8] already fits, no Java growth); the tb=
+  print grows the 7th counter; the workflow regex grows one segment;
+  the opt-out exact shape becomes tb=0x7/0.
+- THE COUNTER-SHIFT NOTE (honest): the batched SIT successes bypass
+  the per-call counters sitN/sitDirect (the eligibility chain they
+  measure did not run) — their flight-108 values measure the
+  non-batched remainder only; the batch's volume lives in tbSit.
+- THE RAW LOOP = PHASE C, deferred with the reason named: the raw
+  regime (the arena gate fail: size < 4096, quietArm off, or the AR_N
+  mismatch) may NEVER fire on the gate scenarios (the rosters are
+  10k-150k, the probes maintain AR_N synchronously — the frequency is
+  UNKNOWN, no counter exists); shipping the raw serving on a flight
+  that cannot express it = unflighted code, the exact risk class the
+  b35 lesson forbids. Phase C is gated on a frequency-pricing read
+  first (a counter-only flight: the raw-vs-arena tick counts per
+  scenario), the design sketched (the same batch at the raw prologue,
+  the per-entity tbb test BEFORE the quiet test — the double-bump
+  ordering — the same SIT routing; the eligibility is TT_FLAT-census
+  based, arena-independent, so the natives are regime-agnostic; the
+  svHeal oracle's null-ARENA guard needs the raw-regime audit).
+- THE VOLUME (the flight-107 counters): mobs-25k tb=2554/1299/1255/
+  1229/26/0 — the queued 2554 is the transient loot's quiet+bulk only;
+  the SIT cohort (the mob rows, ~12.5k live per pass, the resting
+  majority with empty steps) joins NOW — the expected tbSit ~10k+
+  per pass on the mob legs, the first time the mob legs carry native
+  tracker volume; the item legs' rows are bulk-class (the 95.8% b41
+  pricing — items do not fill TT_SIT), their tbSit names the mobs/
+  stands shares of mixed/spread; the despawn leg keeps its EXACT
+  zero-bump shape on quiet/bulk and gains the dying cohort's sit.
+- THE HONEST COST MODEL: the gate-runner wash expected (the b32/b42
+  precedent); the production serial cut on the mob-heavy servers (the
+  per-slot identity + shape + mirror + empty-steps chain leaves the
+  serial path, replaced by one word test + the exact body on the
+  survivors); the vanilla floor wall stands.
+- NEXT: the next session implements phase B whole (the natives Sit
+  kind + the flags bit2 + TB_OUT[7], the walk-head routing + the
+  inline body, the tb= print, the workflow regex + the belt sim, the
+  twin's Sit vectors, cargo both profiles, javac, the javap-exact
+  mnemonic diff, the natives parity — the descriptor UNCHANGED) and
+  dispatches flight 108 on the SAME five-flag recipe (qSweep=true
+  wvList=true tbBatch=true — no dispatch growth).
