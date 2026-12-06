@@ -7222,3 +7222,138 @@ Task ID appendix (addendum 72 / the slice-2 whole):
   slice 3 planning per the addendum-69 ranking, the next session
   dispatches on the next cut; no flight rides this read commit (no
   code surface changed — the b40 commit is the read + this addendum).
+
+Task ID: 29 addendum 75 — THE WAVE15.1 SLICE-3 FEASIBILITY READ (no code
+  lands yet): the tracker TTL batch (wave15.3) read to the exact line, the
+  arm composition priced from the flight-106 counters, the identity crux
+  solved by the same-thread census argument, the file-by-file plan, the
+  kill switch, the proofs plan, the honest cost model. Per the session
+  rule (an architecture cut is NOT forced into a half-session: the plan
+  lands, the cut rides the next session whole).
+- THE SURFACES READ (exact lines, head ad9fdc6a = b40):
+  (1) the L174 ARENA-driven tracker pass, CeHooks.java 18464-18688
+      (the gate ARENA_TRACKER_ON && quietArm && size >= ARENA_TRACKER_MIN
+      && AR_N == size at 18477): per live slot — the arena load, the
+      TT_QUIET bitmap word test (a set bit = the quiet cohort: ttlQuiet++
+      + the mirror bump fl[lb+1]++ + continue — the batch's first
+      candidate class), then ttlCachedPath(ent, sid, tmTick) (the second
+      candidate class), the misses ride the te chain + trackerFastExit +
+      ttlFastPath + the fill (NOT batch candidates — the real tracker
+      work: sendChanges/subscription stays Java per the wave15 design).
+      The raw loop (18640+) is the byte-identical fallback riding the
+      trackers list — the batch does NOT serve it in this slice.
+  (2) ttlCachedPath 18068-18263: the identity check rf[ob+2] != ent (the
+      stale-slot decline), the shape read sh = fl[lb] (TT_OK gate), then
+      the THREE arms: the BULK ARM L178 (non-SIT, UBS-proven-empty,
+      tm=true: syncVel consume + the mirror bump + return true — the
+      updateDataBeforeSync virtual is SKIPPED (the proven no-op), ZERO
+      entity deref on the word-served path), the SIT arm (the interp
+      steps consume: the mirror-first empty test TT_SITN/SITLIVE, the
+      syncPos byte, the sitDelta Vec3.ZERO write + sitTicks++, then the
+      sv consume + ent.updateDataBeforeSync() FOR REAL + the bump —
+      entity-touching, Java-only per the design), the FULL arm (non-UBS
+      rows: the sv consume + updateDataBeforeSync() + the bump); the
+      catch routes the exact vanilla pair.
+  (3) the sv helpers 18023-18066: syncVelReadWord — the SV_DIRTY word
+      test, the CLEAR bit returns false with NO entity touch (svSkips,
+      99.1-99.9% of consumes per flight-106), the SET bit reads the real
+      boolean field (self-heal on false); syncVelClearWord — the field
+      write false + the bit clear. The consume is PRIMITIVE-ARRAY-first;
+      the entity is touched only on the rare dirty bit.
+  (4) probeRemove 2993-3075 (the identity crux): clears TT_FLAT[sm*2]=0,
+      TT_REF[ob..ob+4]=null, the TT_QUIET bit, RM_BIT[prSlot]=1 — ALL on
+      the server thread. The same-thread invariant: TT_OK set ⇒ ARENA[sid]
+      IS the shape's owning entity (rf[ob+2]==ent implied). The census
+      (the b27 SITN poison precedent): the TT_FLAT[2*slot] writers are
+      EXACTLY the fill stamps (set TT_OK|bits), probeRemove (zero), the
+      SIT poison probeSitMutate (clears the SIT sub-bits, never sets
+      TT_OK), the mirror reconcile (writes [lb+1] ONLY — never [lb]).
+      The reuse window is closed BEFORE the fresh fill re-stamps — the
+      natives can batch on the PRIMITIVE shape word ALONE with no
+      Object[] hop (a per-slot GetObjectArrayElement pair would cost
+      MORE than the Java body it replaces — named and rejected).
+  (5) the counter map (the print 2360-2372): ttl=Calls/Fuse/FuseChecks/
+      TTL_ON; ttlm=MIRROR/Min (the bulk-arm counter); ttlc=Cache/Fill/
+      PopBlock; sv=Skips/RealReads/Probes/Scheme.
+  (6) the b32 sweep pattern (itemcore.rs n_quiet_sweep_impl 2845+): the
+      boot-once global-ref ctx + the IsSameObject arena sanity + the
+      rayon parallel walk + the JNI field ids + the reports int[] + the
+      Java tail (quietTailApply, the VERBATIM-body discipline) + the
+      rc!=0 veto → the caller falls back to the old path. The batch
+      entry reuses the pattern wholesale; the batch is STRICTLY SIMPLER
+      (the dominant arms touch NO entity — only primitive arrays).
+- THE VOLUME (flight-106 per-leg counters, the honest arm composition):
+    leg            ttlCache   ttlMin (bulk)   bulk%   svReal%   read
+    items r1-r3    11.24-11.26M  10.78-10.80M  95.8%   ~0.9%    11.26M hits/leg
+    mixed-150k r1  39.71M     13.42M         33.8%   ~0.4%    the largest leg
+    spread r1-r3   29.7-33.0M 10.93-10.96M   33-37%  ~0.3%
+    mobs-25k r1-r3 17.08-17.16M 1.1-1.6K     ~0%     ~0.15%   the SIT arm owns
+    despawn r1-r3  8.82-8.85M  0             0%      ~0.11%   the SIT arm + quiet
+  The batch absorbs: the quiet-bit bumps (TT_QUIET slots — the bump is
+  the per-tick debt) + the bulk-arm hits (items 95.8%, mixed/spread
+  ~34%, mobs/despawn ~0) — the mob legs stay Java (the SIT arm is
+  entity-touching per the wave15 design: "the canSee/updatePlayer Java
+  remainder stays"). The per-batched-slot Java visit drops from
+  ~10-15 ops (the arm body) to ~3 ops (the arena load + one batch-bit
+  word test + the counter); the native side does the same work on the
+  rayon pool with 3-4 critical-pinned primitive arrays.
+- THE SLICE PLAN (file by file, ONE phase, the whole cut):
+  A1. Rust (itemcore.rs, the QS sibling): n_tracker_batch(env,
+      tt_quiet: jlongArray, tt_flat: jlongArray, sv_dirty: jlongArray,
+      arena_nz: jlongArray, arena: jobjectArray, entity_cls: jclass,
+      reports: jintArray, out: jintArray, batched: jlongArray, flags)
+      -> jint — the boot-once ctx (the Entity.syncVelocity "Z" field id,
+      the IsSameObject arena sanity); the rayon walk over ARENA_NZ words
+      × 64 slots; per slot: (a) TT_QUIET bit set → bump tt_flat[2s+1],
+      count, set the batch bit; (b) shape (TT_OK|TT_UBS, !TT_SIT, tm
+      flag) → sv word: CLEAR bit → bump + batch bit (the word-served
+      path, ~99%); SET bit → read the field (the JNI hop, rare): false →
+      self-heal the bit + bump + batch bit; TRUE → REPORT the slot (the
+      tail owns the ServerPlayer decline) and DO NOT batch (the slot
+      rides the existing chain verbatim); (c) else → not batched. The
+      out counters: queued/quiet/bulk/svReports/veto. rc!=0 → the
+      batched bitmap stays ZERO → the pass rides the EXACT old shape
+      (the veto; the allocator panic-proof discipline carries).
+  A2. Java (CeHooks.java): the batch call at the arena-pass prologue
+      (inside the quietArm block, ONCE per pass, the CE_TBATCH env kill
+      switch default OFF — the CE_TTL_ARENA pattern, the shipped default
+      keeps the exact current shape); the tail loop for the reported
+      slots (syncVelClearWord + the instanceof ServerPlayer decline →
+      the vanilla routing — the b32 quietTailApply shape, the VERBATIM
+      discipline); the arena loop's head gains the batched-word test
+      FIRST (batched → the counters + continue; unbatched → the
+      EXISTING chain byte-for-byte — zero renumbering obligation beyond
+      the insertion); the tb= print segment (queued/quiet/bulk/
+      svReports/armBit); the raw loop UNTOUCHED (the fallback shape).
+  A3. the wiring: dispatch_gate.py grows the 6th arg (tbBatch) → the
+      workflow input ceTBatch → EXTRA_ENV CE_TBATCH=1 on BOTH legs (the
+      pairing rule); the belt asserts the tb= shapes INSIDE the M=on
+      guard (the b39 lesson verbatim): the opt-in asserts queued>0 on a
+      live roster + the arm bit 1, the opt-out asserts the exact
+      tb=0/0/0/0/0 shape; the OFF legs assert nothing (no module).
+  A4. the proofs: cargo test (the twin: the eligibility+effects builder
+      vs an INDEPENDENT slot-by-slot transcription, 20000 randomized
+      vectors + the edges — empty/full/poisoned-SIT-slot/stale-shape/
+      all-quiet/no-tm — the b32 twin shape), javac EXIT=0, the
+      javap-exact MNEMONIC-ONLY diff with every hunk enumerated (the new
+      entry, the loop-head insertion, the tail, the tb= print, the
+      static init), the registered-natives parity (the descriptor
+      growth), the natives JNI verifier, the YAML parse + bash -n + the
+      belt sim (the b39_belt_sim pattern), cargo suites green (module +
+      core, both profiles).
+  PHASE B (deferred, named honestly): the raw-loop serving + the SIT
+  batch — NOT this slice; the SIT arm's Vec3 write + the
+  updateDataBeforeSync virtual stay Java.
+- THE HONEST COST MODEL: the 2-vCPU gate-runner wash caveat (the b32
+  precedent — the batch is parallel-native, the runner has no parallel
+  headroom; the flight grades the WIRING + the ratio, not a speedup);
+  the production serial reduction: on items legs the batch absorbs
+  ~95.8% of the cached hits + every quiet bump — the tracker pass's
+  serial share (ttlCachedPath 4.5-5.78% self + the loop overhead)
+  drops by the absorbed fraction on 8-16 core hosts; the mob legs
+  bank ~0 (the SIT arm stays — named, not hidden). The honest wall
+  stands: the vanilla floor is player-visible behavior.
+- NEXT: the next session implements phase A whole with all proofs and
+  dispatches flight 107 (qSweep=true wvList=true tbBatch=true — the
+  three-way opt-in), the addendum rides the cut commit; the read cron
+  follows the dispatch.
