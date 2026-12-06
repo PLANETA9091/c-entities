@@ -28,6 +28,10 @@ on:
         description: "true = the b37 wave15.1 slice-2 stack arms on BOTH legs: CE_WLIST=1 via the EXTRA_ENV slot (the dense walk list + the CE_WLIST kill-switch gate, default OFF when unset) — the verdict consult (CE_WVERD=1) is already armed by the run-baseline line on every flight, phase A dropped its fused-only clause; pair with qSweep=true for the bisect-config consult flight; default false = the shipped bitmap walk"
         required: false
         default: 'false'
+      tbBatch:
+        description: "true = the b42 wave15.1 slice-3 native tracker batch arms on BOTH legs: CE_TBATCH=1 via the EXTRA_ENV slot (the L174 pass's quiet bumps + the bulk arm leave the server thread; the sv dirty-true slots and the SIT arm stay Java; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the shipped serial tracker pass"
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -80,6 +84,7 @@ jobs:
           CE_PFC_INPUT: ${{ github.event.inputs.pfcCache || 'true' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
+          CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
           # single-sample 1.057 vs margin 1.05 — profiles proved the module
@@ -154,6 +159,12 @@ jobs:
             # the qSweep wiring alone; this input adds the phase-B list.
             WVENV=""
             if [ "${CE_WVLIST_INPUT:-false}" = "true" ]; then WVENV="CE_WLIST=1"; fi
+            # b42 (wave15.1 slice 3) — the native tracker batch A/B:
+            # CE_TBATCH=1 rides the EXTRA_ENV slot on BOTH legs (the same
+            # pairing rule; the OFF leg never loads the module, the var is
+            # inert there).
+            TBENV=""
+            if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; fi
             # addendum 51 — the CE_CT_WINDOW A/B, the b23 default: the switch
             # is System.getenv-read inside the module, so it cannot ride the
             # EXTRA_JVM argv slot — it goes through the run-baseline.sh
@@ -189,7 +200,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT='3000' XMX='8G' \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -338,6 +349,35 @@ jobs:
                   else
                     WVLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "wvl=[0-9]+/[0-9]+/[0-9]+/[01]")
                     [ "$WVLNAP" = "wvl=0/0/0/0" ] || { echo "FATAL: wvl counters dirty with the list off (r$r $SC snap=$WVLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b42 — the wave15.1 slice-3 belt, both directions (the
+                  # b39 lesson verbatim: INSIDE the M=on guard, $LOG is
+                  # defined only here). The opt-in flight (tbBatch=true ->
+                  # CE_TBATCH=1) asserts the arm bit 1 on every ON leg (the
+                  # kill switch honored) and the batch QUEUE on the
+                  # item/stand-bearing legs (items-100k, mixed-150k,
+                  # spread-100k — the quiet stamps + the ~34-96% bulk arm
+                  # guarantee volume there BY CONSTRUCTION); the mob-only
+                  # legs (mobs-25k, mobs-despawn-10k) accept ANY shape with
+                  # the arm bit 1 (mobs never quiet-stamp — TT_SIT blocks
+                  # it — and their bulk share is the transient loot, the
+                  # b35 lesson: assert the SHAPE not the workload). The
+                  # opt-out (tbBatch=false) asserts the exact shipped shape
+                  # tb=0/0/0/0/0/0/0 (the counters never move without the
+                  # batch).
+                  if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then
+                    TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
+                    case "$TBSNAP" in
+                      tb=*/1)
+                        if [ "$SC" = "items-100k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ]; then
+                          echo "$TBSNAP" | grep -qE "^tb=[1-9][0-9]*/" || { echo "FATAL: the b42 batch empty on an item-bearing leg (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi ;;
+                      tb=*) echo "FATAL: tb= unarmed (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: tb= snapshot unparsable (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
+                    [ "$TBSNAP" = "tb=0/0/0/0/0/0/0" ] || { echo "FATAL: tb counters dirty with the batch off (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                 fi
               done

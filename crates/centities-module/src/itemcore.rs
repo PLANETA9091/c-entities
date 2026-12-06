@@ -3141,6 +3141,533 @@ pub extern "system" fn n_quiet_sweep(
     unsafe { n_quiet_sweep_impl(env, arena, dq, quiet_fr, rm_bit, arena_id, entity_cls, item_cls, reports, out, flags) }
 }
 
+// ============================================================================
+// WAVE15.1 (b42): THE NATIVE TRACKER BATCH — the L174 arena tracker pass's
+// quiet bump + the bulk-arm batch (the ttlCachedPath L178 arm) in Rust.
+//
+// The tracker pass (ChunkMap.newTrackerTick$, the L30/L63b/L174 machinery)
+// today pays, per slot per tick on the SERVER THREAD: the arena load, the
+// TT_QUIET bitmap test (+ the mirror bump for the quiet cohort), and for
+// the non-quiet slots the ttlCachedPath identity/shape reads + the arm
+// body (the bulk arm: the SV_DIRTY word test + the mirror bump — ZERO
+// entity deref on the word-served path; the SIT arm: the interp steps
+// consume + the updateDataBeforeSync virtual — ENTITY-TOUCHING, stays
+// Java per the wave15 design).
+//
+// THE ARCHITECTURE CHANGE (the slice-3 batch): the quiet bumps + the bulk
+// arm leave the server thread into the native executor (the b32 sweep
+// pattern): ONE JNI crossing per tracker pass, the block walk on the rayon
+// pool, the mirror bumps + the word-served sv consumes executed natively
+// on the pinned-primitive arrays. Java's arena pass keeps the loop but
+// every batched slot reduces to ONE bitmap word test at the loop head —
+// the loop-head insertion is the ONLY bytecode growth on the per-slot
+// path. The SIT arm and the te chain are UNTOUCHED.
+//
+// THE EXACTNESS CONTRACT (addendum 75, the identity crux): the natives
+// decide the eligibility on the PRIMITIVE arrays alone (TT_QUIET bits +
+// TT_FLAT shape words + SV_DIRTY words) — no Object[] hops on the decided
+// path. The shape-word invariant licenses it: TT_OK set ⇒ ARENA[sid] IS
+// the shape's owning entity (rf[ob+2]==ent implied), because the census
+// of the TT_FLAT[2*slot] writers is EXACTLY [the fill stamps (same
+// thread, the tracker pass), probeRemove (zeroes the word + the refs,
+// same thread), the SIT poison probe (clears the SIT sub-bits, never
+// sets TT_OK), the mirror reconcile (writes [lb+1] only, never [lb])] —
+// the b27 SITN poison-census precedent. probeRemove's zero closes the
+// slot-reuse window BEFORE the fresh fill re-stamps. The SV_DIRTY
+// dirty-true slots are LEFT to Java (the existing ttlCachedPath chain
+// runs them verbatim — the ServerPlayer decline and the real-field
+// semantics stay Java; the natives never touch the field on that path).
+//
+// THE VETO: rc != 0 → the batched bitmap stays ZERO → the arena pass
+// rides the EXACT old shape (the b32 discipline). A boot failure (a
+// missing field, a failed global ref) latches TB_DEAD — vetoed forever.
+// Kill switch: CE_TBATCH=1 (env, default OFF — Java reads it; the shipped
+// default never calls this entry).
+// ============================================================================
+
+/// The TT_FLAT shape-word bits (the Java constants, CeHooks 17203-17208):
+/// TT_OK=1, TT_SIT=2, TT_UBS=4.
+const TB_TT_OK: i64 = 1;
+const TB_TT_SIT: i64 = 2;
+const TB_TT_UBS: i64 = 4;
+
+/// The pure per-slot decision — the ONE fn both the native walker and the
+/// twin's independent transcription call. The Java chain it mirrors:
+///   (a) the TT_QUIET bit → the quiet cohort (the mirror bump + the skip);
+///   (b) the bulk arm (ttlCachedPath L178): (sh & (OK|SIT|UBS)) == (OK|UBS)
+///       under the mirror mode, then the sv consume — the word-served path
+///       (the clear bit = syncVelReadWord's svSkips shape) or the real
+///       field (the set bit — the caller resolves it via the oracle).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TbKind {
+    /// not batched — the existing Java chain runs the slot verbatim
+    None,
+    /// the quiet cohort: the mirror bump + the batch bit
+    Quiet,
+    /// the bulk arm, sv word CLEAR: the mirror bump + the batch bit
+    BulkSkip,
+    /// the bulk arm, sv word SET: the caller resolves the real field
+    /// (false = the self-heal + the bump + the batch bit; true = LEFT to
+    /// Java, no effect)
+    BulkField,
+}
+
+#[inline]
+pub fn tb_slot_decide(quiet_bit: bool, sh: i64, sv_bit: bool, flags: u32) -> TbKind {
+    // the mirror mode (bit1) gates BOTH arms — the Java quiet bump is
+    // mirror-gated in the raw loop (`flb != null && TT_MIRROR`) and the
+    // arena pass only runs under quietArm (which implies TT_MIRROR); a
+    // cleared bit vetoes the batch entirely (the mirror must never take
+    // a write while it does not own the counter).
+    if flags & 2 == 0 {
+        return TbKind::None;
+    }
+    if quiet_bit {
+        return TbKind::Quiet;
+    }
+    if (sh & (TB_TT_OK | TB_TT_SIT | TB_TT_UBS)) == (TB_TT_OK | TB_TT_UBS) {
+        if flags & 1 == 0 {
+            // the sv word scheme is dead: syncVelReadWord would ride the
+            // pre-B23 direct-field shape — Java owns the whole arm.
+            return TbKind::None;
+        }
+        if sv_bit {
+            return TbKind::BulkField;
+        }
+        return TbKind::BulkSkip;
+    }
+    TbKind::None
+}
+
+/// The dirty-slot resolution — the field value decides: FALSE self-heals
+/// the bit (the syncVelReadWord shape) and batches; TRUE leaves the slot
+/// to Java (the ServerPlayer decline / the real consume both stay there).
+#[inline]
+pub fn tb_field_resolve(v: bool) -> bool {
+    !v
+}
+
+/// The outcome of one 64-slot block.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct TbBlockOut {
+    pub batched_w: u64,
+    pub sv_w: u64,
+    pub bumps: u32,
+    pub quiet: u32,
+    pub bulk: u32,
+    pub sv_skips: u32,
+    pub sv_heal: u32,
+    pub sv_left: u32,
+}
+
+/// The pure per-block executor — mutates the block's flat span in place
+/// (the mirror bumps), returns the batched word + the (possibly healed)
+/// sv word + the counters. THE SAME fn the native worker and the twin
+/// call. `base` = the block's first slot index (the oracle takes the
+/// absolute slot). The block's flat span layout: [2*(base+s') .. 2*(base+s')+1]
+/// mapped to span[2*s'] / span[2*s'+1] — the shape word first, the mirror
+/// second (the Java layout fl[2*slot] / fl[2*slot+1]).
+pub fn tb_block(
+    flat_span: &mut [i64],
+    quiet_w: u64,
+    sv_w: u64,
+    base: usize,
+    flags: u32,
+    oracle: &dyn Fn(usize) -> bool,
+) -> TbBlockOut {
+    debug_assert_eq!(flat_span.len(), 128);
+    let mut out = TbBlockOut::default();
+    let mut batched_w = 0u64;
+    let mut sv_word = sv_w;
+    for s_local in 0..64usize {
+        let s = base + s_local;
+        let bit = 1u64 << (s_local & 63);
+        let sh = flat_span[2 * s_local];
+        let kind = tb_slot_decide((quiet_w >> (s_local & 63)) & 1 == 1, sh, (sv_w >> (s_local & 63)) & 1 == 1, flags);
+        let batch = match kind {
+            TbKind::None => false,
+            TbKind::Quiet => {
+                out.quiet += 1;
+                true
+            }
+            TbKind::BulkSkip => {
+                out.sv_skips += 1;
+                out.bulk += 1;
+                true
+            }
+            TbKind::BulkField => {
+                // the real-field hop: the JNI walker resolves it via the
+                // oracle (the worker's GetBooleanField); the twin drives
+                // the same rule with the synthesized field.
+                if tb_field_resolve(oracle(s)) {
+                    out.sv_heal += 1;
+                    out.bulk += 1;
+                    sv_word &= !bit;
+                    true
+                } else {
+                    out.sv_left += 1;
+                    false
+                }
+            }
+        };
+        if batch {
+            flat_span[2 * s_local + 1] += 1;
+            batched_w |= bit;
+            out.bumps += 1;
+        }
+    }
+    out.batched_w = batched_w;
+    out.sv_w = sv_word;
+    out
+}
+
+/// The pure whole-array composition — the twin's production side: walks
+/// the ARENA_NZ summary exactly like the L174 pass and the native walker
+/// (nz bit → the 64-slot block → tb_block), producing the full batched
+/// bitmap + the final sv words + the counters. The slot bound: the block
+/// must fit BOTH the flat array (2 slots' words) and the bitmap words.
+pub fn tb_build(
+    tt_quiet: &[u64],
+    tt_flat: &[i64],
+    sv_dirty: &[u64],
+    arena_nz: &[u64],
+    flags: u32,
+    oracle: &dyn Fn(usize) -> bool,
+) -> (
+    Vec<u64>,
+    Vec<u64>,
+    Vec<i64>,
+    TbBlockOut,
+) {
+    let n_slots = (tt_quiet.len() << 6).min(sv_dirty.len() << 6).min(tt_flat.len() / 2);
+    let mut batched = vec![0u64; tt_quiet.len()];
+    let mut sv_out = sv_dirty.to_vec();
+    let mut flat_out = tt_flat.to_vec();
+    let mut total = TbBlockOut::default();
+    for (wi, &w0) in arena_nz.iter().enumerate() {
+        let mut w = w0;
+        while w != 0 {
+            let b = w.trailing_zeros() as usize;
+            w &= w - 1;
+            let word_idx = (wi << 6) | b;
+            let base = word_idx << 6;
+            if base + 64 > n_slots {
+                continue;
+            }
+            let mut span = [0i64; 128];
+            span.copy_from_slice(&flat_out[2 * base..2 * base + 128]);
+            let r = tb_block(
+                &mut span,
+                *tt_quiet.get(word_idx).unwrap_or(&0),
+                sv_out.get(word_idx).copied().unwrap_or(0),
+                base,
+                flags,
+                oracle,
+            );
+            if r.bumps > 0 {
+                flat_out[2 * base..2 * base + 128].copy_from_slice(&span);
+            }
+            batched[word_idx] |= r.batched_w;
+            if r.sv_w != sv_out.get(word_idx).copied().unwrap_or(0) {
+                sv_out[word_idx] = r.sv_w;
+            }
+            total.bumps += r.bumps;
+            total.quiet += r.quiet;
+            total.bulk += r.bulk;
+            total.sv_skips += r.sv_skips;
+            total.sv_heal += r.sv_heal;
+            total.sv_left += r.sv_left;
+        }
+    }
+    (batched, sv_out, flat_out, total)
+}
+
+// ---- the JNI side ----
+
+struct TbCtx {
+    vm: *mut jni::JavaVM,
+    arena: jni::jobject,    // the global ref of ARENA (static final — stable)
+    fid_sv: jni::jfieldID,  // Entity.syncVelocity "Z" (public, javap 26.3)
+}
+unsafe impl Send for TbCtx {}
+unsafe impl Sync for TbCtx {}
+
+/// The per-call JNI array bundle — the Sync license (the QsCtx.last_id
+/// precedent): the workers call ONLY the region ops (memcpy semantics)
+/// on DISJOINT per-block regions (the flat spans partition the slot
+/// space; the bitmap words are owned per touched block), the arrays are
+/// the module's own statics allocated once at init (stable across calls,
+/// the same lifetime license the IsSameObject arena gate pins) and are
+/// quiescent during the crossing (the server thread is inside this JNI
+/// call; the rayon workers are the only writers). No region overlaps —
+/// the concurrent region ops are memory-safe.
+struct TbArrays {
+    tt_quiet: jni::jlongArray,
+    tt_flat: jni::jlongArray,
+    sv_dirty: jni::jlongArray,
+    batched: jni::jlongArray,
+}
+unsafe impl Send for TbArrays {}
+unsafe impl Sync for TbArrays {}
+
+static TB_CTX: std::sync::Mutex<Option<std::sync::Arc<TbCtx>>> =
+    std::sync::Mutex::new(None);
+/// The permanent veto latch (the QS_DEAD precedent): a failed boot init
+/// retires the batch for the process — Java's arena pass rides the exact
+/// old shape from then on.
+static TB_DEAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn n_tracker_batch_impl(
+    env: *mut jni::JNIEnv,
+    tt_quiet: jni::jlongArray,
+    tt_flat: jni::jlongArray,
+    sv_dirty: jni::jlongArray,
+    arena_nz: jni::jlongArray,
+    arena: jni::jobjectArray,
+    entity_cls: jni::jclass,
+    out: jni::jintArray,
+    batched: jni::jlongArray,
+    flags: i32,
+) -> i32 {
+    if TB_DEAD.load(std::sync::atomic::Ordering::Relaxed) {
+        return -1;
+    }
+    if tt_quiet.is_null() || tt_flat.is_null() || sv_dirty.is_null()
+        || arena_nz.is_null() || arena.is_null() || entity_cls.is_null()
+        || out.is_null() || batched.is_null()
+    {
+        return -1;
+    }
+    let e = JniEnv::from_raw(env);
+    let raw = e.raw();
+    let vt = *raw;
+
+    // ---- the context: boot-once (the arena global ref + the field id) ----
+    let ctx = {
+        let mut g = match TB_CTX.lock() {
+            Ok(g) => g,
+            Err(_) => return -1,
+        };
+        if let Some(c) = g.as_ref() {
+            // the ARENA is a static final array — the IsSameObject check is
+            // the one-hop sanity gate per call (the QS precedent).
+            if !e.is_same_object(c.arena, arena as jni::jobject) {
+                drop(g);
+                TB_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            }
+            c.clone()
+        } else {
+            let ent_g = e.new_global_ref(entity_cls as jni::jobject);
+            let arena_g = e.new_global_ref(arena as jni::jobject);
+            if ent_g.is_null() || arena_g.is_null() {
+                drop(g);
+                TB_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            }
+            let Some(fid_sv) = e.get_field_id(entity_cls, "syncVelocity", "Z") else {
+                drop(g);
+                TB_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            };
+            let Ok(vm) = e.get_java_vm() else {
+                drop(g);
+                TB_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return -1;
+            };
+            let c = std::sync::Arc::new(TbCtx { vm, arena: arena_g, fid_sv });
+            *g = Some(c.clone());
+            c
+        }
+    };
+
+    // ---- the whole-array reads (the bitmaps: 128KB each — one region
+    //      call each; the flat array is 16MB and is NEVER whole-copied —
+    //      the workers ride per-block regions) ----
+    let n_qw = ((*vt).GetArrayLength)(raw, tt_quiet as jni::jobject) as usize;
+    let n_sw = ((*vt).GetArrayLength)(raw, sv_dirty as jni::jobject) as usize;
+    let n_nzw = ((*vt).GetArrayLength)(raw, arena_nz as jni::jobject) as usize;
+    let n_fw = ((*vt).GetArrayLength)(raw, tt_flat as jni::jobject) as usize;
+    let mut quiet = vec![0u64; n_qw];
+    e.get_long_array_region(tt_quiet, 0, n_qw as i32, unsafe {
+        std::slice::from_raw_parts_mut(quiet.as_mut_ptr() as *mut jni::jlong, n_qw)
+    });
+    let mut sv = vec![0u64; n_sw];
+    e.get_long_array_region(sv_dirty, 0, n_sw as i32, unsafe {
+        std::slice::from_raw_parts_mut(sv.as_mut_ptr() as *mut jni::jlong, n_sw)
+    });
+    let mut nz = vec![0u64; n_nzw];
+    e.get_long_array_region(arena_nz, 0, n_nzw as i32, unsafe {
+        std::slice::from_raw_parts_mut(nz.as_mut_ptr() as *mut jni::jlong, n_nzw)
+    });
+    let batched_len = ((*vt).GetArrayLength)(raw, batched as jni::jobject) as usize;
+    let mut batched_local = vec![0u64; batched_len];
+    let sv_changed = std::sync::atomic::AtomicBool::new(false);
+    let arrays = TbArrays {
+        tt_quiet,
+        tt_flat,
+        sv_dirty,
+        batched,
+    };
+    // the WHOLE-struct reference capture (the closure-capture precision
+    // would otherwise split it into &*mut c_void field refs, which bypass
+    // the unsafe Sync license on TbArrays).
+    let arrays_ref: &TbArrays = &arrays;
+
+    // ---- the parallel block walk (the rayon pool, the b32 chunking) ----
+    use rayon::prelude::*;
+    // one chunk = 64 nz words = up to 64 blocks = 4096 slots
+    const CHUNK_NZ: usize = 64;
+    let n_threads = rayon::current_num_threads().max(1);
+    let cn = if n_threads <= 1 { n_nzw } else { CHUNK_NZ };
+    struct TbChunk {
+        quiet: u32,
+        bulk: u32,
+        sv_skips: u32,
+        sv_heal: u32,
+        sv_left: u32,
+        batched: Vec<(usize, u64)>, // (word idx, word) — the touched words
+        sv: Vec<(usize, u64)>,      // the healed words
+    }
+    let chunk_results: Vec<Option<TbChunk>> = nz
+        .par_chunks(cn)
+        .enumerate()
+        .map(|(ci, nzw)| {
+            let Some(wenv) = qs_worker_env(ctx.vm) else {
+                return None; // the attach failure: the caller vetoes the tick
+            };
+            let wr = wenv.raw();
+            let wvt = *wr;
+            let mut acc = TbChunk {
+                quiet: 0, bulk: 0, sv_skips: 0, sv_heal: 0, sv_left: 0,
+                batched: Vec::new(), sv: Vec::new(),
+            };
+            // the per-worker field-read closure: the oracle the pure block
+            // fn drives — GetObjectArrayElement + GetBooleanField on the
+            // ARENA's entity (the dirty slots only: ~0.1-0.9% of candidates).
+            let resolve_field = |s: usize| -> bool {
+                let obj = ((*wvt).GetObjectArrayElement)(wr, ctx.arena as jni::jobjectArray, s as jni::jsize);
+                if obj.is_null() {
+                    return false;
+                }
+                let v = ((*wvt).GetBooleanField)(wr, obj, ctx.fid_sv) != 0;
+                ((*wvt).DeleteLocalRef)(wr, obj);
+                v
+            };
+            for wi in 0..nzw.len() {
+                let mut w = nzw[wi] as u64;
+                if w == 0 {
+                    continue;
+                }
+                while w != 0 {
+                    let b = w.trailing_zeros() as usize;
+                    w &= w - 1;
+                    let word_idx = ((ci * cn + wi) << 6) | b;
+                    let base = word_idx << 6;
+                    if base + 64 > (n_fw >> 1) || word_idx >= n_qw || word_idx >= n_sw
+                        || word_idx >= batched_len
+                    {
+                        continue;
+                    }
+                    // the block's flat span: ONE region read (128 longs)
+                    let mut span = [0i64; 128];
+                    ((*wvt).GetLongArrayRegion)(wr, arrays_ref.tt_flat,
+                        (2 * base) as jni::jsize, 128, span.as_mut_ptr());
+                    let sv_w0 = sv[word_idx];
+                    let r = tb_block(
+                        &mut span,
+                        quiet[word_idx],
+                        sv_w0,
+                        base,
+                        flags as u32,
+                        &resolve_field,
+                    );
+                    if r.bumps > 0 {
+                        ((*wvt).SetLongArrayRegion)(wr, arrays_ref.tt_flat,
+                            (2 * base) as jni::jsize, 128, span.as_ptr());
+                        acc.batched.push((word_idx, r.batched_w));
+                    }
+                    if r.sv_w != sv_w0 {
+                        acc.sv.push((word_idx, r.sv_w));
+                    }
+                    acc.quiet += r.quiet;
+                    acc.bulk += r.bulk;
+                    acc.sv_skips += r.sv_skips;
+                    acc.sv_heal += r.sv_heal;
+                    acc.sv_left += r.sv_left;
+                }
+            }
+            Some(acc)
+        })
+        .collect();
+
+    // ---- the fold + the write-backs ----
+    let (mut quiet_n, mut bulk_n, mut sv_skips, mut sv_heal, mut sv_left) = (0u64, 0u64, 0u64, 0u64, 0u64);
+    for r in &chunk_results {
+        let Some(c) = r else {
+            return -1; // a worker attach failure: the caller rides the old shape
+        };
+        quiet_n += c.quiet as u64;
+        bulk_n += c.bulk as u64;
+        sv_skips += c.sv_skips as u64;
+        sv_heal += c.sv_heal as u64;
+        sv_left += c.sv_left as u64;
+        for (wi, w) in &c.batched {
+            batched_local[*wi] |= *w;
+        }
+        for (wi, w) in &c.sv {
+            sv[*wi] = *w;
+            sv_changed.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let queued = quiet_n + bulk_n;
+    ((*vt).SetLongArrayRegion)(raw, batched as jni::jlongArray, 0, batched_local.len() as jni::jsize, batched_local.as_ptr() as *const jni::jlong);
+    if sv_changed.load(std::sync::atomic::Ordering::Relaxed) {
+        ((*vt).SetLongArrayRegion)(raw, sv_dirty as jni::jlongArray, 0, sv.len() as jni::jsize, sv.as_ptr() as *const jni::jlong);
+    }
+    let outv = [
+        0i32,
+        queued as i32,
+        quiet_n as i32,
+        bulk_n as i32,
+        sv_skips as i32,
+        sv_heal as i32,
+        sv_left as i32,
+        0i32,
+    ];
+    ((*vt).SetIntArrayRegion)(raw, out, 0, outv.len() as i32, outv.as_ptr());
+    0
+}
+
+/// b42: the native tracker batch — the L174 pass's quiet bump + the bulk
+/// arm on the rayon pool. Java arms it with CE_TBATCH=1 and rides the
+/// exact old shape on any non-zero rc (the batched bitmap stays zero).
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn n_tracker_batch(
+    env: *mut jni::JNIEnv,
+    _cls: jni::jclass,
+    tt_quiet: jni::jlongArray,
+    tt_flat: jni::jlongArray,
+    sv_dirty: jni::jlongArray,
+    arena_nz: jni::jlongArray,
+    arena: jni::jobjectArray,
+    entity_cls: jni::jclass,
+    out: jni::jintArray,
+    batched: jni::jlongArray,
+    flags: i32,
+) -> i32 {
+    // s22 — the b42 row (the ALLOC_SITE table grew 22->23 in the SAME
+    // commit, both sides: the Java allocLine reader reads s0..s22 now).
+    // The flight-102 lesson stands: the id MUST be inside the table's
+    // range — the debug_assert in enter() fires loudly otherwise, and the
+    // allocator indexes modulo the table length in release regardless.
+    let _site_guard = centities_core::SiteGuard::enter(22);
+    // SAFETY: the JVM passes a live env; every raw JNI call below mirrors
+    // the vtable pattern proven in lib.rs / n_prep_impl / n_quiet_sweep_impl.
+    unsafe { n_tracker_batch_impl(env, tt_quiet, tt_flat, sv_dirty, arena_nz, arena, entity_cls, out, batched, flags) }
+}
+
 #[cfg(test)]
 mod parse_tests {
     use super::*;
@@ -3610,5 +4137,268 @@ mod b37_tests {
         // the density: the dead slots between the live ones skip
         wlist_build_into(&[(1 << 1) | (1 << 40)], &[0; 64], &mut dst);
         assert_eq!(dst, vec![(1 << 2), (40 << 2)]);
+    }
+}
+
+/// b42 — the native tracker batch: the twin + the edges. The production
+/// builder (`tb_block`/`tb_slot_decide`, the same fns the n_tracker_batch
+/// worker calls) vs an INDEPENDENT slot-by-slot transcription of the Java
+/// chain (the arena pass's quiet branch + ttlCachedPath's bulk arm) — the
+/// b32/b37 twin discipline. The transport (the JNI region ops, the batched
+/// bitmap hand-off) is belt-verified by the gate flight.
+#[cfg(test)]
+mod b42_tests {
+    use super::*;
+
+    /// The INDEPENDENT transcription: slot-by-slot, no trailing-zeros walk,
+    /// no tb_block — the Java chain read literally:
+    ///   (a) the quiet bit (the arena pass's TT_QUIET branch): the mirror
+    ///       bump + the batched bit;
+    ///   (b) the bulk arm (the ttlCachedPath L178 shape): TT_OK|TT_UBS set,
+    ///       TT_SIT clear, the mirror mode on, the sv scheme live → the sv
+    ///       consume: the word-served clear bit (svSkips) or the real field
+    ///       (false = the self-heal + the batch; TRUE = LEFT to Java).
+    /// Slots outside the ARENA_NZ summary are never visited by the pass —
+    /// the reference skips them too (the choke-point invariant: a quiet or
+    /// shape bit cannot exist outside a live nz block — probeRemove clears
+    /// both same-thread).
+    #[allow(clippy::too_many_arguments)]
+    fn tb_reference(
+        quiet: &[u64],
+        flat: &[i64],
+        sv: &[u64],
+        nz: &[u64],
+        flags: u32,
+        oracle: &dyn Fn(usize) -> bool,
+    ) -> (
+        Vec<u64>,
+        Vec<u64>,
+        Vec<i64>,
+        u64,
+        u64,
+        u64,
+        u64,
+        u64,
+        u64,
+    ) {
+        let n_slots = (quiet.len() << 6).min(sv.len() << 6).min(flat.len() / 2);
+        let mut batched = vec![0u64; quiet.len()];
+        let mut sv_out = sv.to_vec();
+        let mut flat_out = flat.to_vec();
+        let (mut q_n, mut b_n, mut sk_n, mut h_n, mut l_n) = (0u64, 0u64, 0u64, 0u64, 0u64);
+        let tm = flags & 2 != 0;
+        let scheme = flags & 1 != 0;
+        for s in 0..n_slots {
+            let w = s >> 6; // the 64-slot BLOCK word index
+            if (w >> 6) >= nz.len() || (nz[w >> 6] >> (w & 63)) & 1 == 0 {
+                continue; // the pass never visits this block (the nz bit is
+                          // per BLOCK: nz[w>>6] bit (w&63) — the same
+                          // two-level summary the trailing-zeros walk rides)
+            }
+            if !tm {
+                continue; // the mirror gates BOTH arms (the raw-loop gate)
+            }
+            let bit = 1u64 << (s & 63);
+            if (quiet[w] >> (s & 63)) & 1 == 1 {
+                flat_out[2 * s + 1] += 1;
+                batched[w] |= bit;
+                q_n += 1;
+                continue;
+            }
+            let sh = flat[2 * s];
+            if tm && (sh & 7) == 5 && scheme {
+                if (sv_out[w] >> (s & 63)) & 1 == 0 {
+                    flat_out[2 * s + 1] += 1;
+                    batched[w] |= bit;
+                    b_n += 1;
+                    sk_n += 1;
+                } else if !oracle(s) {
+                    sv_out[w] &= !bit;
+                    flat_out[2 * s + 1] += 1;
+                    batched[w] |= bit;
+                    b_n += 1;
+                    h_n += 1;
+                } else {
+                    l_n += 1;
+                }
+            }
+        }
+        (batched, sv_out, flat_out, q_n + b_n, q_n, b_n, sk_n, h_n, l_n)
+    }
+
+    /// 20000 randomized vectors (the b32/b37 twin shape): the production
+    /// composition (tb_build over the same arrays) and the independent
+    /// transcription must agree EXACTLY on the batched bitmap, the sv
+    /// words, the flat mutations and every counter — empty words, full
+    /// words, dead slots, all four shape classes, junk bits, both flags,
+    /// the dirty-oracle matrix.
+    #[test]
+    fn b42_tb_twin_20000_vectors() {
+        let mut s: u64 = 0x452821E6380295C3;
+        let mut nxt = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 33) as u32
+        };
+        for _ in 0..20000 {
+            let bound = 1 + (nxt() % 2000) as usize;
+            let words_n = (bound + 63) >> 6;
+            let flat_len = 2 * ((bound + 63) & !63).max(64);
+            let mut quiet = vec![0u64; words_n];
+            let mut flat = vec![0i64; flat_len];
+            let mut sv = vec![0u64; words_n];
+            // the shape-word classes: 0 / OK / OK|SIT / OK|UBS / OK|SIT|UBS
+            // + the SIT sub-bit junk (the poison shapes never set OK).
+            let shapes = [0i64, 1, 3, 5, 7, 8, 16, 32];
+            for s in 0..bound {
+                if (nxt() % 4) == 0 {
+                    quiet[s >> 6] |= 1u64 << (s & 63);
+                }
+                flat[2 * s] = shapes[(nxt() as usize) % shapes.len()];
+                if (nxt() % 8) == 0 {
+                    sv[s >> 6] |= 1u64 << (s & 63);
+                }
+            }
+            // nz = the two-level live summary exactly like ARENA_NZ: the
+            // bit nz[w>>6] bit (w&63) names the 64-slot BLOCK at word w —
+            // every block word inside the bound is live (the choke-point
+            // invariant: no quiet/shape bit outside a live block).
+            let nz_len = (((words_n + 63) >> 6)).max(1);
+            let mut nz = vec![0u64; nz_len];
+            for w in 0..words_n {
+                nz[w >> 6] |= 1u64 << (w & 63);
+            }
+            let flags = nxt() % 4;
+            // the field oracle: deterministic per slot, both values live
+            let oracle = |sl: usize| (sl.wrapping_mul(0x9E3779B9) >> 13) & 1 == 1;
+            let (b1, sv1, f1, t1) =
+                tb_build(&quiet, &flat, &sv, &nz, flags, &oracle);
+            let (b2, sv2, f2, queued2, quiet2, bulk2, sk2, h2, l2) =
+                tb_reference(&quiet, &flat, &sv, &nz, flags, &oracle);
+            if b1 != b2 {
+                for sl in 0..448.min(b1.len() << 6) {
+                    let w = sl >> 6;
+                    let bt = 1u64 << (sl & 63);
+                    if (b1[w] & bt) != (b2[w] & bt) {
+                        let wbit = (nz[(w >> 6).min(nz.len() - 1)] >> (w & 63)) & 1;
+                        panic!("slot {sl} (block {w}, nzbit {wbit}) b1={} b2={} quietbit={} sh={} svbit={} flags={flags}",
+                            (b1[w] & bt) != 0, (b2[w] & bt) != 0,
+                            (quiet[w] >> (sl & 63)) & 1, flat[2 * sl], (sv[(w) % sv.len()] >> (sl & 63)) & 1);
+                    }
+                }
+            }
+            assert_eq!(b1, b2, "batched bitmap drift (bound={bound} flags={flags})");
+            assert_eq!(sv1, sv2, "sv words drift (bound={bound} flags={flags})");
+            assert_eq!(f1, f2, "flat mutations drift (bound={bound} flags={flags})");
+            assert_eq!(t1.quiet as u64, quiet2, "quiet counter drift");
+            assert_eq!(t1.bulk as u64, bulk2, "bulk counter drift");
+            assert_eq!(t1.sv_skips as u64, sk2, "svSkips drift");
+            assert_eq!(t1.sv_heal as u64, h2, "svHeal drift");
+            assert_eq!(t1.sv_left as u64, l2, "svLeft drift");
+            assert_eq!((t1.quiet + t1.bulk) as u64, queued2, "queued drift");
+        }
+    }
+
+    /// The edges: the empty roster, the all-quiet roster, the mirror off
+    /// (flags bit1 clear = NOTHING batches), the scheme dead (the bulk arm
+    /// stays Java, the quiet still batches), the partial tail block (the
+    /// production skip), and the per-slot decision matrix verbatim.
+    #[test]
+    fn b42_tb_edges() {
+        let oracle = |_: usize| false;
+        // empty nz: nothing batches anywhere
+        let (b, sv1, f1, t) = tb_build(&[0, 0], &[0; 256], &[0, 0], &[0, 0], 3, &oracle);
+        assert!(b.iter().all(|&w| w == 0));
+        assert!(t.bumps == 0 && t.quiet == 0 && t.bulk == 0);
+        assert_eq!(sv1, vec![0u64, 0]);
+        assert!(f1.iter().all(|&v| v == 0));
+        // the all-quiet roster: every slot batched as Quiet, every mirror +1
+        let quiet = [u64::MAX, u64::MAX];
+        let (b, _sv1, f1, t) =
+            tb_build(&quiet, &[0; 256], &[0, 0], &[u64::MAX, u64::MAX], 3, &oracle);
+        assert_eq!(b, vec![u64::MAX, u64::MAX]);
+        assert_eq!(t.quiet, 128);
+        assert_eq!(t.bulk, 0);
+        for s in 0..128 {
+            assert_eq!(f1[2 * s + 1], 1, "mirror bump at slot {s}");
+        }
+        // the mirror off (flags=1: the scheme bit set, bit1 clear): the
+        // quiet arm is mirror-gated TOO — nothing batches at all.
+        let (b, _sv1, _f1, t) =
+            tb_build(&quiet, &[0; 256], &[0, 0], &[u64::MAX, u64::MAX], 1, &oracle);
+        assert!(b.iter().all(|&w| w == 0));
+        assert_eq!(t.quiet, 0);
+        // the scheme dead (flags=2: the mirror on, bit0 clear): the quiet
+        // cohort still batches, the bulk shapes stay Java.
+        let mut flat = vec![0i64; 256];
+        for s in 0..64 {
+            flat[2 * s] = 5; // OK|UBS — the bulk shape
+        }
+        let (b, _sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &[0, 0], &[u64::MAX, u64::MAX], 2, &oracle);
+        assert!(b.iter().all(|&w| w == 0));
+        assert_eq!(t.quiet, 0);
+        assert_eq!(t.bulk, 0);
+        // the word-served bulk: the sv bits clear → every bulk slot batches
+        let (b, _sv1, f1, t) =
+            tb_build(&[0, 0], &flat, &[0, 0], &[u64::MAX, u64::MAX], 3, &oracle);
+        assert_eq!(b[0], u64::MAX);
+        assert_eq!(t.bulk, 64);
+        assert_eq!(t.sv_skips, 64);
+        for s in 0..64 {
+            assert_eq!(f1[2 * s + 1], 1);
+        }
+        // the dirty-false oracle: the sv bits set → the self-heal + the batch
+        let sv = [u64::MAX, 0];
+        let (b, sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &sv, &[u64::MAX, u64::MAX], 3, &oracle);
+        assert_eq!(b[0], u64::MAX);
+        assert_eq!(sv1[0], 0, "the healed word clears");
+        assert_eq!(t.sv_heal, 64);
+        // the dirty-true oracle: the slots LEFT to Java — no batch, no heal
+        let ot = |_s: usize| true;
+        let (b, sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &sv, &[u64::MAX, u64::MAX], 3, &ot);
+        assert!(b[0] == 0);
+        assert_eq!(sv1[0], u64::MAX, "the dirty-true word untouched");
+        assert_eq!(t.sv_left, 64);
+        // the partial tail block: a nz bit naming a block beyond the slot
+        // bound never batches (the production skip; the reference agrees)
+        let (b, _sv1, _f1, t) =
+            tb_build(&quiet, &[0; 256], &[0, 0], &[u64::MAX, u64::MAX], 3, &oracle);
+        assert_eq!(t.bumps, 128); // exactly the 128 real slots, no tail junk
+        assert_eq!(b, vec![u64::MAX, u64::MAX]);
+    }
+
+    /// The per-slot decision matrix verbatim (the Java-chain equivalence):
+    /// the quiet bit wins over everything; the bulk shape needs
+    /// OK|UBS without SIT under the mirror mode; the scheme dead routes
+    /// the bulk arm to Java; the non-bulk shapes route to Java.
+    #[test]
+    fn b42_tb_slot_decide_matrix() {
+        use TbKind::*;
+        // the quiet bit dominates
+        for sh in [0i64, 1, 2, 3, 4, 5, 6, 7, 8, 16, 32] {
+            for sv in [false, true] {
+                assert_eq!(tb_slot_decide(true, sh, sv, 3), Quiet);
+            }
+        }
+        // the bulk shape OK|UBS=5: the word-served / the field / the lefts
+        assert_eq!(tb_slot_decide(false, 5, false, 3), BulkSkip);
+        assert_eq!(tb_slot_decide(false, 5, true, 3), BulkField);
+        // the scheme dead: the bulk arm stays Java
+        assert_eq!(tb_slot_decide(false, 5, false, 2), None);
+        // the mirror off: nothing
+        assert_eq!(tb_slot_decide(false, 5, false, 1), None);
+        assert_eq!(tb_slot_decide(true, 5, false, 1), None);
+        // the non-bulk shapes: OK only (1), OK|SIT (3), SIT|UBS (6), 0,
+        // and the poison sub-bit shapes never batch
+        for sh in [0i64, 1, 2, 3, 6, 7, 8, 16, 32] {
+            assert_eq!(tb_slot_decide(false, sh, false, 3), None);
+        }
+        // the field resolution: false = heal+batch, true = left to Java
+        assert!(tb_field_resolve(false));
+        assert!(!tb_field_resolve(true));
     }
 }

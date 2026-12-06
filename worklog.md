@@ -7357,3 +7357,117 @@ Task ID: 29 addendum 75 — THE WAVE15.1 SLICE-3 FEASIBILITY READ (no code
   dispatches flight 107 (qSweep=true wvList=true tbBatch=true — the
   three-way opt-in), the addendum rides the cut commit; the read cron
   follows the dispatch.
+
+Task ID: 29 addendum 76 — THE WAVE15.1 SLICE 3 LANDED (b42): THE NATIVE
+  TRACKER BATCH — the L174 arena pass's quiet bumps + the bulk-arm batch
+  (the ttlCachedPath L178 shape) leave the server thread into the native
+  executor — the whole cut per the addendum-75 plan, all proofs green,
+  flight 107 dispatched.
+- THE CUT (file by file):
+  - centities-core/src/lib.rs: ALLOC_SITE 22→23 (the 23rd row = s22, the
+    batch's own attribution; the pin message updated to "23 sites = Java
+    indices 3..26"; the debug_assert 0..22); the b33 tests grown
+    honestly: the roundtrip iterates ALLOC_SITE.len() (0..22 now), the
+    modulo test asserts in-boundsness (the INVARIANT, not the specific
+    slot — 32%22=10 under b33, 32%23=9 under b42, named), the
+    should_panic's expected string updated ("exceeds the 23-slot").
+  - itemcore.rs: the PURE core (tb_slot_decide / tb_field_resolve /
+    tb_block / tb_build — the ONE decision fn the native worker AND the
+    twin call; the mirror-mode flag gates BOTH arms FIRST — the raw
+    loop's `flb != null && TT_MIRROR` gate, the twin caught the missing
+    gate in the first draft); the JNI side (TbCtx boot-once: the arena
+    global ref + Entity.syncVelocity "Z" field id + the IsSameObject
+    gate; TbArrays — the per-call Sync-licensed bundle for the region
+    ops, the disjoint-region license documented: the flat spans
+    partition the slot space, the arrays are the module's own once-at-
+    init statics, the server thread is inside the crossing);
+    n_tracker_batch (SiteGuard::enter(22), the rayon walk over the
+    ARENA_NZ summary, per block ONE flat span region read (128 longs) +
+    ONE write-back, the dirty-true slots resolved via the worker's
+    GetObjectArrayElement+GetBooleanField, the sv self-heals folded and
+    written back once, the OUT counters [queued/quiet/bulk/svSkips/
+    svHeal/svLeft], rc!=0 → the batched bitmap stays ZERO → the exact
+    old shape).
+  - CeHooks.java: the statics (CE_TBATCH env kill switch default OFF —
+    the CE_QSWEEP pattern verbatim; TB_OUT[8]; TB_BATCHED allocated with
+    the tracker tables at init — the same once-at-init lifetime the
+    region-op license rides; the tb* counters); the native declaration;
+    the arena-pass prologue call (inside the quietArm block, the flags =
+    the sv scheme + the mirror bit) + the LOOP-HEAD test (one bitmap
+    word test + continue — the batched slot's whole debt paid natively);
+    the tb= print segment (queued/quiet/bulk/svSkips/svHeal/svLeft/arm
+    after the qs= segment); the raw loop UNTOUCHED; the SIT arm and the
+    te chain UNTOUCHED (entity-touching, per the wave15 design); the
+    allocLine reader 22→23 rows (i<26, the h-loop at 26, ALLOC_STATS
+    61) — the pin's grow-BOTH-sides rule.
+  - lib.rs + natives_parity.rs: nativeTrackerBatch registered,
+    descriptor "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[JI)I"
+    (5 long arrays + the Entity[] arena + the Entity class + int[] out +
+    long[] batched + int flags), the parity pair added.
+  - dispatch_gate.py: the 6th arg (tbBatch) → the workflow input
+    tbBatch → EXTRA_ENV CE_TBATCH=1 on BOTH legs (the pairing rule; the
+    OFF leg never loads the module, inert there).
+  - ab-paired.yml: the tbBatch input + the CE_TBBATCH_INPUT env + the
+    TBENV EXTRA_ENV slot + the b42 belt INSIDE the M=on guard (the b39
+    lesson verbatim — the block was WRITTEN inside, not moved): the
+    opt-in asserts the arm bit 1 on every ON leg + the batch QUEUE on
+    the item/stand-bearing legs ONLY (items-100k/mixed-150k/spread-100k
+    — the quiet stamps + the ~34-96% bulk arm guarantee volume BY
+    CONSTRUCTION), the mob-only legs accept any shape with the arm bit 1
+    (mobs never quiet-stamp — TT_SIT blocks it — the bulk share is the
+    transient loot; the b35 lesson: assert the SHAPE not the workload);
+    the opt-out asserts the exact shipped shape tb=0/0/0/0/0/0/0; the
+    TBSNAP greps carry `|| true` (the L185 lesson: the belt must SPEAK —
+    a no-match grep under bash -e would die silently).
+- THE TWIN (the b32/b37 discipline): tb_reference — the INDEPENDENT
+  slot-by-slot transcription of the Java chain (the arena pass's quiet
+  branch + the bulk arm read literally, the two-level ARENA_NZ summary
+  indexed per BLOCK: nz[w>>6] bit (w&63)) vs tb_build — 20000 randomized
+  vectors agree EXACTLY on the batched bitmap, the sv words, the flat
+  mutations and ALL SIX counters; the edges: the empty roster, the
+  all-quiet roster, the mirror off (nothing batches — the twin caught
+  the missing mirror gate in the first draft of tb_slot_decide, fixed),
+  the scheme dead (the quiet still batches, the bulk stays Java), the
+  dirty-false heal, the dirty-true left-to-Java, the partial tail block;
+  the per-slot decision matrix verbatim. The twin harness bugs honest
+  note: the first three failures were TEST-side (the u32/usize modulo,
+  the !0i64-vs-u64 literals, the nz two-level indexing misread twice,
+  the tuple destructuring named q2=queued while asserting quiet) — the
+  PRODUCTION fns survived every vector unchanged after the mirror-gate
+  fix; named because the twin's value is exactly this.
+- PROOFS GREEN (all of them):
+  - cargo test -p centities-module: 26 passed / 0 (debug; was 23, +3
+    b42 tests) AND release 26 passed / 0.
+  - cargo test -p centities-core: debug 42 lib + every suite 0 failed;
+    release 41 lib (the should_panic compiles out — the expected delta)
+    + every suite 0 failed.
+  - the registered-natives parity: green (the 24th native pair).
+  - javac gate: EXIT=0.
+  - the javap-exact MNEMONIC-ONLY diff (scripts/b42_mnemonic.py, the
+    tool recreated — the b32 original was never committed): old head
+    f515f594 vs the b42 build = EXACTLY 5 real hunks [the hooks@ print
+    tb= concat segment, the static-init TB_BATCHED allocation (+8:
+    getstatic/arraylength/bipush/iadd/bipush/ishr/newarray/putstatic),
+    the arena-pass batch call site (+86), the loop-head batched-bit test
+    (+17), the statics tail (the CE_TBATCH getenv + TB_OUT + the
+    counters + the nativeTrackerBatch declaration)] with ZERO
+    renumbering noise; the allocLine loop bounds (25→26) and the
+    ALLOC_STATS size (60→61) are operand-only changes the mnemonic-only
+    tool is blind to BY DESIGN (the b32 precedent).
+  - the workflow: yaml.safe_load EXIT=0, bash -n on the extracted 298-
+    line run block EXIT=0, scripts/b42_belt_sim.sh 11/11 (the opt-in
+    item/mixed/spread queued shapes, the mob-leg flat armed OK ×2, the
+    unarmed FATAL, the unparsable FATAL, the item-leg empty FATAL, the
+    opt-out shipped shape, the dirty FATAL, the armed-bit-dirty FATAL —
+    every verdict the intended one).
+- THE HONEST COST MODEL (the addendum-75 numbers stand): the 2-vCPU
+  gate-runner wash expected (the b32 precedent — the batch is
+  parallel-native, the runner has no parallel headroom; the flight
+  grades the WIRING + the ratio); the production serial reduction: the
+  items legs' ~95.8% bulk share + the quiet bumps leave the server
+  thread, the batched slot's Java visit = one word test; the mob legs
+  bank ~0 (the SIT arm stays Java — named, not hidden).
+- NEXT: flight 107 dispatched on this head (qSweep=true wvList=true
+  tbBatch=true — the three-way opt-in), the read cron follows the
+  dispatch; PASS → the tracker-batch stack is flight-grade and slice 3
+  closes; RED → the exact line, the fix here, no rollback.

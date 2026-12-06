@@ -2258,17 +2258,17 @@ public final class CeHooks {
             nativeAllocStats(ALLOC_STATS);
             StringBuilder sb = new StringBuilder(64);
             sb.append(ALLOC_STATS[0]).append('/').append(ALLOC_STATS[2]);
-            for (int i = 3; i < 25; i++) {
+            for (int i = 3; i < 26; i++) {
                 long v = ALLOC_STATS[i];
                 if (v > 1_000_000 || v < -1_000_000) {
                     sb.append(" s").append(i - 3).append('=').append(v);
                 }
             }
             sb.append(" h");
-            for (int i = 25; i < ALLOC_STATS.length - 2; i++) {
+            for (int i = 26; i < ALLOC_STATS.length - 2; i++) {
                 long v = ALLOC_STATS[i];
                 if (v > 1_000_000) {
-                    sb.append(' ').append(1L << (i - 25)).append(':').append(v >> 20).append('M');
+                    sb.append(' ').append(1L << (i - 26)).append(':').append(v >> 20).append('M');
                 }
             }
             sb.append(" idx=").append(ALLOC_STATS[ALLOC_STATS.length - 3])
@@ -2396,6 +2396,12 @@ public final class CeHooks {
                 + " qs=" + quietSwept + "/" + quietSweepDelta + "/" + quietSweepDesp
                 + "/" + quietSweepBeltNative + "/" + quietSweepDead
                 + "/" + (CE_QSWEEP ? 1 : 0)
+                // b42: the native tracker batch — queued/quiet/bulk/
+                // svSkips/svHeal/svLeft + the arm bit (the kill switch
+                // CE_TBATCH; the counters move only with the batch armed).
+                + " tb=" + tbQueued + "/" + tbQuiet + "/" + tbBulk
+                + "/" + tbSvSkips + "/" + tbSvHeal + "/" + tbSvLeft
+                + "/" + (CE_TBATCH ? 1 : 0)
                 + " ttlDecl=" + ttlDeclChunk + "/" + ttlDeclSeen + "/" + ttlDeclSe
                 + "/" + ttlDeclTrk + "/" + ttlDeclInterp + "/" + ttlDeclHard
                 + "/" + ttlDeclSync
@@ -9346,6 +9352,45 @@ public final class CeHooks {
             float[] quietFr, int[] rmBit, int[] arenaId,
             Class<?> entityCls, Class<?> itemCls,
             int[] reports, int[] out, int flags);
+
+    // ==================================================================
+    // b42 — WAVE15.1 SLICE 3: THE NATIVE TRACKER BATCH — the L174 arena
+    // pass's quiet bumps + the bulk-arm batch (the ttlCachedPath L178
+    // shape) leave the server thread into the native executor (the b32
+    // sweep pattern). ONE JNI crossing per tracker pass: the natives
+    // decide the eligibility on the PRIMITIVE arrays alone (the census
+    // argument: TT_OK set implies the te identity — the TT_FLAT[2*slot]
+    // writer census is exactly [the fill stamps, probeRemove's zero, the
+    // SIT poison's sub-bit clears, the reconcile's mirror-half writes],
+    // all same-thread; the b27 poison precedent), execute the mirror
+    // bumps + the word-served sv consumes natively on the rayon pool, and
+    // mark the batched slots in TB_BATCHED — the arena pass's loop head
+    // reduces a batched slot to ONE bitmap word test + continue. The sv
+    // dirty-TRUE slots are LEFT to Java (the existing ttlCachedPath chain
+    // runs them verbatim — the ServerPlayer decline and the real-field
+    // consume both stay there; the natives never write the field). The
+    // SIT arm and the te chain are UNTOUCHED (entity-touching, per the
+    // wave15 design). EXACTNESS: the batched set is the exact union of
+    // the quiet cohort and the bulk-arm hits the old chain would have
+    // served — the 20000-vector twin proves it against an independent
+    // slot-by-slot transcription (the b32/b37 twin discipline).
+    // Kill switch: CE_TBATCH=1 (env, default OFF — the shipped default
+    // never calls the entry; the arena pass rides the exact current
+    // shape). Any native veto (rc != 0) leaves the batched bitmap ZERO —
+    // the pass rides the old shape for the tick.
+    // ==================================================================
+    public static final boolean CE_TBATCH = "1".equals(System.getenv("CE_TBATCH"));
+    // the batch output counters (the OUT slots the entry fills) + the
+    // cumulative belt counters (the tb= segment: queued/quiet/bulk/
+    // svSkips/svHeal/svLeft + the arm bit).
+    private static final int[] TB_OUT = new int[8];
+    private static long[] TB_BATCHED;
+    public static long tbQueued = 0, tbQuiet = 0, tbBulk = 0,
+            tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0;
+
+    private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
+            long[] svDirty, long[] arenaNz, Entity[] arena,
+            Class<?> entityCls, int[] out, long[] batched, int flags);
 
     /** b32: the armed sweep — the native crossing + the Java tail. Any
      *  failure path lands on quietPass() (the exact old shape). */
@@ -16353,8 +16398,8 @@ public final class CeHooks {
      *  interval. */
     private static native int[] nativeGlTake(int on);
 
-    // L112 leak probe: the Rust allocator counters ([live,total,peak,s0..s18]).
-    public static final long[] ALLOC_STATS = new long[60];
+    // L112 leak probe: the Rust allocator counters ([live,total,peak,s0..s22]).
+    public static final long[] ALLOC_STATS = new long[61];
     public static native int nativeAllocStats(long[] out);
 
     /** doc-41 L101: the per-mob serve ledger (CE_MOB_LEDGER) — the staged
@@ -17511,6 +17556,11 @@ public final class CeHooks {
                 TT_FLAT = new long[ARENA.length * 2];
                 SITN_ARR = new int[ARENA.length];
                 TT_QUIET = new long[(ARENA.length + 63) >> 6];
+                // b42: the tracker-batch output bitmap (the batched slots
+                // skip at the arena pass's loop head) — allocated with the
+                // tracker tables (the same once-at-init lifetime the batch
+                // entry's region ops license).
+                TB_BATCHED = new long[(ARENA.length + 63) >> 6];
                 // L174: the coverage counter starts clean with the tables.
                 AR_N = 0;
                 java.util.Arrays.fill(AR_WORD_CNT, 0);
@@ -18480,6 +18530,31 @@ public final class CeHooks {
                 long[] tq = TT_QUIET;
                 long[] fl = TT_FLAT;
                 long[] nz = ARENA_NZ;
+                // b42: the native tracker batch — the quiet bumps + the
+                // bulk arm leave the server thread BEFORE the slot walk;
+                // the batched slots skip at the loop head on one word
+                // test. Any veto (rc != 0, the tables absent) leaves the
+                // bitmap zero: the pass rides the EXACT old shape.
+                boolean tbLive = false;
+                long[] tbb = TB_BATCHED;
+                if (CE_TBATCH && tbb != null && tq != null && fl != null
+                        && nz != null) {
+                    int tbFlags =
+                            ((svWordScheme == 1 && SV_DIRTY != null
+                                    && O_ENT_SYNC_VEL >= 0 && U != null) ? 1 : 0)
+                            | 2; // bit1 = the mirror mode (quietArm implies TT_MIRROR)
+                    if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
+                            net.minecraft.world.entity.Entity.class,
+                            TB_OUT, tbb, tbFlags) == 0) {
+                        tbLive = true;
+                        tbQueued += TB_OUT[1];
+                        tbQuiet += TB_OUT[2];
+                        tbBulk += TB_OUT[3];
+                        tbSvSkips += TB_OUT[4];
+                        tbSvHeal += TB_OUT[5];
+                        tbSvLeft += TB_OUT[6];
+                    }
+                }
                 for (int wi = 0; wi < nz.length; wi++) {
                     long wb = nz[wi];
                     if (wb == 0) continue;
@@ -18491,6 +18566,13 @@ public final class CeHooks {
                             int sid = slotBase | s;
                             Entity ent = ar[sid];
                             if (ent == null) continue;
+                    // b42: the batched slot's whole per-tick debt (the
+                    // mirror bump + the word-served sv consume) was paid
+                    // natively above — the visit reduces to one word test.
+                    if (tbLive
+                            && (tbb[sid >> 6] & (1L << (sid & 63))) != 0) {
+                        continue;
+                    }
                     // the quiet cohort: ONE bitmap word + the mirror bump.
                     // The bit's owner is the sweep's own entity (a set bit
                     // dies at registration/removal — quietClearSlot and the

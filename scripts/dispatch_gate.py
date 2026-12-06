@@ -24,11 +24,15 @@ qs = sys.argv[4] if len(sys.argv) > 4 else 'false'
 # wvList input; the phase-A consult rides CE_WVERD=1 already hardcoded at
 # the run-baseline line; default false = shipped bitmap walk).
 wl = sys.argv[5] if len(sys.argv) > 5 else 'false'
+# b42: the wave15.1 slice-3 native tracker batch (CE_TBATCH=1 via the
+# workflow's tbBatch input — the L174 pass's quiet bumps + the bulk arm on
+# the rayon pool; default false = shipped serial shape).
+tb = sys.argv[6] if len(sys.argv) > 6 else 'false'
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
     data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct
           + '","pfcCache":"' + pfc + '","qSweep":"' + qs
-          + '","wvList":"' + wl + '"}}').encode(),
+          + '","wvList":"' + wl + '","tbBatch":"' + tb + '"}}').encode(),
     headers={'Authorization': f'Bearer {token()}',
              'Accept': 'application/vnd.github+json',
              'Content-Type': 'application/json'},
@@ -36,4 +40,4 @@ req = urllib.request.Request(
 r = urllib.request.urlopen(req, timeout=60)
 print('dispatch status:', r.status, '(204 = accepted) ppPorts=' + pp
       + ' ctWindow=' + ct + ' pfcCache=' + pfc + ' qSweep=' + qs
-      + ' wvList=' + wl)
+      + ' wvList=' + wl + ' tbBatch=' + tb)

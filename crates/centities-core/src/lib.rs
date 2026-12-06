@@ -65,7 +65,7 @@ fn hist_bucket(sz: usize) -> usize {
     let b = 64 - sz.max(1).leading_zeros() as usize;
     b.min(31)
 }
-pub static ALLOC_SITE: [std::sync::atomic::AtomicU64; 22] = [
+pub static ALLOC_SITE: [std::sync::atomic::AtomicU64; 23] = [
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
@@ -77,6 +77,10 @@ pub static ALLOC_SITE: [std::sync::atomic::AtomicU64; 22] = [
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
+    // b42 (the wave15.1 slice-3 tracker batch): the 23rd row — the batch
+    // entry's own attribution (s22 in the Java allocLine reader, which grew
+    // 22->23 rows in the SAME commit, the pin's grow-BOTH-sides rule).
+    std::sync::atomic::AtomicU64::new(0),
 ];
 thread_local! {
     static SITE_CUR: std::cell::Cell<u32> = const { std::cell::Cell::new(21) };
@@ -95,15 +99,15 @@ impl SiteGuard {
     // table length (the attribution aliases instead of crashing).
     #[inline]
     pub fn enter(site: u32) -> SiteGuard {
-        debug_assert!(site <= 21, "site id {} exceeds the 22-slot ALLOC_SITE table (0..21) — renumber to a free id in 0..21 (the flight-102 lesson: the OOB panic fired INSIDE GlobalAlloc::alloc and the double-panic aborted the process)", site);
+        debug_assert!(site <= 22, "site id {} exceeds the 23-slot ALLOC_SITE table (0..22) — renumber to a free id in 0..22 (the flight-102 lesson: the OOB panic fired INSIDE GlobalAlloc::alloc and the double-panic aborted the process)", site);
         SITE_CUR.with(|c| { let p = c.get(); c.set(site); SiteGuard(p) })
     }
 }
 // b33 shape pin: ALLOC_SITE.len() is the Java allocLine contract (the s-
-// segment reads Java indices 3..25 = 22 sites; n_alloc_stats pushes
-// ALLOC_SITE.iter() verbatim). Growing the Rust table alone would corrupt
-// the hooks@ belt line shape — grow BOTH sides together, never one.
-const _: () = assert!(ALLOC_SITE.len() == 22, "ALLOC_SITE is shape-pinned to the Java allocLine reader (22 sites = Java indices 3..25) — grow BOTH sides together");
+// segment reads Java indices 3..26 = 23 sites since b42; n_alloc_stats
+// pushes ALLOC_SITE.iter() verbatim). Growing the Rust table alone would
+// corrupt the hooks@ belt line shape — grow BOTH sides together, never one.
+const _: () = assert!(ALLOC_SITE.len() == 23, "ALLOC_SITE is shape-pinned to the Java allocLine reader (23 sites = Java indices 3..26) — grow BOTH sides together (b42 grew 22->23 for the tracker batch's s22 row)");
 impl Drop for SiteGuard {
     fn drop(&mut self) { SITE_CUR.with(|c| c.set(self.0)); }
 }
@@ -2031,17 +2035,19 @@ mod b33_site_tests {
             let slot = (site as usize) % ALLOC_SITE.len();
             assert!(slot < ALLOC_SITE.len(), "site {site} -> slot {slot} OOB");
         }
-        // the flight-102 exact id: 32 % 22 = 10 — in-bounds, no panic.
-        assert_eq!(32usize % ALLOC_SITE.len(), 10);
+        // the flight-102 exact id: 32 % table_len — in-bounds, no panic
+        // (10 under the 22-slot b33 table, 9 under the 23-slot b42 table;
+        // the INVARIANT is in-boundsness, not the specific slot).
+        assert!(32usize % ALLOC_SITE.len() < ALLOC_SITE.len());
     }
 
     #[test]
     #[cfg(debug_assertions)] // debug_assert! is a debug-build guard; the
     // release profile compiles it out (the release safety net is the
     // modulo indexing, tested by b33_site_index_modulo... above)
-    #[should_panic(expected = "exceeds the 22-slot ALLOC_SITE table")]
+    #[should_panic(expected = "exceeds the 23-slot ALLOC_SITE table")]
     fn b33_enter_debug_assert_fires_on_out_of_range_id() {
-        // the loud guard: any id >= 22 is misuse — the debug build fails
+        // the loud guard: any id >= 23 is misuse — the debug build fails
         // the test binary BEFORE the allocator ever sees the bad id.
         let _g = SiteGuard::enter(32);
     }

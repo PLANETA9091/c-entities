@@ -41,11 +41,15 @@ fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     // WAVE15.1 (b32): the native quiet sweep — the cohort's body on the
     // rayon pool; the report list feeds the Java tail.
     s.insert(("nativeQuietSweep", "([Lnet/minecraft/world/entity/Entity;[J[F[I[ILjava/lang/Class;Ljava/lang/Class;[I[II)I"));
+    // WAVE15.1 (b42): the native tracker batch — the L174 pass's quiet
+    // bump + the bulk arm on the rayon pool (s22 in ALLOC_SITE, the table
+    // grew 22->23 in the same commit as the Java allocLine reader).
+    s.insert(("nativeTrackerBatch", "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[JI)I"));
     // i0-b v3: the in-process merge scan (one crossing per scan at the
     // loop B's timing; the candidates fill in the vanilla order)
     s.insert(("nativeMergeScan", "(IDDDDDJ[J)I"));
     s.insert(("nativeItemInvalidate", "(II[I[I[I)V"));
-    // L112/L114: the leak-probe counters ([live,total,peak,s0..s21,32
+    // L112/L114: the leak-probe counters ([live,total,peak,s0..s22,32
     // size-buckets,idx entities/cells,badB]) — the hooks stats line reads
     // them once per stats print; a no-op for the runtime paths.
     s.insert(("nativeAllocStats", "([J)I"));

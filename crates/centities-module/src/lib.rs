@@ -5080,6 +5080,15 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
         "([Lnet/minecraft/world/entity/Entity;[J[F[I[ILjava/lang/Class;Ljava/lang/Class;[I[II)I",
         itemcore::n_quiet_sweep as *const c_void
     );
+    // WAVE15.1 (b42): the native tracker batch — the L174 pass's quiet
+    // bump + the bulk arm (the ttlCachedPath L178 shape) on the rayon
+    // pool; the batched bitmap feeds Java's loop-head skip, the sv
+    // dirty-true slots stay Java (the exact chain). s22 in ALLOC_SITE.
+    push!(
+        "nativeTrackerBatch",
+        "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[JI)I",
+        itemcore::n_tracker_batch as *const c_void
+    );
     // THE STORM BISECT: the call happens, the result is ignored.
     push!(
         "nativeMergeScan",
