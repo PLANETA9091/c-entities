@@ -7702,3 +7702,91 @@ Task ID: 29 addendum 79 — THE WAVE15.3 PHASE B LANDED (b45): THE SIT-ARM
   read cron follows the dispatch; PASS -> the SIT batch is
   flight-grade and wave15.3 phase B closes; RED -> the exact line,
   the fix here, no rollback.
+
+## Addendum 80 (the flight-108 gate read — run 47652306260, head 60b125e9 (b45): PASS 5/5 with the b45 SIT-arm batch's FIRST production volume — the tbSit counter names the served cohort on every mob-bearing leg, the wave15.3 phase B verified whole in flight)
+- THE FLIGHT: run 47652306260, head 60b125e9 (b45), 12:59:15Z → 14:33:26Z
+  (~1h34m), the SAME wiring as flight 107: ppPorts=false / ctWindow=false /
+  pfcCache=false / qSweep=true (CE_QSWEEP=1 + -Dcentities.quietFuse=false) /
+  wvList=true (CE_WLIST=1) / tbBatch=true (CE_TBATCH=1) on BOTH legs through
+  the EXTRA_ENV slot, CE_WVERD=1 hardcoded. The b45 wave15.3 phase-B read,
+  attempt 1 — the first flight with the native SIT-arm batch armed (the
+  batched SIT class = OK|SIT set + SITN set + LIVE clear, the bump-order
+  crux solved per the b44 read, the walk-head routing to the exact
+  ttlCachedPath chain inline with every decline falling through to vanilla).
+- THE JUDGE (the last AB-PAIRED-GATE line): PASS 5/5, margin 1.05 —
+  items-100k 72.95/14.77 = 0.202 PASS; mobs-25k 465.46/25.11 = 0.054 PASS;
+  mixed-150k 1747.88/74.69 = 0.043 PASS (REPS=1 BY DESIGN — the 2-vCPU
+  runner budget, the workflow pins mixed at one rep); spread-100k
+  361.54/35.41 = 0.098 PASS; mobs-despawn-10k 69.31/11.36 = 0.164 PASS with
+  pop off=10017 on=10013 delta=4 OK (0.04% of the population, the despawn
+  convergence intact). Zero runtime ON-INIT-FAIL lines (the single grep hit
+  is the echoed judge script source), zero ##[error], zero runtime FATALs
+  (all 35 FATAL matches are the echoed belt script literals at the setup
+  timestamps).
+- VS FLIGHT-107 (in-pair ratios only — the OFF medians name different
+  runner families again, 465.46 vs 605.41 mobs and 1747.88 vs 2693.32
+  mixed, and stay incomparable across flights): items 0.215→0.202,
+  mobs 0.046→0.054, mixed 0.025→0.043, spread 0.091→0.098, despawn
+  0.155→0.164 — items improved, four rows drifted up within family noise
+  (the fastest OFF family yet inflates every denominator; the judge's
+  ≤1.05 margin holds with 5× headroom on the worst row as always). ON
+  medians direction: items 18.99→14.77, mobs 27.73→25.11, spread
+  38.16→35.41, despawn 12.64→11.36 all improved; mixed 67.29→74.69
+  drifted (REPS=1, the noisiest row, the family caveat stands). The stack
+  b32+b33+b35+b37+b42+b45 verified AS A WHOLE on one flight.
+- THE BELT (manual read past the workflow's own success; 26 pair legs =
+  13 OFF + 13 ON, mixed REPS=1 as designed): active=true + desync=0 on ALL
+  13 ON legs, zero belt FATALs fired, the b39 guard placement holding (13
+  OFF legs no hooks@ — no module, nothing to grade).
+  - tb= (queued/quiet/bulk/svSkips/svHeal/svLeft/sit/arm — the b45
+    8-segment shape): arm bit 1 on EVERY ON leg (the CE_TBATCH kill switch
+    honored); svLeft EXACT 0 everywhere (the batch healed every dirty slot
+    it served); the per-leg read:
+    - items-100k ×3: queued 30.78M/36.01M/30.97M (flight-107's 30.4/35.5/
+      30.7M reproduced — the b42 batch volume rides the b45 build
+      unchanged), quiet 20.0M/25.2M/20.1M, bulk 10.8M/10.8M/10.9M,
+      svSkips 10.7M, svHeal 95.1-95.3K (0.89% of skips, the b41 0.1-0.9%
+      band), sit EXACT 0 ×3 (items are bulk/quiet class, never SIT — BY
+      CONSTRUCTION).
+    - mobs-25k ×3: queued 4.1K/3.4K/4.2K (the transient-loot batch,
+      flight-107's 2554-3704 scale) + sit 1.82M/1.85M/1.49M — THE b45 SIT
+      ARM'S FIRST MOB-LEG VOLUME: ~581-719 sit rows/tick over the
+      2574-tick legs, 10.1-12.5% of the leg's ttlCache (14.7-14.9M).
+    - mixed-150k r1: queued 32.29M, quiet 19.5M, bulk 12.8M, svSkips
+      12.7M, svHeal 102.3K + sit 1.03M (~401/tick, 3.9% of ttlCache 26.6M
+      — the mob share of the mixed world).
+    - spread-100k ×3: queued 33.4-33.7M, quiet 22.5-22.8M, bulk 10.95M,
+      svSkips 10.9M, svHeal 57.4K (0.53%) + sit 12.37-12.59M (~4.8K/tick,
+      65.3-66.7% of ttlCache 18.9-19.0M — the 20%-stands cohort is the
+      biggest SIT population: the stands sit STILL).
+    - mobs-despawn-10k ×3: queued/quiet/bulk/svSkips/svHeal/svLeft ALL
+      EXACT 0 (flight-107's exact-zero shape preserved for the b42 arms)
+      + sit 4.39M/4.41M/4.60M (~1.27K/tick, 49.6-51.6% of ttlCache
+      8.85-8.91M) — the stationary zombie cohort served natively, the
+      FIRST non-zero tb counter on this leg in the flight series.
+  - qs= shapes preserved (flight-106/107 verbatim): items 2.75M ×3 swept,
+    mixed 4.02M, spread 3.11M ×3, mobs-25k 213-312 (TRANSIENT ZOMBIE-LOOT
+    honestly named, the b35 arm accepts by design), mobs-despawn-10k EXACT
+    0/0/0/0/0/1 ×3 (the itemless quiet cohort empty BY CONSTRUCTION).
+  - wv= preps 766-1021 >0 with arm bit 1 on EVERY ON leg (the phase-A
+    consult open under the bisect config); wvl= entries 8.90M-61.08M >0
+    with arm bit 1 (mixed r1 61.08M — the phase-B dense list serving the
+    150k walk). Both shapes preserved from flights 106/107.
+- THE WALK-FLOOR STORY (honest): the b44 volume estimate named the SIT
+  cohort ~12.5k joining the mob legs; the MEASURED served cohort is
+  smaller (mobs-25k ~581-719/tick, despawn ~1.27K/tick) — the census
+  counted SIT-capable shapes, the LIVE/SITN bits and the walk turnover
+  shrink the served class; the counters are the production truth, the
+  estimate keeps estimate status. The gate-runner wash stands as priced
+  (the b32/b42 precedent — the 2-vCPU runner amortizes the batch against
+  the JNI crossing; the in-pair ratios confirm no regression); the
+  production serial claim rides the counters: tens of millions of
+  slot-ops per leg left the server thread (items 30.8-36.0M, spread
+  33.4-33.7M + 12.4M sit, mixed 32.3M + 1.0M sit, despawn 4.4-4.6M sit,
+  mobs-25k 1.5-1.9M sit). The vanilla floor wall stands.
+- NEXT: the wave15.3 phase-B item is CLOSED (implemented + flight-verified,
+  addenda 78-80). The ranked-cuts queue reopens; PHASE C (the raw-loop
+  serving) stays gated on the frequency-pricing counter flight (the b44
+  reason named — shipping the raw regime unflighted is the exact risk
+  class the b35 lesson forbids). No flight rides this read commit (no
+  code surface changed — the b46 commit is the read + this addendum).
