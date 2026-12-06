@@ -7870,3 +7870,99 @@ Task ID: 29 addendum 79 — THE WAVE15.3 PHASE B LANDED (b45): THE SIT-ARM
   phase-C decision to the production-frequency question the counter now
   makes readable; fired>0 on any leg names the exact bucket and sizes
   the phase-C surface IN FLIGHT. PASS or RED, the numbers decide.
+
+
+## Addendum 82 (the flight-109 gate read — run 47694602499, head 6de388d7
+(b47): PASS 5/5 with the raw-regime pricing counter's FIRST production
+read — the raw= segment priced on every ON leg: the raw regime is LIVE on
+the gate scenarios at ~70-74% of tracker ticks (1.7-2.5K raw passes/leg),
+its composition is the sizeMin small-block class at ~95% and the AR_N
+mid-churn bucket is EXACT 0 on all 13 legs — the b44 phase-C gate
+answered with production numbers, no flight rides this read commit)
+
+- Run 47694602499, head 6de388d7 (b47), dispatch 19:57:39Z -> finish
+  21:50:43Z (~1h53m), the b47 flight attempt 1, wiring qSweep=true
+  wvList=true tbBatch=true (the SAME five-flag recipe as flights
+  107/108: CE_QSWEEP=1 + -Dcentities.quietFuse=false, CE_WLIST=1,
+  CE_TBATCH=1 on BOTH legs via EXTRA_ENV, CE_WVERD=1 hardcoded — the
+  dispatch contract honored, all six arguments).
+- THE JUDGE: AB-PAIRED-GATE: PASS 5/5, REPEATS=3, MEASURE=400,
+  GATE_MARGIN=1.05: items 96.98/24.55=0.253, mobs 494.43/35.40=0.072,
+  mixed 2223.48/88.29=0.040 (REPS=1 by design), spread 408.32/48.96=0.120,
+  despawn 77.93/16.48=0.211, pop off=10013 on=10017 delta=4 OK = 0.04
+  percent.
+- vs flight-108 in-pair: items 0.202->0.253, mobs 0.054->0.072, mixed
+  0.043->0.040, spread 0.098->0.120, despawn 0.164->0.211 — one row
+  improved, four drifted up INSIDE family noise; the OFF medians name a
+  slower family this flight (items 96.98 vs 72.95, mobs 494.43 vs
+  465.46, mixed 2223.48 vs 1747.88, spread 408.32 vs 361.54, despawn
+  77.93 vs 69.31) — the family caveat stands (OFF medians incomparable
+  across flights), the margin holds with ~5x headroom on the worst row;
+  the ON medians drifted up on all five rows vs both prior flights
+  (items 24.55, mobs 35.40, mixed 88.29, spread 48.96, despawn 16.48) —
+  the honest note: the b47 counter adds six getstatics to stats() and
+  the gate classification to the tracker tick, and this whole flight ran
+  the slower family, so no per-cut regression claim is possible from the
+  in-pair ratios (all five PASS with headroom); the wash stays priced by
+  the b32 precedent.
+- Zero runtime ON-INIT-FAIL, zero ##[error], zero runtime belt FATALs —
+  all 37 literal matches are the echoed judge/belt source (the 19:58
+  setup echo and the judge's own print line at 21:50:38.1128).
+- THE BELT read past the workflow's own success (26 legs = 13 OFF no
+  hooks@ + 13 ON graded, active=true desync=0 all 13): the b47 raw=
+  segment present + parseable (6 numeric fields) on EVERY ON leg 13/13,
+  the bucket sum EXACTLY equals fired on every leg
+  (arenaOff+quietOff+sizeMin+arn = fired — the classification is total),
+  and the raw= total reconciles EXACTLY with the ttl= segment's pass
+  denominator on all 13 legs (two independent counters agree — the
+  denominator is every tracker tick reaching the L174 gate, 1 pass/tick).
+- THE RAW= PRICING (the flight's core, per leg, ON side): share
+  fired/total 69.8-74.0 percent, fired 1,697-2,548 per leg of total
+  2,400-3,474; the buckets: sizeMin 94.5-97.2 percent EVERYWHERE (the
+  dominant class — blocks below the 4096 arena minimum fall to the raw
+  loop), arenaOff 2.2-3.9 (54-72 passes/leg, the pre-arm warmup ticks),
+  quietOff 0.5-1.6 (12-27), arn = 0 on ALL 13 legs — the AR_N mid-churn
+  class (the serial-spike class the user's order prices) NEVER fires on
+  the gate scenarios.
+- PHASE C DECISION (the b44 gate answered): the raw regime is not a dead
+  surface — ~2K raw passes/leg on the gate scenarios (70-74 percent of
+  tracker ticks), but its composition is the sizeMin small-block class,
+  not mid-churn; the gate scenarios CANNOT size the phase-C production
+  value (the AR_N class only appears under production churn), but the
+  counter now makes that frequency readable in production exactly the
+  way tbSit priced the SIT arm; the in-flight raw surface is bounded and
+  measured (~2K passes/leg of already-raw traffic — the pre-phase-C
+  regime already serves it), so the phase-C cut (the native raw-loop
+  serving) may be scheduled on these numbers with the AR_N production
+  counter as its value witness; the vanilla floor wall stands.
+- THE BELT shapes preserved verbatim: tb= 8-segment b45 shape arm bit 1
+  on EVERY ON leg + svLeft EXACT 0 everywhere; items x3 queued
+  30.67M/35.68M/30.67M (f108's 30.78/36.01/30.97M reproduced on the b47
+  build), quiet 19.85-24.88M, bulk 10.78-10.82M, svHeal 95.4-95.5K
+  (0.89 percent), sit EXACT 0 (items never SIT, by construction);
+  mobs-25k x3 queued 1.8K/6.1K/3.1K (the transient loot, f107/f108
+  scale) + any-armed + sit 1.54M/1.91M/2.19M = 535-763/tick on the
+  ttl[0] basis, 9.0-12.8 percent of ttlCache (f108's 581-719/tick and
+  10.1-12.5 percent reproduced); mixed r1 queued 29.38M + sit 1.13M
+  (471/tick, 4.8 percent vs f108 ~401/tick 3.9); spread x3 queued
+  38.99-39.19M + sit 14.07-14.25M (~4.9K/tick, 64.1-64.7 percent —
+  f108's ~4.8K/tick and 65-67 percent reproduced, the stands still sit
+  STILL, the biggest SIT population); despawn x3 the b42 counters ALL
+  EXACT 0 (the flight-series exact-zero shape preserved) + sit
+  3.92M/4.42M/3.98M (1.24-1.27K/tick, 49.7-50.6 percent — f108's
+  ~1.27K/tick and ~50 percent reproduced); qs= shapes preserved verbatim
+  (items 2.75M x3, mixed 3.77M, spread 3.11M x3, mobs 55-440 transient
+  loot, despawn EXACT 0/0/0/0/0/1 x3); wv= preps 733-1018 arm=1 every ON
+  leg, wvl= entries 7.90M-62.23M arm=1 (mixed r1 55.41M) — the phase-A
+  consult open and the phase-B dense list served, both preserved.
+- The per-tick basis note honest: the flight-108 per-tick bands ride the
+  ttl[0] tracker-tick denominator (== the raw= total), NOT the hooks@T
+  print clock (T=858-1158 at the last snapshot — a different clock); on
+  the common basis the SIT-arm volumes reproduce flight-108 inside
+  family noise on every mob-bearing leg.
+- NEXT: the ranked-cuts queue reopens with the phase-C decision armed —
+  the counter is in production shape (passive, six statics, no kill
+  switch needed — a counter cannot change behavior), the next cut rides
+  the addendum-69 ranking with the AR_N production frequency as the
+  phase-C value witness; no flight rides this read commit (no code
+  surface changed).
