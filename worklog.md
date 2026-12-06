@@ -7790,3 +7790,83 @@ Task ID: 29 addendum 79 — THE WAVE15.3 PHASE B LANDED (b45): THE SIT-ARM
   reason named — shipping the raw regime unflighted is the exact risk
   class the b35 lesson forbids). No flight rides this read commit (no
   code surface changed — the b46 commit is the read + this addendum).
+
+## Addendum 81 (b47: the raw-regime pricing counter — the b44 phase-C gate's named instrument lands: the raw= segment (fired/total + the first-failing-clause buckets) prints on every hooks@ tail, the flight numbers decide whether the raw-loop serving (phase C) is worth its cut — the user's order in-session: the summer server must not die from entity churn)
+- THE ITEM (the b44 reason verbatim): "the raw regime (size<4096 /
+  quietArm off / the AR_N mismatch) may never fire on the gate scenarios
+  and no counter exists — shipping it unflighted is the exact risk class
+  the b35 lesson forbids, phase C gated on a frequency-pricing counter
+  flight first". The counter prices the raw-loop share of the tracker
+  passes: rawPassTotal (every pass reaching the L174 gate — the arena pass
+  OR the raw loop serves it; the `on`-guard no-op passes count nothing),
+  rawFired (the raw loop served it), and the clause buckets following the
+  gate's evaluation order EXACTLY (a first-failing-clause partition, the
+  buckets sum to rawFired): rawArenaOff (the deliberate CE_TTL_ARENA=0
+  config — not servable without the arena tables), rawQuietOff (the
+  mirror/quiet arm off), rawSizeMin (size<4096 — servable, the arena
+  works, the floor is just conservative), rawArn (the AR_N mismatch —
+  mid-churn, the summer-scale serial spike class: a big server churning
+  entities desyncs the arena from the trackers list and the pass falls to
+  the FULL serial walk — the class the user's "server must not die from
+  many entities" order prices). Passive diagnostics: one increment per
+  PASS (not per entity), no kill switch (a counter cannot change
+  behavior), no native surface (no JNI crossing, no descriptor change, no
+  ALLOC_SITE growth — the b33 grow-BOTH-sides rule not triggered).
+- THE SURFACES (exact lines, head 64273f10 = b46): the L174 gate
+  CeHooks.java 18531 (`ARENA_TRACKER_ON && quietArm && size >=
+  ARENA_TRACKER_MIN && AR_N == size`), the arena pass ends
+  `ttlArena++; return;` at 18856-18857, the raw loop `for (int i = 0; i <
+  size; i++)` at 18860, the whole pass inside `if (on)` in
+  newTrackerTick$ (18347-19031). THE EDITS: (1) the statics next to
+  ttlArena (16995+, six longs, the b44-reason comment verbatim), (2) the
+  denominator increment right after `final boolean tmTick = TT_MIRROR;`
+  (before the L174 comment block), (3) the classification exactly between
+  the arena-return and the raw loop's `int i = 0` (the fall-through owns
+  it — the branch tests follow the gate's clause order: getstatic+ifne
+  ARENA, iload+ifne quietArm, iload+sipush(if_icmpge) size (the
+  ARENA_TRACKER_MIN=4096 constant inlined by javac), else arn), (4) the
+  print: `raw=fired/total/arenaOff/quietOff/sizeMin/arn` right after the
+  tb= segment (the operand grep: six getstatics at bc 961-976 of stats(),
+  no other segment collides — " rawN=" exists but "raw=" cannot match
+  into it, the regex anchors on the literal).
+- THE WORKFLOW: the b47 belt block after the tb= block, INSIDE the M=on
+  guard (the b39 lesson verbatim — the sim proves both placements): the
+  raw= snapshot must exist + parse (six numeric fields) on EVERY ON leg;
+  NO direction split (the counter is passive — both the opt-in and the
+  opt-out flights assert the same shape); the b35 lesson holds — assert
+  the SHAPE never the workload (fired=0 is the steady-gate expectation
+  but a warmup-churn pass may legitimately fire, any six-field value is
+  healthy).
+- PROOFS GREEN: yaml.safe_load EXIT=0 (jobs=paired, 12 steps), bash -n on
+  the 313-line run block EXIT=0, the belt placement asserted programmatically
+  (the b47 block after the tb= fi, before the guard's fi), javac EXIT=0
+  (scripts/b31_javac.sh, --release 17), the javap-exact MNEMONIC-ONLY diff
+  (scripts/b42_mnemonic.py, old = the b46 head compiled fresh to
+  /tmp/b46_base, new = the b47 build) = EXACTLY 4 real hunks: [stats() the
+  raw= concat +6 getstatics, newTrackerTick$ the pre-gate denominator
+  increment +4 (getstatic/lconst_1/ladd/putstatic), newTrackerTick$ the
+  classification +30 (rawFired++ + the 4 buckets + the branch tests —
+  ifne/ifne/if_icmpge + goto, the operand grep reconciles every
+  instruction to the Field raw* references), static{} the six field inits
+  +12 (lconst_0/putstatic ×6)] with the net +52 = 39798-39746 reconciled
+  EXACTLY against the operand-level references — zero renumbering noise,
+  zero other methods touched (the operand grep: stats 6, newTrackerTick$
+  rawPassTotal 2 + rawFired/arena/quiet/size/arn 10, static{} 6 — the
+  lambda$static$0 label in the first grep was the classifier's
+  header-adjacency bug, the putstatics live in static{}; the production
+  classes were never in question). cargo module release 26/0 AND debug
+  26/0 (the Rust surface untouched — the twins and the natives parity
+  green unchanged, the 24th pair descriptor-identical), core release 41
+  lib / debug 42 lib, every suite 0 failed. scripts/b47_belt_sim.sh 9/9
+  (the verdict matrix: steady-zero, churn-fired, size-floor shapes PASS;
+  missing / short / unparsable FATAL; the placement matrix: the OFF leg
+  inside the guard PASS, outside the guard FATAL — the b37/flight-105
+  death reproduced and fenced).
+- NEXT: flight 109 dispatches on this head (qSweep=true wvList=true
+  tbBatch=true — the SAME recipe, the dispatch contract honored: all six
+  arguments, never a bare call — the b45 incident's lesson), the read
+  cron follows the dispatch; the read prices rawFired/total per leg —
+  fired=0 on the steady legs CONFIRMS the gate volume nil and moves the
+  phase-C decision to the production-frequency question the counter now
+  makes readable; fired>0 on any leg names the exact bucket and sizes
+  the phase-C surface IN FLIGHT. PASS or RED, the numbers decide.

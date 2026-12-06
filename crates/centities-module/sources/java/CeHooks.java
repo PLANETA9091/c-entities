@@ -2406,6 +2406,12 @@ public final class CeHooks {
                 + "/" + tbSvSkips + "/" + tbSvHeal + "/" + tbSvLeft
                 + "/" + tbSit
                 + "/" + (CE_TBATCH ? 1 : 0)
+                // b47: the raw-regime pricing — fired/total + the
+                // first-failing-clause buckets (the b44 phase-C gate; the
+                // share is fired/total, the servable surface is
+                // quiet+size+arn, the deliberate-config share is arena).
+                + " raw=" + rawFired + "/" + rawPassTotal + "/" + rawArenaOff
+                + "/" + rawQuietOff + "/" + rawSizeMin + "/" + rawArn
                 + " ttlDecl=" + ttlDeclChunk + "/" + ttlDeclSeen + "/" + ttlDeclSe
                 + "/" + ttlDeclTrk + "/" + ttlDeclInterp + "/" + ttlDeclHard
                 + "/" + ttlDeclSync
@@ -16993,6 +16999,24 @@ public final class CeHooks {
     public static long ttlQuiet = 0, ttlQuietBumps = 0; // L92
     public static long ttlQuietI0C = 0; // i0-c: the loop-B expansion stamps
     public static long ttlArena = 0; // L174: the ARENA-driven tracker passes
+    // b47: the raw-regime pricing counter (the b44 phase-C gate). The raw
+    // regime (the arena feature off / quietArm off / size<4096 / the AR_N
+    // mismatch) may never fire on the gate scenarios, and NO counter
+    // existed — shipping the raw-loop serving unflighted is the exact risk
+    // class the b35 lesson forbids, so the phase-C decision rides these
+    // numbers first. rawPassTotal counts every pass that reaches the L174
+    // gate (the arena pass OR the raw loop serves it — the `on`-guard
+    // passes only, a no-op pass counts nothing); rawFired counts the
+    // passes the raw loop serves; the clause buckets follow the gate's
+    // evaluation order EXACTLY (a first-failing-clause partition, the
+    // buckets sum to rawFired): the arena feature off (the deliberate
+    // CE_TTL_ARENA=0 config — not servable without the arena tables), the
+    // quiet arm off, the size below the arena floor, the AR_N mismatch
+    // (mid-churn — the summer-scale serial spike class). Passive
+    // diagnostics: one increment per PASS, not per entity, no kill switch
+    // (a counter cannot change behavior).
+    public static long rawPassTotal = 0, rawFired = 0, rawArenaOff = 0,
+            rawQuietOff = 0, rawSizeMin = 0, rawArn = 0;
     // L59a/L61 decline-site counters (the fuse verdict, per site) + the
     // per-pass chunk memo (reset at every newTrackerTick$ entry).
     public static long ttlDeclChunk = 0, ttlDeclSeen = 0, ttlDeclSe = 0,
@@ -18519,6 +18543,8 @@ public final class CeHooks {
             // this tick is the reconcile block above, so the per-tick
             // snapshot is exact for every ttlCachedPath call in the pass.
             final boolean tmTick = TT_MIRROR;
+            rawPassTotal++; // b47: the pricing denominator (the arena pass
+                            // OR the raw loop below serves this pass)
             // L174: the ARENA-driven pass. Coverage = the trackers list holds
             // exactly the ARENA population (single-world, all adds probed) —
             // then the sweep rides the slot space: the quiet cohort skips on
@@ -18856,6 +18882,22 @@ public final class CeHooks {
                 }
                 ttlArena++;
                 return; // the arena pass replaced the raw loop (finally runs)
+            }
+            // b47: this pass took the RAW loop — the b44 phase-C surface.
+            // The clause split follows the gate's evaluation order exactly
+            // (the first failing clause owns the bucket): the arena feature
+            // off, the quiet arm off, the size below the floor, the AR_N
+            // mismatch (the arena is out of sync with the trackers list,
+            // mid-churn — the class that serial-spikes a big server).
+            rawFired++;
+            if (!ARENA_TRACKER_ON) {
+                rawArenaOff++;
+            } else if (!quietArm) {
+                rawQuietOff++;
+            } else if (size < ARENA_TRACKER_MIN) {
+                rawSizeMin++;
+            } else {
+                rawArn++; // AR_N != size
             }
             for (int i = 0; i < size; i++) {
                 Entity ent = raw[i];
