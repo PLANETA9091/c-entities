@@ -7471,3 +7471,61 @@ Task ID: 29 addendum 76 — THE WAVE15.1 SLICE 3 LANDED (b42): THE NATIVE
   tbBatch=true — the three-way opt-in), the read cron follows the
   dispatch; PASS → the tracker-batch stack is flight-grade and slice 3
   closes; RED → the exact line, the fix here, no rollback.
+
+Task ID: 29 addendum 77 — THE FLIGHT-107 GATE READ (the b42 slice-3 read,
+  attempt 1, and the FIRST flight with the b42 native tracker batch armed):
+  run 47637066674, head 1845fe01 (b42), 10:11 -> 12:10Z, qSweep=true
+  wvList=true tbBatch=true (the three-way opt-in), the workflow's own
+  conclusion success — and the read past it:
+- THE GATE: PASS 5/5, zero ON-INIT-FAIL, zero ##[error]:
+  items-100k    88.49 / 18.99  = 0.215 PASS
+  mobs-25k      605.41 / 27.73 = 0.046 PASS
+  mixed-150k    2693.32 / 67.29 = 0.025 PASS (REPS=1 by design, workflow line 122)
+  spread-100k   417.67 / 38.16 = 0.091 PASS
+  mobs-despawn-10k 81.67 / 12.64 = 0.155 PASS  pop off=10017 on=10018 delta=1 OK
+  vs flight-106 in-pair (the only valid cross-flight comparison): items
+  0.252 -> 0.215, mobs 0.027 -> 0.046, mixed 0.021 -> 0.025, spread
+  0.065 -> 0.091, despawn 0.125 -> 0.155 — every delta inside family
+  noise, every ratio an order of magnitude under the 1.05 margin; the
+  OFF medians name different runner families again (items 69.04 ->
+  88.49, mobs 820.68 -> 605.41, mixed 3194.51 -> 2693.32, spread 473.86
+  -> 417.67, despawn 85.27 -> 81.67) — the family caveat STANDS, the
+  stack b32+b33+b35+b37+b42 verified AS A WHOLE.
+- THE BELT, read from 200 runtime snapshots across the 26 legs (the
+  matrix as designed: mixed-150k REPS=1; 13 OFF legs carry NO hooks@ —
+  the module never loads there — and 13 ON legs all active=true +
+  desync=0; zero belt FATALs fired, the grep hits are the echoed YAML
+  source):
+  - wv= preps 704-1015 with arm=1 on EVERY ON leg — the phase-A
+    consult opened; wvl= entries 13.4M-60.7M arm=1 (mixed r1 60.7M) —
+    the phase-B dense list served the walk at the 150k scale; both
+    b37 segments flight-stable on the b42 head.
+  - qs=: items 2.75M swept x3, mixed 4.04M, spread 3.11M x3, despawn
+    EXACT 0/0/0/0/0/1 x3, mobs-25k 220-272 = the transient
+    zombie-loot items honestly named (the b35 arm accepts by design).
+  - tb= (the b42 segment, its FIRST PRODUCTION READ): the arm bit 1 on
+    every ON leg (the CE_TBATCH kill switch honored — the opt-in
+    reached the module); the batch QUEUE on the item-bearing legs
+    30.4M/35.5M/30.7M (items), 32.2M (mixed r1), 33.3M/33.5M/33.3M
+    (spread) — the batch served tens of millions of slot-ops per leg,
+    exactly the volume the b41 pricing guaranteed BY CONSTRUCTION
+    (the quiet stamps + the ~34-96% bulk arm); the mob legs 2554-3704
+    batched (any-armed per the b35 lesson — the SIT arm owns the mob
+    quiet cohort); despawn EXACT 0/0/0/0/0/0/1 x3 (armed, nothing
+    batched — the despawn leg has no quiet-slot volume).
+- THE WALK-FLOOR STORY (honest): the ON medians f106 -> f107: items
+  17.42 -> 18.99, mobs 22.33 -> 27.73, mixed 66.38 -> 67.29, spread
+  30.98 -> 38.16, despawn 10.70 -> 12.64 — direction-flat within
+  family noise; the batch was priced as a gate-runner wash (the b32
+  precedent, the parallel-native batch has no parallel headroom on the
+  runner) and the in-pair ratios confirm zero regression; the
+  production serial reduction keeps its claim tied to the tb= counters
+  (the batch absorbed 30-35M slot-ops per item leg), the vanilla floor
+  wall stands.
+- NEXT: the wave15.1 slice-3 item is CLOSED (implemented b42 +
+  flight-verified this read, addenda 75-77). The ranked-cuts queue
+  reopens: the next ranked cut = wave15.3 PHASE B (the raw-loop
+  serving + the SIT batch — the mob legs' banked ~0 surface; the SIT
+  arm's Vec3 write + the updateDataBeforeSync virtual stay Java per
+  the b41 design note). No flight rides this read commit (no code
+  surface changed).
