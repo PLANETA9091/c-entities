@@ -2397,10 +2397,14 @@ public final class CeHooks {
                 + "/" + quietSweepBeltNative + "/" + quietSweepDead
                 + "/" + (CE_QSWEEP ? 1 : 0)
                 // b42: the native tracker batch — queued/quiet/bulk/
-                // svSkips/svHeal/svLeft + the arm bit (the kill switch
+                // svSkips/svHeal/svLeft/sit + the arm bit (the kill switch
                 // CE_TBATCH; the counters move only with the batch armed).
+                // b44: the sit counter joins (the SIT-arm rows queued
+                // natively, batched WITHOUT the mirror bump — the Java
+                // tail owns the bump on the success path).
                 + " tb=" + tbQueued + "/" + tbQuiet + "/" + tbBulk
                 + "/" + tbSvSkips + "/" + tbSvHeal + "/" + tbSvLeft
+                + "/" + tbSit
                 + "/" + (CE_TBATCH ? 1 : 0)
                 + " ttlDecl=" + ttlDeclChunk + "/" + ttlDeclSeen + "/" + ttlDeclSe
                 + "/" + ttlDeclTrk + "/" + ttlDeclInterp + "/" + ttlDeclHard
@@ -9386,7 +9390,7 @@ public final class CeHooks {
     private static final int[] TB_OUT = new int[8];
     private static long[] TB_BATCHED;
     public static long tbQueued = 0, tbQuiet = 0, tbBulk = 0,
-            tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0;
+            tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0, tbSit = 0;
 
     private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
             long[] svDirty, long[] arenaNz, Entity[] arena,
@@ -18542,7 +18546,12 @@ public final class CeHooks {
                     int tbFlags =
                             ((svWordScheme == 1 && SV_DIRTY != null
                                     && O_ENT_SYNC_VEL >= 0 && U != null) ? 1 : 0)
-                            | 2; // bit1 = the mirror mode (quietArm implies TT_MIRROR)
+                            | 2 // bit1 = the mirror mode (quietArm implies TT_MIRROR)
+                            | ((O_SIT_DELTA >= 0 && O_SIT_TICKS >= 0
+                                    && O_ENT_SYNC_POS >= 0 && TT_REF != null)
+                                    ? 4 : 0); // b44 bit2 = the SIT statics gate
+                                              // (the Java arm declines EVERY
+                                              // row without it — never queue)
                     if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
                             TB_OUT, tbb, tbFlags) == 0) {
@@ -18553,6 +18562,7 @@ public final class CeHooks {
                         tbSvSkips += TB_OUT[4];
                         tbSvHeal += TB_OUT[5];
                         tbSvLeft += TB_OUT[6];
+                        tbSit += TB_OUT[7];
                     }
                 }
                 for (int wi = 0; wi < nz.length; wi++) {
@@ -18569,9 +18579,102 @@ public final class CeHooks {
                     // b42: the batched slot's whole per-tick debt (the
                     // mirror bump + the word-served sv consume) was paid
                     // natively above — the visit reduces to one word test.
+                    // b44: the SIT-arm rows join the bitmap WITHOUT the
+                    // bump (the bump-order crux: their declines precede
+                    // the bump) — the walk-head routes them to the exact
+                    // ttlCachedPath 18252-18299 chain inline; every
+                    // decline FALLS THROUGH to the vanilla chain below
+                    // (the exact cached-path-false semantics) and the
+                    // success path carries the bump + ttlCache++. The
+                    // kind is read from the slot's own shape word (one
+                    // fl word — the routing needs no second bitmap; the
+                    // natives queued only OK|SIT|SITN-without-LIVE rows
+                    // under the bit2 statics gate).
                     if (tbLive
                             && (tbb[sid >> 6] & (1L << (sid & 63))) != 0) {
-                        continue;
+                        if ((fl[sid * 2] & TT_SIT) != 0) {
+                            boolean sitDone = false;
+                            try {
+                                Object[] rfs = TT_REF;
+                                Object sitObj = rfs != null
+                                        ? rfs[sid * 5 + 3] : null;
+                                if (sitObj != null) {
+                                    VarHandle vhSP = PP_ENT_SYNC_POS;
+                                    boolean spLive = vhSP != null
+                                            ? (boolean) vhSP.get(ent)
+                                            : U.getByte(ent,
+                                                    O_ENT_SYNC_POS) != 0;
+                                    if (!spLive) {
+                                        RefField rfSD = VH_SIT_DELTA;
+                                        VarHandle vhSD = PP_ON
+                                                && rfSD != null
+                                                        ? rfSD.vh : null;
+                                        if (vhSD != null) {
+                                            vhSD.set(sitObj,
+                                                    net.minecraft.world.phys
+                                                            .Vec3.ZERO);
+                                        } else {
+                                            U.putObject(sitObj,
+                                                    O_SIT_DELTA,
+                                                    net.minecraft.world.phys
+                                                            .Vec3.ZERO);
+                                        }
+                                        RefField rfST = VH_SIT_TICKS;
+                                        VarHandle vhST = PP_ON
+                                                && rfST != null
+                                                        ? rfST.vh : null;
+                                        if (vhST != null) {
+                                            vhST.set(sitObj,
+                                                    ((int) vhST.get(sitObj))
+                                                            + 1);
+                                        } else {
+                                            U.putInt(sitObj, O_SIT_TICKS,
+                                                    U.getInt(sitObj,
+                                                            O_SIT_TICKS) + 1);
+                                        }
+                                        if (syncVelReadWord(ent, sid)) {
+                                            // the L61 consumption (the
+                                            // same shape as the fill path)
+                                            if (ent instanceof
+                                                    net.minecraft.server
+                                                            .level.ServerPlayer) {
+                                                sitDone = false; // the decline:
+                                                // the vanilla body owns the
+                                                // consume — fall through
+                                            } else {
+                                                syncVelClearWord(ent, sid);
+                                                sitDone = true;
+                                            }
+                                        } else {
+                                            sitDone = true;
+                                        }
+                                        if (sitDone) {
+                                            ent.updateDataBeforeSync();
+                                            // L70: the cached path runs ONLY
+                                            // while the cm is ARMED — the
+                                            // increment rides the mirror
+                                            // (the pass runs under quietArm,
+                                            // which implies TT_MIRROR).
+                                            fl[sid * 2 + 1] =
+                                                    fl[sid * 2 + 1] + 1;
+                                            ttlCache++;
+                                        }
+                                    }
+                                }
+                            } catch (Throwable sitFail) {
+                                sitDone = false; // the exact cacheFail
+                                                 // routing: vanilla
+                            }
+                            if (sitDone) {
+                                continue;
+                            }
+                            // a decline: fall through to the vanilla chain
+                            // (the exact cached-path-false semantics; the
+                            // mirror order untouched — the natives did not
+                            // bump, this body did not reach the bump)
+                        } else {
+                            continue;
+                        }
                     }
                     // the quiet cohort: ONE bitmap word + the mirror bump.
                     // The bit's owner is the sweep's own entity (a set bit

@@ -7611,3 +7611,94 @@ Task ID: 29 addendum 78 — THE WAVE15.3 PHASE-B FEASIBILITY READ (no code
   mnemonic diff, the natives parity — the descriptor UNCHANGED) and
   dispatches flight 108 on the SAME five-flag recipe (qSweep=true
   wvList=true tbBatch=true — no dispatch growth).
+
+Task ID: 29 addendum 79 — THE WAVE15.3 PHASE B LANDED (b45): THE SIT-ARM
+  BATCH (the addendum rides the cut commit; the b42 precedent). The
+  natives' tracker batch grows the SIT candidate class; the walk head
+  routes it to the exact ttlCachedPath chain inline.
+- THE NATIVES (itemcore.rs): TbKind::Sit (the shape OK|SIT|SITN without
+  LIVE under the mirror bit1 + the flags bit2 statics gate — the census
+  argument verbatim from addendum 78); the batched bit SET, the mirror
+  bump NOT taken (the bump-order crux: the tail's declines precede it
+  and the vanilla re-capture is gate-guarded, not airtight); TbBlockOut
+  .sit; tb_build folds total.sit; n_tracker_batch_impl: TbChunk.sit,
+  the span write-back gate r.bumps>0 -> r.batched_w!=0 (a sit-only
+  block writes its bitmap word with zero bumps), TB_OUT[7] = sit_n;
+  TB_TT_SITN=16/TT_TT_SITLIVE=32 consts; the descriptor UNCHANGED (the
+  same 10 args — the registered-natives parity green verbatim, no
+  ALLOC_SITE growth: no new global refs, no new field ids).
+- THE JAVA (CeHooks.java): the flags bit2 (O_SIT_DELTA/O_SIT_TICKS/
+  O_ENT_SYNC_POS >= 0 && TT_REF != null — the arm declines EVERY row
+  without them, never queue); tbSit += TB_OUT[7] (the int[8] already
+  fit — no array growth); the walk-head routing: the tbb-bit slot with
+  TT_SIT in the shape word routes to the EXACT 18252-18299 chain inline
+  (sitObj fetch + the syncPosition test + the Vec3.ZERO write + the
+  ticks RMW + the sv consume with the ServerPlayer decline + 
+  updateDataBeforeSync + the mirror bump + ttlCache++) under try/
+  Throwable (the exact cacheFail routing); EVERY decline falls THROUGH
+  to the vanilla chain (the exact cached-path-false semantics; the
+  mirror order untouched — neither the natives nor the body reached
+  the bump); the success path continues; the non-SIT tbb slots keep
+  the b42 skip verbatim; the tb= print grows the 7th counter (tbSit).
+- THE WORKFLOW: the tb= regex grows one segment (8 fields + the arm
+  bit); the opt-out exact shape tb=0/0/0/0/0/0/0/0; the comment
+  carries the b44 growth note; scripts/b44_belt_sim.sh (the b42
+  pattern) 14/14 — the opt-in queued shapes ×3, the mob-leg sit-armed
+  OK (the flight-107 mobs shape with the sit volume), the despawn
+  sit-armed OK, the flat-armed OK, the unarmed/unparsable/item-empty
+  FATALs, the zero-sit armed OK, the opt-out shipped/dirty/sit-dirty
+  FATALs — every verdict the intended one.
+- PROOFS GREEN (all of them):
+  - yaml.safe_load EXIT=0 (jobs=paired, 12 steps); bash -n on the
+    extracted 297-line run block EXIT=0; the belt sim 14/14.
+  - cargo test -p centities-module: release 26 passed / 0 AND debug
+    26 passed / 0 (the registered-natives parity green — the 24th
+    pair descriptor-identical).
+  - cargo test -p centities-core: release 41 lib + every suite 0
+    failed; debug 42 lib + every suite 0 failed.
+  - javac gate EXIT=0 (scripts/b31_javac.sh, --release 17).
+  - the javap-exact MNEMONIC-ONLY diff (old = the b43 head's Java
+    compiled fresh, new = the b45 build) = EXACTLY 5 real hunks:
+    [the tb= print concat +1 getstatic (the tbSit join), the flags
+    bit2 construction +18 (the three O_SIT_ getstatic/lconst_0/lcmp/
+    iflt + the TT_REF ifnull + iconst_4/ior), the tbSit counter read
+    +7 (getstatic/getstatic/bipush/iaload/i2l/ladd/putstatic), the
+    walk-head inline SIT body +150, the statics tail +2 (lconst_0/
+    putstatic — the tbSit field init)] with ZERO renumbering noise
+    (the TB_OUT[7] index is operand-only, the tool is blind BY DESIGN
+    — the b32 precedent).
+  - THE TWIN: tb_reference grows the SIT arm (the independent
+    slot-by-slot transcription; the shape-word test alone, the batched
+    bit, NO bump) vs tb_build 20000 vectors EXACT on the bitmap + the
+    sv words + the flat mutations + ALL SEVEN counters (the flags now
+    cover all eight combos); the edges grew: the sit-only block (the
+    batched bitmap set, the flat span untouched, bumps=0), the bit2
+    gate off, the LIVE fold set, the SITN missing, the UBS riding
+    freely, the quiet-dominance over the SIT shapes; the matrix grew
+    the Sit verdicts verbatim. ONE twin-test bug honest note: the
+    matrix's bit2-off case mislabeled flags=6 as gate-off (6 = the
+    mirror + bit2 — the gate is bit2 ALONE); the PRODUCTION fn was
+    right, the TEST expectation was wrong, fixed (the b42 twin's
+    test-side precedent).
+  - THE INCIDENT (honest): a no-args dispatch_gate.py call between
+    the proofs fired a real workflow dispatch (run 47652178227, head
+    7cbfe5ea, the default flags — pfcCache only, no qSweep/wvList/
+    tbBatch) BEFORE the cut was committed; cancelled within a minute
+    (conclusion: cancelled, no results commit, no flight history
+    pollution beyond the cancelled record). The tool's contract
+    learned: dispatch_gate.py dispatches IMMEDIATELY on invocation —
+    the no-args call is NOT a validation mode.
+- THE HONEST COST MODEL (the addendum-78 numbers stand): the
+  2-vCPU gate-runner wash expected (the b32/b42 precedent); the
+  production serial cut on the mob-heavy servers (the per-slot
+  identity + shape + mirror + empty-steps chain leaves the serial
+  path, replaced by one word test + the exact body on the survivors);
+  the item legs' rows are bulk-class (the 95.8% b41 pricing — their
+  tbSit names the mobs/stands shares of mixed/spread); the vanilla
+  floor wall stands; PHASE C (the raw-loop serving) stays gated on
+  the frequency-pricing counter flight (the addendum-78 reason).
+- NEXT: flight 108 dispatches on this head (qSweep=true wvList=true
+  tbBatch=true — the SAME five-flag recipe, no dispatch growth), the
+  read cron follows the dispatch; PASS -> the SIT batch is
+  flight-grade and wave15.3 phase B closes; RED -> the exact line,
+  the fix here, no rollback.

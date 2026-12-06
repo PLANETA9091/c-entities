@@ -3185,11 +3185,14 @@ pub extern "system" fn n_quiet_sweep(
 // default never calls this entry).
 // ============================================================================
 
-/// The TT_FLAT shape-word bits (the Java constants, CeHooks 17203-17208):
-/// TT_OK=1, TT_SIT=2, TT_UBS=4.
+/// The TT_FLAT shape-word bits (the Java constants, CeHooks 17203-17208
+/// and 17048-17049/17265): TT_OK=1, TT_SIT=2, TT_UBS=4, TT_SITAL=8,
+/// TT_SITN=16, TT_SITLIVE=32.
 const TB_TT_OK: i64 = 1;
 const TB_TT_SIT: i64 = 2;
 const TB_TT_UBS: i64 = 4;
+const TB_TT_SITN: i64 = 16;
+const TB_TT_SITLIVE: i64 = 32;
 
 /// The pure per-slot decision — the ONE fn both the native walker and the
 /// twin's independent transcription call. The Java chain it mirrors:
@@ -3210,6 +3213,15 @@ pub enum TbKind {
     /// (false = the self-heal + the bump + the batch bit; true = LEFT to
     /// Java, no effect)
     BulkField,
+    /// b44 (wave15.3 phase B): the SIT arm, mirror-verdict-empty (the
+    /// shape OK|SIT|SITN without LIVE, the flags bit2 statics gate on).
+    /// The batched bit SET but NO mirror bump — the Java tail's declines
+    /// (sitObj null, the syncPosition branch live, the sv ServerPlayer
+    /// decline) precede the bump in the exact ttlCachedPath chain, and
+    /// the vanilla chain's L70 re-capture is gate-guarded, not airtight:
+    /// an eager native bump + a decline would fork the mirror. The tail
+    /// owns the bump on the success path only.
+    Sit,
 }
 
 #[inline]
@@ -3236,6 +3248,23 @@ pub fn tb_slot_decide(quiet_bit: bool, sh: i64, sv_bit: bool, flags: u32) -> TbK
         }
         return TbKind::BulkSkip;
     }
+    // b44: the SIT arm — the mirror-verdict-empty rows. The census:
+    // TT_OK set implies the fill completed and ARENA[sid] is the owner
+    // (probeRemove zeroes same-thread, the poison clears the sub-bits
+    // never TT_OK, the reconcile writes [lb+1] only); TT_SITN implies
+    // the probes own every steps mutator (the b27 census); TT_SITLIVE
+    // == (the stamped SITN_ARR[sid] != 0) exactly while TT_SITN stands
+    // (the B29 fold). The UBS bit is independent and irrelevant (the
+    // fill stamps both freely). The flags bit2 = the SIT statics gate
+    // (O_SIT_DELTA/O_SIT_TICKS/O_ENT_SYNC_POS resolved + TT_REF live):
+    // without it the Java arm declines EVERY row (18183) — never queue.
+    if flags & 4 != 0
+        && (sh & (TB_TT_OK | TB_TT_SIT)) == (TB_TT_OK | TB_TT_SIT)
+        && (sh & TB_TT_SITN) != 0
+        && (sh & TB_TT_SITLIVE) == 0
+    {
+        return TbKind::Sit;
+    }
     TbKind::None
 }
 
@@ -3258,6 +3287,7 @@ pub struct TbBlockOut {
     pub sv_skips: u32,
     pub sv_heal: u32,
     pub sv_left: u32,
+    pub sit: u32,
 }
 
 /// The pure per-block executor — mutates the block's flat span in place
@@ -3308,6 +3338,14 @@ pub fn tb_block(
                     out.sv_left += 1;
                     false
                 }
+            }
+            TbKind::Sit => {
+                // b44: the batched bit WITHOUT the bump — the Java tail's
+                // declines precede the bump in the exact chain (the
+                // bump-order crux); the span stays untouched.
+                out.sit += 1;
+                batched_w |= bit;
+                false
             }
         };
         if batch {
@@ -3377,6 +3415,7 @@ pub fn tb_build(
             total.sv_skips += r.sv_skips;
             total.sv_heal += r.sv_heal;
             total.sv_left += r.sv_left;
+            total.sit += r.sit;
         }
     }
     (batched, sv_out, flat_out, total)
@@ -3527,6 +3566,7 @@ unsafe fn n_tracker_batch_impl(
         sv_skips: u32,
         sv_heal: u32,
         sv_left: u32,
+        sit: u32,
         batched: Vec<(usize, u64)>, // (word idx, word) — the touched words
         sv: Vec<(usize, u64)>,      // the healed words
     }
@@ -3541,7 +3581,7 @@ unsafe fn n_tracker_batch_impl(
             let wvt = *wr;
             let mut acc = TbChunk {
                 quiet: 0, bulk: 0, sv_skips: 0, sv_heal: 0, sv_left: 0,
-                batched: Vec::new(), sv: Vec::new(),
+                sit: 0, batched: Vec::new(), sv: Vec::new(),
             };
             // the per-worker field-read closure: the oracle the pure block
             // fn drives — GetObjectArrayElement + GetBooleanField on the
@@ -3583,7 +3623,7 @@ unsafe fn n_tracker_batch_impl(
                         flags as u32,
                         &resolve_field,
                     );
-                    if r.bumps > 0 {
+                    if r.batched_w != 0 {
                         ((*wvt).SetLongArrayRegion)(wr, arrays_ref.tt_flat,
                             (2 * base) as jni::jsize, 128, span.as_ptr());
                         acc.batched.push((word_idx, r.batched_w));
@@ -3596,6 +3636,7 @@ unsafe fn n_tracker_batch_impl(
                     acc.sv_skips += r.sv_skips;
                     acc.sv_heal += r.sv_heal;
                     acc.sv_left += r.sv_left;
+                    acc.sit += r.sit;
                 }
             }
             Some(acc)
@@ -3603,7 +3644,8 @@ unsafe fn n_tracker_batch_impl(
         .collect();
 
     // ---- the fold + the write-backs ----
-    let (mut quiet_n, mut bulk_n, mut sv_skips, mut sv_heal, mut sv_left) = (0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut quiet_n, mut bulk_n, mut sv_skips, mut sv_heal, mut sv_left, mut sit_n) =
+        (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
     for r in &chunk_results {
         let Some(c) = r else {
             return -1; // a worker attach failure: the caller rides the old shape
@@ -3613,6 +3655,7 @@ unsafe fn n_tracker_batch_impl(
         sv_skips += c.sv_skips as u64;
         sv_heal += c.sv_heal as u64;
         sv_left += c.sv_left as u64;
+        sit_n += c.sit as u64;
         for (wi, w) in &c.batched {
             batched_local[*wi] |= *w;
         }
@@ -3634,7 +3677,7 @@ unsafe fn n_tracker_batch_impl(
         sv_skips as i32,
         sv_heal as i32,
         sv_left as i32,
-        0i32,
+        sit_n as i32,
     ];
     ((*vt).SetIntArrayRegion)(raw, out, 0, outv.len() as i32, outv.as_ptr());
     0
@@ -4158,10 +4201,11 @@ mod b42_tests {
     ///       TT_SIT clear, the mirror mode on, the sv scheme live → the sv
     ///       consume: the word-served clear bit (svSkips) or the real field
     ///       (false = the self-heal + the batch; TRUE = LEFT to Java).
-    /// Slots outside the ARENA_NZ summary are never visited by the pass —
-    /// the reference skips them too (the choke-point invariant: a quiet or
-    /// shape bit cannot exist outside a live nz block — probeRemove clears
-    /// both same-thread).
+    ///   (c) b44: the SIT arm (the ttlCachedPath 18179-18274 eligibility
+    ///       shape): TT_OK|TT_SIT set + TT_SITN set + TT_SITLIVE clear, the
+    ///       mirror mode on, the flags bit2 statics gate on → the batched
+    ///       bit WITHOUT the bump (the bump-order crux: the Java tail's
+    ///       declines precede the bump; the tail owns it on success).
     #[allow(clippy::too_many_arguments)]
     fn tb_reference(
         quiet: &[u64],
@@ -4180,14 +4224,17 @@ mod b42_tests {
         u64,
         u64,
         u64,
+        u64,
     ) {
         let n_slots = (quiet.len() << 6).min(sv.len() << 6).min(flat.len() / 2);
         let mut batched = vec![0u64; quiet.len()];
         let mut sv_out = sv.to_vec();
         let mut flat_out = flat.to_vec();
-        let (mut q_n, mut b_n, mut sk_n, mut h_n, mut l_n) = (0u64, 0u64, 0u64, 0u64, 0u64);
+        let (mut q_n, mut b_n, mut sk_n, mut h_n, mut l_n, mut sit_n) =
+            (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
         let tm = flags & 2 != 0;
         let scheme = flags & 1 != 0;
+        let sit_gate = flags & 4 != 0;
         for s in 0..n_slots {
             let w = s >> 6; // the 64-slot BLOCK word index
             if (w >> 6) >= nz.len() || (nz[w >> 6] >> (w & 63)) & 1 == 0 {
@@ -4221,9 +4268,31 @@ mod b42_tests {
                 } else {
                     l_n += 1;
                 }
+                continue;
+            }
+            // b44: the SIT arm — the shape word alone (the census), the
+            // batched bit, NO mirror bump (the tail owns it on success).
+            if sit_gate
+                && (sh & (1 | 2)) == 3
+                && (sh & 16) != 0
+                && (sh & 32) == 0
+            {
+                batched[w] |= bit;
+                sit_n += 1;
             }
         }
-        (batched, sv_out, flat_out, q_n + b_n, q_n, b_n, sk_n, h_n, l_n)
+        (
+            batched,
+            sv_out,
+            flat_out,
+            q_n + b_n,
+            q_n,
+            b_n,
+            sk_n,
+            h_n,
+            l_n,
+            sit_n,
+        )
     }
 
     /// 20000 randomized vectors (the b32/b37 twin shape): the production
@@ -4249,8 +4318,11 @@ mod b42_tests {
             let mut flat = vec![0i64; flat_len];
             let mut sv = vec![0u64; words_n];
             // the shape-word classes: 0 / OK / OK|SIT / OK|UBS / OK|SIT|UBS
-            // + the SIT sub-bit junk (the poison shapes never set OK).
-            let shapes = [0i64, 1, 3, 5, 7, 8, 16, 32];
+            // + the SIT sub-bit junk (the poison shapes never set OK) + the
+            // b44 SIT shapes (OK|SIT|SITN, +UBS, +SITAL, +LIVE, +both).
+            let shapes = [
+                0i64, 1, 3, 5, 7, 8, 16, 32, 19, 23, 27, 51, 55, 59, 31,
+            ];
             for s in 0..bound {
                 if (nxt() % 4) == 0 {
                     quiet[s >> 6] |= 1u64 << (s & 63);
@@ -4269,12 +4341,14 @@ mod b42_tests {
             for w in 0..words_n {
                 nz[w >> 6] |= 1u64 << (w & 63);
             }
-            let flags = nxt() % 4;
+            // the flags: the scheme bit0, the mirror bit1, the b44 SIT
+            // statics gate bit2 — all eight combos live.
+            let flags = nxt() % 8;
             // the field oracle: deterministic per slot, both values live
             let oracle = |sl: usize| (sl.wrapping_mul(0x9E3779B9) >> 13) & 1 == 1;
             let (b1, sv1, f1, t1) =
                 tb_build(&quiet, &flat, &sv, &nz, flags, &oracle);
-            let (b2, sv2, f2, queued2, quiet2, bulk2, sk2, h2, l2) =
+            let (b2, sv2, f2, queued2, quiet2, bulk2, sk2, h2, l2, sit2) =
                 tb_reference(&quiet, &flat, &sv, &nz, flags, &oracle);
             if b1 != b2 {
                 for sl in 0..448.min(b1.len() << 6) {
@@ -4296,6 +4370,7 @@ mod b42_tests {
             assert_eq!(t1.sv_skips as u64, sk2, "svSkips drift");
             assert_eq!(t1.sv_heal as u64, h2, "svHeal drift");
             assert_eq!(t1.sv_left as u64, l2, "svLeft drift");
+            assert_eq!(t1.sit as u64, sit2, "sit drift");
             assert_eq!((t1.quiet + t1.bulk) as u64, queued2, "queued drift");
         }
     }
@@ -4369,19 +4444,86 @@ mod b42_tests {
             tb_build(&quiet, &[0; 256], &[0, 0], &[u64::MAX, u64::MAX], 3, &oracle);
         assert_eq!(t.bumps, 128); // exactly the 128 real slots, no tail junk
         assert_eq!(b, vec![u64::MAX, u64::MAX]);
+        // b44: the SIT arm — the mirror-verdict-empty rows batch WITHOUT
+        // the bump (the bump-order crux): the shape OK|SIT|SITN = 19, the
+        // flags bit2 on, the mirror on, the sv scheme dead (bit0 clear —
+        // the SIT arm must not need the sv scheme).
+        let mut flat = vec![0i64; 256];
+        for s in 0..128 {
+            flat[2 * s] = 19; // OK|SIT|SITN — the batched SIT shape
+        }
+        let (b, _sv1, f1, t) =
+            tb_build(&[0, 0], &flat, &[u64::MAX, u64::MAX], &[u64::MAX, u64::MAX], 6, &oracle);
+        assert_eq!(b, vec![u64::MAX, u64::MAX], "every SIT-empty row batches");
+        assert_eq!(t.sit, 128);
+        assert_eq!(t.bumps, 0, "NO mirror bump — the tail owns it");
+        assert_eq!(t.quiet, 0);
+        assert_eq!(t.bulk, 0);
+        for s in 0..128 {
+            assert_eq!(f1[2 * s + 1], 0, "the flat span untouched (no bump)");
+        }
+        // the flags bit2 off (the statics died): the SIT rows stay Java
+        let (b, _sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &[0, 0], &[u64::MAX, u64::MAX], 2, &oracle);
+        assert!(b.iter().all(|&w| w == 0));
+        assert_eq!(t.sit, 0);
+        // the LIVE fold set (the stamped size != 0): vanilla, no batch
+        for s in 0..128 {
+            flat[2 * s] = 51; // OK|SIT|SITN|LIVE
+        }
+        let (b, _sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &[0, 0], &[u64::MAX, u64::MAX], 6, &oracle);
+        assert!(b.iter().all(|&w| w == 0));
+        assert_eq!(t.sit, 0);
+        // the SITN missing (the pre-B27 shape, SITAL only): vanilla
+        for s in 0..128 {
+            flat[2 * s] = 11; // OK|SIT|SITAL
+        }
+        let (b, _sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &[0, 0], &[u64::MAX, u64::MAX], 6, &oracle);
+        assert!(b.iter().all(|&w| w == 0));
+        assert_eq!(t.sit, 0);
+        // the UBS bit rides freely: OK|SIT|SITN|UBS = 23 still batches
+        for s in 0..128 {
+            flat[2 * s] = 23;
+        }
+        let (b, _sv1, _f1, t) =
+            tb_build(&[0, 0], &flat, &[0, 0], &[u64::MAX, u64::MAX], 6, &oracle);
+        assert_eq!(b[0], u64::MAX);
+        assert_eq!(t.sit, 128);
+        assert_eq!(t.bumps, 0);
+        // the quiet bit dominates the SIT shape too
+        let mut quiet = [0u64, 0];
+        quiet[0] = u64::MAX;
+        for s in 0..128 {
+            flat[2 * s] = 19;
+        }
+        let (b, _sv1, f1, t) =
+            tb_build(&quiet, &flat, &[0, 0], &[u64::MAX, u64::MAX], 6, &oracle);
+        assert_eq!(t.quiet, 64, "the quiet word-0 slots batch as Quiet");
+        assert_eq!(t.sit, 64, "the quiet word-1 slots batch as Sit");
+        assert_eq!(t.bumps, 64, "only the quiet rows bumped");
+        for s in 0..64 {
+            assert_eq!(f1[2 * s + 1], 1, "the quiet bump at slot {s}");
+        }
+        for s in 64..128 {
+            assert_eq!(f1[2 * s + 1], 0, "no sit bump at slot {s}");
+        }
     }
 
     /// The per-slot decision matrix verbatim (the Java-chain equivalence):
     /// the quiet bit wins over everything; the bulk shape needs
     /// OK|UBS without SIT under the mirror mode; the scheme dead routes
-    /// the bulk arm to Java; the non-bulk shapes route to Java.
+    /// the bulk arm to Java; the non-bulk shapes route to Java; the b44
+    /// SIT shape (OK|SIT|SITN without LIVE) batches under the bit2 gate
+    /// only and never bumps.
     #[test]
     fn b42_tb_slot_decide_matrix() {
         use TbKind::*;
         // the quiet bit dominates
-        for sh in [0i64, 1, 2, 3, 4, 5, 6, 7, 8, 16, 32] {
+        for sh in [0i64, 1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 19, 51] {
             for sv in [false, true] {
-                assert_eq!(tb_slot_decide(true, sh, sv, 3), Quiet);
+                assert_eq!(tb_slot_decide(true, sh, sv, 7), Quiet);
             }
         }
         // the bulk shape OK|UBS=5: the word-served / the field / the lefts
@@ -4392,6 +4534,24 @@ mod b42_tests {
         // the mirror off: nothing
         assert_eq!(tb_slot_decide(false, 5, false, 1), None);
         assert_eq!(tb_slot_decide(true, 5, false, 1), None);
+        // b44: the SIT shape OK|SIT|SITN=19 batches under the bit2 gate
+        assert_eq!(tb_slot_decide(false, 19, false, 7), Sit);
+        assert_eq!(tb_slot_decide(false, 19, true, 7), Sit);
+        assert_eq!(tb_slot_decide(false, 23, false, 7), Sit); // +UBS
+        assert_eq!(tb_slot_decide(false, 27, false, 7), Sit); // +SITAL
+        // the LIVE fold set: vanilla
+        assert_eq!(tb_slot_decide(false, 51, false, 7), None);
+        assert_eq!(tb_slot_decide(false, 55, false, 7), None); // +UBS
+        // the SITN missing: vanilla (the pre-B27 shapes)
+        assert_eq!(tb_slot_decide(false, 3, false, 7), None);
+        assert_eq!(tb_slot_decide(false, 11, false, 7), None); // +SITAL
+        // the bit2 gate off: the statics died — never queue (flags=3 =
+        // the scheme + the mirror, bit2 clear); flags=6 (the mirror +
+        // bit2) still batches — the gate is bit2 alone.
+        assert_eq!(tb_slot_decide(false, 19, false, 3), None);
+        assert_eq!(tb_slot_decide(false, 19, false, 6), Sit);
+        // the mirror off: the SIT arm mirror-gated too
+        assert_eq!(tb_slot_decide(false, 19, false, 5), None);
         // the non-bulk shapes: OK only (1), OK|SIT (3), SIT|UBS (6), 0,
         // and the poison sub-bit shapes never batch
         for sh in [0i64, 1, 2, 3, 6, 7, 8, 16, 32] {

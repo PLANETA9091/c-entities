@@ -363,10 +363,10 @@ jobs:
                   # it — and their bulk share is the transient loot, the
                   # b35 lesson: assert the SHAPE not the workload). The
                   # opt-out (tbBatch=false) asserts the exact shipped shape
-                  # tb=0/0/0/0/0/0/0 (the counters never move without the
-                  # batch).
+                  # tb=0/0/0/0/0/0/0/0 (the counters never move without the
+                  # batch; b44 grew the sit counter into the segment).
                   if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then
-                    TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
+                    TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
                     case "$TBSNAP" in
                       tb=*/1)
                         if [ "$SC" = "items-100k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ]; then
@@ -376,8 +376,8 @@ jobs:
                       *) echo "FATAL: tb= snapshot unparsable (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     esac
                   else
-                    TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
-                    [ "$TBSNAP" = "tb=0/0/0/0/0/0/0" ] || { echo "FATAL: tb counters dirty with the batch off (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                    TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
+                    [ "$TBSNAP" = "tb=0/0/0/0/0/0/0/0" ] || { echo "FATAL: tb counters dirty with the batch off (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                 fi
               done
