@@ -8068,3 +8068,87 @@ answered with production numbers, no flight rides this read commit)
   six-argument recipe — false false false true true true), the read
   grades the tbR= shapes + the ratios and closes the wave15.3 phase-C
   item.
+
+## Addendum 84 (the flight-110 gate read — run 47855849914, head a71827c3
+(b49), 15:35:07Z->18:00:53Z 2026-12-07, ~2h26m, attempt 1 — the b49
+wave15.3 phase C raw-prologue batch's FIRST flight (wiring qSweep=true
+wvList=true tbBatch=true, the same six-argument recipe), the tbR=
+segment's first belt read closes the wave15.3 phase-C item)
+- PASS 5/5 (items 78.00/20.38=0.261, mobs 778.57/32.29=0.041, mixed
+  3810.64/92.18=0.024 REPS=1 by design, spread 497.30/44.41=0.089,
+  despawn 100.07/16.56=0.166 pop off=10015 on=10018 delta=3 OK =
+  0.03 percent); zero runtime ON-INIT-FAIL / ##[error] / belt FATALs
+  (all 38 literal matches are the echoed judge+belt source, the
+  flight-109 pattern verbatim); the belt read past the workflow's own
+  success: 26 legs = 13 OFF (no hooks@) + 13 ON graded, active=true
+  desync=0 all 13, BELT ALL CLEAN 13/13.
+- vs flight-109 in-pair: items 0.253->0.261, mobs 0.072->0.041, mixed
+  0.040->0.024, spread 0.120->0.089, despawn 0.211->0.166 — four rows
+  improved, one drifted up inside family noise; the honest cost model's
+  expected gate-runner wash is NOT visible (the warmup windows did not
+  move the ratios); the OFF family note: items 78.00 vs f109 96.98
+  (faster), mobs 778.57 vs 494.43, mixed 3810.64 vs 2223.48, spread
+  497.30 vs 408.32, despawn 100.07 vs 77.93 (all slower) — OFF medians
+  incomparable across flights, in-pair ratios only; the worst-row gate
+  headroom ~4x (0.261 vs the 1.05 margin).
+- THE TBR= READ (the flight's core — the wave15.3 phase-C surface's
+  first production flight): present + parseable (7 numeric fields) on
+  EVERY ON leg 13/13; the queue reconciliation queued == quiet + bulk
+  EXACT on every leg (the same TB_OUT split as the tb= counters, where
+  tb= items r1 queued 30,778,945 == quiet 19,951,388 + bulk 10,827,557
+  EXACT — the raw split reconciles identically); bulk = 0 + svSkips =
+  0 + svHeal = 0 + svLeft = 0 on ALL 13 legs — the raw regime routes NO
+  bulk rows anywhere (the sizeMin-only scope holds: small blocks pass
+  quiet; the mid-churn AR_N class never appears, arn=0 all 13
+  corroborates the cohort guard's design).
+- THE TBR= PRICING per scenario: the raw QUEUE rows are spawn-warmup
+  crumbs (items 2/1/0, mobs 27/42/83, spread 5/9/10, mixed 0, despawn
+  0 per leg, every one quiet-passed); the real phase-C surface is the
+  RAW SIT walk (rawSitServe) — despawn 223,577-227,803 rows/leg
+  (~64-72/tick on the ttl[0] basis), mobs 80,549-83,703 (~28-35/tick),
+  spread 10,806-10,814 (~3.8/tick), mixed 5,064 (~2.1/tick), items
+  EXACT 0 (by construction); the steady shape tbR=0/0/0/0/0/0/0 is
+  healthy (items r3 exact), every other leg is warmup-fired or carries
+  the raw SIT population — the SHAPE never the workload (b35), BOTH
+  graded PASS; the raw batch carries bounded, measured work: <=83
+  queue rows + <=228K SIT rows per leg worst case.
+- THE DESPAWN B42 WATCH (recorded per the brief as a possible
+  expected-change): the b42 counters quiet/bulk/svSkips/svHeal stayed
+  EXACT 0 on all three despawn legs — the warmup raw-batch bump did
+  NOT materialize: the raw prologue bumps ONLY the tbR* split, the b42
+  batch accounting remains arena-path-only (the clean separation is
+  now flight-verified, not just designed).
+- THE RAW= REPRODUCTION (f109 verbatim): share fired/total 69.9-74.0
+  percent, fired 1697-2550/leg of total 2400-3474, buckets sizeMin
+  94.5-97.0, arenaOff 2.5-3.9, quietOff 0.5-1.6, arn = 0 all 13; the
+  bucket sum == fired on every leg and the raw total == ttl[0] pass
+  denominator 13/13 OK (two independent counters agree again — the
+  flight-109 cross-check pattern holds on the batched build).
+- TBSIT (the arena SIT arm) reproduces f109 inside family noise on the
+  ttl[0] basis: mobs 1.75-2.13M = 667-741/tick 11.2-13.2 percent (f109
+  535-763/tick 9.0-12.8 — r3 rides 0.4pp above the f109 band top,
+  family noise, recorded as-is), mixed r1 1.12M = 466/tick 4.7 (f109
+  471/tick 4.8), spread 14.05-14.21M = ~4.9K/tick 64.0-64.9 (f109
+  ~4.9K/tick 64.1-64.7), despawn 3.93-4.41M = 1.24-1.27K/tick
+  49.8-50.6 (f109 same), items EXACT 0; the per-tick basis note the
+  same as flight-109 (ttl[0] == the raw= total is the common basis,
+  NOT the hooks@T print clock — two legs' last print is
+  hooks@measure-open/600-style, the snapshot is complete).
+- THE BELT SHAPES PRESERVED VERBATIM: tb= arm=1 + svLeft=0 all 13,
+  items queued 30.78-35.58M sit EXACT 0, mobs queued 2212-3926
+  transient loot any-armed, despawn b42 EXACT 0 + tbSit>0; qs= items
+  2.75M x3 / mixed 3.84M / spread 3.11M x3 / mobs 181-276 transient /
+  despawn 0/0/0/0/0/1 x3 EXACT; wv preps 709-1016 arm=1 (f109
+  733-1018, the same band); wvl entries 7.89M-62.07M arm=1 (f109
+  7.90M-62.23M).
+- WAVE15.3 PHASE-C CLOSING VERDICT: CLOSED — the raw-prologue batch
+  flies SHAPE-CORRECT 13/13 (tbR= present everywhere, the queue
+  reconciliation exact, bulk=0 + svLeft=0 in the raw regime, the raw
+  SIT walk live and bounded), the gate holds PASS 5/5 with NO wash,
+  the belt shapes preserved verbatim, tbSit reproduces f109, the raw
+  regime stays bounded and priced (the sizeMin class quiet-passed, the
+  SIT class batched at the worst-case ~64-72/tick), the AR_N mid-churn
+  class stays 0 on gate scenarios (the production counter remains the
+  value witness — the phase-C production claim rides the summer
+  server's AR_N + tbR readings as scheduled in addendum 82). No flight
+  rides this read commit (no code surface changed).
