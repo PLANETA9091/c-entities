@@ -394,6 +394,23 @@ jobs:
                     raw=*) : ;;
                     *) echo "FATAL: raw= snapshot missing or unparsable (r$r $SC snap=$RAWSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
+                  # b49 — the wave15.3 phase-C belt: the tbR= snapshot
+                  # (queued/quiet/bulk/svSkips/svHeal/svLeft/sit — the same
+                  # TB_OUT split, the raw-prologue batch's own counters) must
+                  # exist and parse on EVERY ON leg. The batch rides the
+                  # batch's own CE_TBATCH kill switch (no new env, no
+                  # dispatch growth — the b45 contract); the b35 lesson
+                  # holds: assert the SHAPE, never the workload —
+                  # tbR=0/0/0/0/0/0/0 is the healthy steady shape (the
+                  # sizeMin-only scope: the spawn warmup and the
+                  # small-population passes fire it, the arena-synced
+                  # steady state does not), so any seven-numeric-field
+                  # value is a healthy snapshot.
+                  TBRSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tbR=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                  case "$TBRSNAP" in
+                    tbR=*) : ;;
+                    *) echo "FATAL: tbR= snapshot missing or unparsable (r$r $SC snap=$TBRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
                 fi
               done
             done

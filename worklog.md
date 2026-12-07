@@ -7966,3 +7966,105 @@ answered with production numbers, no flight rides this read commit)
   the addendum-69 ranking with the AR_N production frequency as the
   phase-C value witness; no flight rides this read commit (no code
   surface changed).
+
+
+## Addendum 83 (b49: the wave15.3 phase C whole — the raw-prologue batch: the addendum-78 sketch lands on the flight-109 pricing, scoped SOUND by the AR_N == size cohort guard — the small-population steady state and the spawn warmup leave the per-entity raw loop, the mid-churn AR_N class stays priced and unserved, the natives UNCHANGED, the tbR= segment is the new surface's witness)
+- THE DESIGN (the addendum-78 sketch + the flight-109 numbers + the
+  multi-level soundness audit): the batch natives walk the GLOBAL arena
+  cohort (ARENA_NZ, the entId&AMASK slot space), so a raw pass may ride
+  them ONLY when this level's tracker list IS the arena cohort — the
+  guard `AR_N == size` scopes the cut to the sizeMin-only slice of the
+  raw regime (every other gate clause already holds: ARENA_TRACKER_ON,
+  quietArm — the mirror mode implied, the cacheArm verified). THE
+  UNSOUNDNESS PRICED AND FENCED: the auxiliary dimensions' near-empty
+  trackers (the flight-109 rawSizeMin ~95 percent class) VETO the batch
+  (AR_N(huge) != size(0-2)) — without the guard the aux tick would serve
+  the main cohort's mirrors natively AND the arena pass would bump them
+  again in the same tick (the mirror fork, the visible desync); the
+  mid-churn AR_N class (the production serial-spike class the user's
+  order prices) stays UNSERVED — the cohort mismatch is WHY it is in the
+  raw regime, the rawArn counter prices it for the future; the bench
+  value = the spawn warmup (every leg's sizeMin window) and the
+  small-population steady state (the summer server below the 4096 arena
+  floor).
+- THE NATIVES (itemcore.rs): ZERO changes — the same n_tracker_batch
+  (the same 10 args, the same s22 ALLOC_SITE, the descriptor UNCHANGED),
+  the same ctx boot-once (the IsSameObject gate rides the same ARENA
+  array), the same write-back semantics VERIFIED for the raw reuse (the
+  batched bitmap is written back WHOLE from fresh zeros every call —
+  itemcore.rs 3668 — stale bits cannot leak across passes), the sv
+  oracle's null guard (3591: null ARENA[s] -> heal) reads ARENA[s],
+  which under AR_N == size IS the mirror owner (the same trust the
+  arena pass rides). The eligibility is the TT_FLAT census,
+  arena-independent (the addendum-78 argument verbatim).
+- THE JAVA (CeHooks.java): (1) the raw prologue — after the b47
+  classification, before the raw loop: `CE_TBATCH && tbbR != null &&
+  quietArm && ARENA_TRACKER_ON && AR_N == size && size <
+  ARENA_TRACKER_MIN && TT_QUIET != null && TT_FLAT != null` -> the SAME
+  nativeTrackerBatch call with the arena path's flags expression
+  VERBATIM (bit0 the sv scheme, bit1 the mirror mode, bit2 the b44 SIT
+  statics gate), the counters into the NEW tbR* statics (7 fields: the
+  same TB_OUT split); (2) the routing head — inside `if (cacheArm)`,
+  BEFORE the quiet skip (the double-bump ordering: the batch bumped the
+  quiet mirror natively, the quiet skip below would bump it again): the
+  tbb word test + THE IDENTITY GUARD (TT_REF[m0*5+2] == ent — the raw
+  regime's addition: the arena pass guarantees slot coherence, the raw
+  tracker list does NOT; a stale slot falls through to the exact
+  existing chain whose warm-gate/fill re-stamps it — the trust model
+  unchanged) -> the SIT rows route to rawSitServe, the quiet/bulk rows
+  skip (the debt paid natively); (3) rawSitServe — the EXACT b45
+  walk-head chain as a method (the sid->m0 substitution, the
+  syncPosition gate, the delta/ticks RMW, the sv consume with the
+  ServerPlayer decline, updateDataBeforeSync, the mirror bump +
+  ttlCache++, the try/Throwable cacheFail routing verbatim; the one
+  honest addition: the bump declines when TT_FLAT is null — the mirror
+  cannot take the write); (4) the print grows the tbR= segment right
+  after raw= (no anchor collision: tb=/tbR= are distinct tokens, the
+  ttlDecl= segment follows untouched).
+- THE KILL SWITCH: the batch's own CE_TBATCH gates BOTH call sites (no
+  new env, no dispatch growth — the b45 contract: the 6-argument
+  dispatch verbatim); the opt-out shape unchanged (tb=0x7/0 exact, no
+  batch anywhere); the tbR= counters never move without it.
+- THE WORKFLOW: the tbR= belt block after the raw= block INSIDE the
+  M=on guard (the b39 lesson verbatim), the snapshot must exist + parse
+  seven numeric fields on EVERY ON leg, NO direction split, the b35
+  lesson: assert the SHAPE never the workload (tbR=0/0/0/0/0/0/0 is the
+  healthy steady shape — the sizeMin-only scope fires on the spawn
+  warmup and the small-population passes only).
+- PROOFS: yaml.safe_load EXIT=0 (jobs=paired 12 steps, the 330-line run
+  block), the placement asserted programmatically (M-guard < raw= < tbR=
+  < the guard body's $LOG scope) + the segment-collision matrix (the
+  tb=, raw=, tbR= greps exact on a 3-segment synthetic line), bash -n
+  EXIT=0; javac EXIT=0 (--release 17, the 5 warnings are the
+  pre-existing sun.misc.Unsafe notes); the javap-exact MNEMONIC-ONLY
+  diff = EXACTLY 5 real hunks net +331 [stats() the tbR= concat +7 (the
+  7 getstatics), rawSitServe the whole method +147, newTrackerTick$ the
+  raw prologue +119, newTrackerTick$ the routing head +44, static{} the
+  7 field inits +14] — the operand grep reconciles EVERY tbR* Field
+  reference: 28 = 7 putstatic (static{}) + 7 getstatic (stats()) + 14
+  (the 7 prologue RMW pairs), nativeTrackerBatch exactly 2 call sites,
+  rawSitServe exactly 1, zero renumbering noise, zero other methods
+  touched (the h5/h2 header-adjacency labels are the classifier's known
+  quirk — the putstatics live in static{}, the method sits between
+  trackedEntityOf and newTrackerTick$); cargo module release 26/0 AND
+  debug 26/0 (the natives parity green verbatim — the 24th pair
+  descriptor-identical), core release 41 lib / debug 42 lib, every suite
+  0 failed; scripts/b49_belt_sim.sh 11/11 (the verdict matrix:
+  steady-zero/warmup-fired PASS, missing/short/unparsable FATAL; the
+  placement matrix: the OFF leg inside the guard PASS, outside FATAL —
+  the b37/flight-105 death reproduced and fenced; the collision matrix:
+  the tb=/raw=/tbR= anchors exact on the 3-segment line — one honest
+  sim-authoring fix recorded: the first "missing" case's line carried
+  the segment by typo, the FATAL verdict was correct, the TEST line was
+  fixed).
+- THE HONEST COST MODEL: the gate-runner wash expected (the
+  b32/b42/b45 precedent — the warmup windows are a small share of each
+  leg); the production serial cut on the sub-4096-population servers
+  (the raw loop's per-entity chain leaves the serial path for the
+  batched rows — the spread lesson's stands class and the quiet cohort
+  ride the natives); the mid-churn AR_N class stays vanilla (priced by
+  rawArn, the frequency now readable in production); the vanilla floor
+  wall stands. NEXT: flight 110 dispatches on this head (the SAME
+  six-argument recipe — false false false true true true), the read
+  grades the tbR= shapes + the ratios and closes the wave15.3 phase-C
+  item.

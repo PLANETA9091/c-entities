@@ -2412,6 +2412,12 @@ public final class CeHooks {
                 // quiet+size+arn, the deliberate-config share is arena).
                 + " raw=" + rawFired + "/" + rawPassTotal + "/" + rawArenaOff
                 + "/" + rawQuietOff + "/" + rawSizeMin + "/" + rawArn
+                // b49: the raw-prologue batch — the same TB_OUT split, the
+                // phase-C witness (no segment collision: tb= and tbR= anchor
+                // distinctly, ttlDecl= follows untouched).
+                + " tbR=" + tbRQueued + "/" + tbRQuiet + "/" + tbRBulk
+                + "/" + tbRSvSkips + "/" + tbRSvHeal + "/" + tbRSvLeft
+                + "/" + tbRSit
                 + " ttlDecl=" + ttlDeclChunk + "/" + ttlDeclSeen + "/" + ttlDeclSe
                 + "/" + ttlDeclTrk + "/" + ttlDeclInterp + "/" + ttlDeclHard
                 + "/" + ttlDeclSync
@@ -9397,6 +9403,16 @@ public final class CeHooks {
     private static long[] TB_BATCHED;
     public static long tbQueued = 0, tbQuiet = 0, tbBulk = 0,
             tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0, tbSit = 0;
+    // b49: the wave15.3 phase C — the raw-prologue batch's own counters
+    // (the same TB_OUT split, the raw= regime's witness). The tb= counters
+    // stay shared with the arena pass; a raw-regime batch volume is
+    // invisible there (the arena pass owns most legs' steady state), so
+    // the phase-C surface prints its OWN segment — the b47 lesson: no
+    // counter = unflighted code. Passive: one increment per queued row,
+    // the kill switch is the batch's own CE_TBATCH (the same flag gates
+    // both call sites — no dispatch growth, no new env).
+    public static long tbRQueued = 0, tbRQuiet = 0, tbRBulk = 0,
+            tbRSvSkips = 0, tbRSvHeal = 0, tbRSvLeft = 0, tbRSit = 0;
 
     private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
             long[] svDirty, long[] arenaNz, Entity[] arena,
@@ -18340,6 +18356,103 @@ public final class CeHooks {
                         .moonrise$getTrackedEntity();
     }
 
+    /** b49: the wave15.3 phase C — the raw loop's SIT-arm routing body:
+     *  the EXACT b45 walk-head chain (the syncPosition gate, the delta/
+     *  ticks RMW, the sv consume with the ServerPlayer decline,
+     *  updateDataBeforeSync, the mirror bump + ttlCache++) with the
+     *  sid→m0 substitution (the same slot key space — entId & AMASK) and
+     *  the try/Throwable cacheFail routing verbatim. Returns true =
+     *  served (the caller continues); false = a decline — the caller
+     *  falls through to the vanilla chain (the exact cached-path-false
+     *  semantics; the natives did not bump, this body did not reach the
+     *  bump — the bump-order crux preserved: the tail owns the bump on
+     *  the success path only). The chain runs under quietArm (the raw
+     *  prologue's scope guard), which implies TT_MIRROR — the mirror
+     *  increment is owned. */
+    private static boolean rawSitServe(Entity ent, int m0) {
+        boolean sitDone = false;
+        try {
+            Object[] rfs = TT_REF;
+            Object sitObj = rfs != null
+                    ? rfs[m0 * 5 + 3] : null;
+            if (sitObj != null) {
+                VarHandle vhSP = PP_ENT_SYNC_POS;
+                boolean spLive = vhSP != null
+                        ? (boolean) vhSP.get(ent)
+                        : U.getByte(ent,
+                                O_ENT_SYNC_POS) != 0;
+                if (!spLive) {
+                    RefField rfSD = VH_SIT_DELTA;
+                    VarHandle vhSD = PP_ON
+                            && rfSD != null
+                                    ? rfSD.vh : null;
+                    if (vhSD != null) {
+                        vhSD.set(sitObj,
+                                net.minecraft.world.phys
+                                        .Vec3.ZERO);
+                    } else {
+                        U.putObject(sitObj,
+                                O_SIT_DELTA,
+                                net.minecraft.world.phys
+                                        .Vec3.ZERO);
+                    }
+                    RefField rfST = VH_SIT_TICKS;
+                    VarHandle vhST = PP_ON
+                            && rfST != null
+                                    ? rfST.vh : null;
+                    if (vhST != null) {
+                        vhST.set(sitObj,
+                                ((int) vhST.get(sitObj))
+                                        + 1);
+                    } else {
+                        U.putInt(sitObj, O_SIT_TICKS,
+                                U.getInt(sitObj,
+                                        O_SIT_TICKS) + 1);
+                    }
+                    if (syncVelReadWord(ent, m0)) {
+                        // the L61 consumption (the
+                        // same shape as the fill path)
+                        if (ent instanceof
+                                net.minecraft.server
+                                        .level.ServerPlayer) {
+                            sitDone = false; // the decline:
+                            // the vanilla body owns the
+                            // consume — fall through
+                        } else {
+                            syncVelClearWord(ent, m0);
+                            sitDone = true;
+                        }
+                    } else {
+                        sitDone = true;
+                    }
+                    if (sitDone) {
+                        ent.updateDataBeforeSync();
+                        // L70: the cached path runs ONLY
+                        // while the cm is ARMED — the
+                        // increment rides the mirror
+                        // (the pass runs under quietArm,
+                        // which implies TT_MIRROR).
+                        long[] flS = TT_FLAT;
+                        if (flS != null) {
+                            flS[m0 * 2 + 1] =
+                                    flS[m0 * 2 + 1] + 1;
+                            ttlCache++;
+                        } else {
+                            sitDone = false; // the mirror
+                            // is gone: the bump cannot be
+                            // paid — the exact cacheFail
+                            // routing
+                        }
+                    }
+                }
+            }
+        } catch (Throwable sitFail) {
+            sitDone = false; // the exact cacheFail
+                             // routing: vanilla
+        }
+        return sitDone;
+    }
+
     /** Replacement body of ChunkMap.newTrackerTick() — the byte-exact
      *  vanilla loop (javap-anchored) with the L30 fused fast path and the
      *  L63b cached fast path (fill = the L30 probe; hit = the cache). */
@@ -18899,6 +19012,57 @@ public final class CeHooks {
             } else {
                 rawArn++; // AR_N != size
             }
+            // b49: the wave15.3 phase C — the same batch at the raw
+            // prologue (the addendum-78 sketch). The scope is the
+            // flight-109-priced surface made SOUND: the batch natives walk
+            // the GLOBAL arena cohort, so a raw pass may ride them only
+            // when this level's tracker list IS the arena cohort
+            // (AR_N == size) — otherwise (the auxiliary dimensions'
+            // near-empty trackers, another level holding entities) the
+            // walk would serve a foreign cohort from this tick and
+            // double-bump the mirrors the arena pass owns. The remaining
+            // scope is the sizeMin-only slice of the raw regime (every
+            // other gate clause already holds: the arena feature on, the
+            // quiet arm on — the mirror mode implied, the cacheArm
+            // verified above): the small-population steady state and the
+            // spawn warmup, the rows the raw loop serves per-entity
+            // today. The mid-churn AR_N class stays unserved (the cohort
+            // mismatch is WHY it is in the raw regime — the rawArn
+            // counter prices it for the future). The eligibility is the
+            // TT_FLAT census, arena-independent (the addendum-78 argument
+            // verbatim); the sv oracle's null guard reads ARENA[s], which
+            // under AR_N == size IS the mirror owner (the same trust the
+            // arena pass rides). Any veto (rc != 0, the tables absent)
+            // leaves the bitmap zero: the pass rides the EXACT old shape.
+            boolean tbLiveRaw = false;
+            long[] tbbR = TB_BATCHED;
+            if (CE_TBATCH && tbbR != null && quietArm && ARENA_TRACKER_ON
+                    && AR_N == size && size < ARENA_TRACKER_MIN
+                    && TT_QUIET != null && TT_FLAT != null) {
+                // the flags word: the arena path's expression verbatim
+                // (bit0 the sv word scheme, bit1 the mirror mode —
+                // quietArm implies TT_MIRROR, bit2 the b44 SIT statics
+                // gate).
+                int tbFlagsR =
+                        ((svWordScheme == 1 && SV_DIRTY != null
+                                && O_ENT_SYNC_VEL >= 0 && U != null) ? 1 : 0)
+                        | 2 // bit1 = the mirror mode (quietArm implies TT_MIRROR)
+                        | ((O_SIT_DELTA >= 0 && O_SIT_TICKS >= 0
+                                && O_ENT_SYNC_POS >= 0 && TT_REF != null)
+                                ? 4 : 0);
+                if (nativeTrackerBatch(TT_QUIET, TT_FLAT, SV_DIRTY, ARENA_NZ,
+                        ARENA, net.minecraft.world.entity.Entity.class,
+                        TB_OUT, tbbR, tbFlagsR) == 0) {
+                    tbLiveRaw = true;
+                    tbRQueued += TB_OUT[1];
+                    tbRQuiet += TB_OUT[2];
+                    tbRBulk += TB_OUT[3];
+                    tbRSvSkips += TB_OUT[4];
+                    tbRSvHeal += TB_OUT[5];
+                    tbRSvLeft += TB_OUT[6];
+                    tbRSit += TB_OUT[7];
+                }
+            }
             for (int i = 0; i < size; i++) {
                 Entity ent = raw[i];
                 // moonrise$getTrackedEntity is a one-field final read — the
@@ -18909,6 +19073,39 @@ public final class CeHooks {
                 // the fill probe on any doubt.
                 if (cacheArm) {
                     int m0 = entId(ent) & AMASK;
+                    // b49: the phase-C routing — the batched slot's whole
+                    // per-tick debt was paid natively at the raw prologue
+                    // (the mirror bump for the quiet/bulk rows, the sv
+                    // consume word-served or healed). The tbb test
+                    // precedes the quiet test (the double-bump ordering:
+                    // the batch bumped the quiet mirror natively — the
+                    // quiet skip below would bump it again). The identity
+                    // guard is the raw regime's addition: the arena pass
+                    // guarantees slot coherence (the probes own both
+                    // sides), the raw tracker list does not — a stale slot
+                    // (the mirror owner != the visited entity) falls
+                    // through to the exact existing chain, whose warm-gate
+                    // and fill re-stamp the slot (the trust model
+                    // unchanged). The SIT rows route to the exact b45
+                    // chain (rawSitServe: every decline falls through —
+                    // the natives did not bump, the tail owns the bump on
+                    // the success path only).
+                    if (tbLiveRaw
+                            && (tbbR[m0 >> 6] & (1L << (m0 & 63))) != 0
+                            && TT_REF != null
+                            && TT_REF[m0 * 5 + 2] == ent) {
+                        if (TT_FLAT != null
+                                && (TT_FLAT[m0 * 2] & TT_SIT) != 0) {
+                            if (rawSitServe(ent, m0)) {
+                                continue;
+                            }
+                            // a decline: fall through to the vanilla
+                            // chain (the exact cached-path-false
+                            // semantics; the mirror order untouched)
+                        } else {
+                            continue; // quiet/bulk: paid natively
+                        }
+                    }
                     // L92: the applier-stamped quiet cohort — the mirror bump
                     // already ran inline in the item-tick flush; skip the
                     // whole probe chain (the cached path's remaining work for
