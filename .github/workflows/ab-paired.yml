@@ -150,21 +150,31 @@ jobs:
             # pairing rule). The OFF leg never loads the module, so both are
             # inert there; the paired delta IS the native sweep's effect.
             # Default false = the shipped quietPass/fused-arm behavior.
+            # b51: the shipped jar defaults the sweep ON — the input pins
+            # BOTH directions exactly (the 6-argument contract): true = the
+            # sweep-mode shape (CE_QSWEEP=1 + quietFuse=false), false = the
+            # fused shape (CE_QSWEEP=0 + quietFuse=true) regardless of the
+            # jar default. The OFF leg never loads the module (inert there).
             QENV=""
-            if [ "${CE_QSWEEP_INPUT:-false}" = "true" ]; then QENV="CE_QSWEEP=1"; EJVM="$EJVM -Dcentities.quietFuse=false"; fi
+            if [ "${CE_QSWEEP_INPUT:-false}" = "true" ]; then QENV="CE_QSWEEP=1"; EJVM="$EJVM -Dcentities.quietFuse=false"; else QENV="CE_QSWEEP=0"; EJVM="$EJVM -Dcentities.quietFuse=true"; fi
             # b37 (wave15.1 slice 2) — the dense walk list A/B: CE_WLIST=1
             # rides the EXTRA_ENV slot on BOTH legs (the same pairing rule).
             # CE_WVERD=1 is already hardcoded at the run-baseline line below
             # (the b21 consult), so phase A's bisect-config consult arms by
             # the qSweep wiring alone; this input adds the phase-B list.
             WVENV=""
-            if [ "${CE_WVLIST_INPUT:-false}" = "true" ]; then WVENV="CE_WLIST=1"; fi
+            # b51: the jar defaults CE_WLIST ON — the input pins both
+            # directions (true = the dense list, false = the bitmap scan).
+            if [ "${CE_WVLIST_INPUT:-false}" = "true" ]; then WVENV="CE_WLIST=1"; else WVENV="CE_WLIST=0"; fi
             # b42 (wave15.1 slice 3) — the native tracker batch A/B:
             # CE_TBATCH=1 rides the EXTRA_ENV slot on BOTH legs (the same
             # pairing rule; the OFF leg never loads the module, the var is
             # inert there).
             TBENV=""
-            if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; fi
+            # b51: the jar defaults CE_TBATCH ON — the input pins both
+            # directions (true = the batch armed, false = the exact pre-b42
+            # shape: tb=.../0, tbR=0/0/0/0/0/0/0).
+            if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; else TBENV="CE_TBATCH=0"; fi
             # addendum 51 — the CE_CT_WINDOW A/B, the b23 default: the switch
             # is System.getenv-read inside the module, so it cannot ride the
             # EXTRA_JVM argv slot — it goes through the run-baseline.sh

@@ -8152,3 +8152,94 @@ segment's first belt read closes the wave15.3 phase-C item)
   value witness — the phase-C production claim rides the summer
   server's AR_N + tbR readings as scheduled in addendum 82). No flight
   rides this read commit (no code surface changed).
+
+## Addendum 85 (b51: the shipped-defaults flip — the flight-verified stack
+arms by default: the addendum-67 ranked-cuts queue priced EXHAUSTED on the
+flight-110 counters, the summer server was eating NOTHING behind its env
+gates, the three graded flags flip ON with the per-flag env=0 opt-outs
+restoring the exact pre-cut shapes — the user's order: make the summer
+server fast)
+- THE QUEUE VERDICT (the fresh pricing, the addendum-67 ranked series
+  fastQuery / ttlCachedPath / Unsafe.getObject / AABB.intersects read
+  against the flight-110 counters — ttlCachedPath absorbed by wave15.3):
+  fastQuery's micro-surface is NOISE — the resolve-loop volume cand=
+  591-830,864 per leg means the native read-back loop (~17.5K ids/leg on
+  items) and the n==0 ArrayList churn (~10-12K allocs/leg) price at
+  microseconds-to-milliseconds per leg; the bigbox surface is HONESTLY
+  GATED (mixed r1: 1,286 refusals carrying 89.5M candidates vs 75 probe
+  passes with 827K rows — the trained FAST_EMA measured the native path
+  MORE expensive than the vanilla mirror and the refusal stands; the
+  gate is doing its job); Unsafe.getObject stays at the javap hop-count
+  floor and AABB.intersects is the vanilla floor the EMA itself chooses;
+  sp= prices the spawner filter shape (the persistence virtuals are
+  required mid-tick vanilla state reads, the L164 item skip is already
+  one instanceof). THE VERDICT: the ranked-cut series is exhausted on
+  the gate scenarios — every remaining surface is the vanilla floor
+  (zero-diff keeps it) or an honestly-priced native serve.
+- THE B51 CUT: the shipped jar flips the three flight-verified stack
+  flags to DEFAULT ON — CE_QSWEEP (the b32/b33/b35 native quiet sweep,
+  verified flights 104-110), CE_WLIST (the b37/b39 dense walk list,
+  verified flights 105-110), CE_TBATCH (the b42/b45/b49 tracker batch
+  trio: the arena batch + the SIT arm + the raw prologue, verified
+  flights 107-110). The summer server (the user's order since the
+  addendum-81 session) currently eats NOTHING of the graded speed: every
+  cut sat behind an env the production server never sets. The flip
+  delivers the verified stack to the shipped jar; the per-flag env=0
+  opt-outs restore the exact pre-cut shapes (CE_QSWEEP=0 -> quietPass()
+  and the fused arm, the exact pre-b32 shape; CE_WLIST=0 -> the bitmap
+  scan; CE_TBATCH=0 -> tb=.../0 + tbR=0/0/0/0/0/0/0, the arena pass and
+  the raw loop vanilla). The CE_QUIET_FUSE polarity FOLLOWS the sweep
+  arm (the L177 block gates on !CE_QUIET_FUSE — the sweep-mode shape is
+  quietFuse=false, so the fuse default reads getstatic CE_QSWEEP; the
+  explicit -Dcentities.quietFuse override still wins both ways). The
+  declaration moved above CE_QUIET_FUSE for the static-init order.
+- THE WORKFLOW: the yml pins BOTH directions exactly (the 6-argument
+  contract unchanged): qSweep=true -> CE_QSWEEP=1 + quietFuse=false,
+  qSweep=false -> CE_QSWEEP=0 + quietFuse=true (the pre-flip default was
+  the unset env — post-flip the unset env means ON, so the input MUST pin
+  the fused shape explicitly or the opt-out flight would silently fly
+  the sweep); wvList/tbBatch likewise (false -> =0). The belt blocks'
+  direction switches read the INPUT (not the jar default), so every
+  existing belt assertion holds verbatim in both directions.
+- PROOFS: javac EXIT=0 (--release 17, the 5 pre-existing sun.misc.Unsafe
+  warnings, both the old and the new tree compile); THE POLARITY MATRIX
+  6/6 (A the new default = CE_QSWEEP/CE_WLIST/CE_TBATCH all true +
+  CE_QUIET_FUSE false — the EXACT flight-110 armed shape; B CE_QSWEEP=0
+  -> the fused opt-out with the fuse back ON; C the per-flag opt-outs;
+  D CE_QSWEEP=0 + -DquietFuse=true consistent; E the explicit -D still
+  overrides the coupled default; F the OLD tree default = the exact
+  pre-flip shape all-OFF/fuse-ON); the javap-exact static-init diff =
+  EXACTLY 4 hunks [CE_QSWEEP the ldc "1"->"0" negation + the declaration
+  move; CE_WLIST the polarity; CE_TBATCH the polarity; CE_QUIET_FUSE the
+  coupled default], ZERO method-body changes; yaml.safe_load EXIT=0 (12
+  steps) + bash -n EXIT=0 on the extracted run blocks; the belt sims
+  b39 8/8, b44 14/14, b47 9/9, b49 11/11, and the b42 sim 11/11 AFTER
+  the honest stale-harness fix: its tb= fixtures were the b42-era
+  7-field shape, stale since b44 grew the sit field — the sim read 5
+  passed / 6 failed ALREADY at the b50 head before b51 touched anything
+  (verified via git stash), the fixtures updated to the current 8-field
+  shape mirroring the flight-110 real legs (the b49 sim-authoring-fix
+  precedent recorded); the Rust surface ZERO changes (no descriptor, no
+  natives, no module source — the flight's own cargo gate re-proves the
+  parity on CI).
+- THE HONEST COST MODEL: the gate flight on this head (the recipe
+  true true true) flies the IDENTICAL armed shape as flight-110 (the
+  EXTRA_ENV values now equal the defaults — idempotent), so the grade
+  expectation is the family-noise reproduction of the flight-110 ratios
+  (items 0.261 / mobs 0.041 / mixed 0.024 / spread 0.089 / despawn
+  0.166), not a new delta; the PRODUCTION win is the shipped jar serving
+  the verified stack without any env (the multi-core serial cuts ride
+  the b32/b42/b45/b49 design claims: the quiet cohort off the server
+  thread, the tracker debt batched, the SIT arm batched, the raw
+  sizeMin slice served); the vanilla floor wall stands (the addendum-66
+  verdict: mixed-150k cannot reach 20 TPS on the 2-vCPU runner by
+  module-side changes alone). NEXT: flight 111 dispatches on this head
+  (the SAME six-argument recipe — false false false true true true),
+  the read grades the reproduction + the flipped-default shapes; the
+  wave15.4 architecture item (the spawner-create-state roster walk:
+  the O(all-entities)-per-tick -> O(mob-cohort) production-scale lever,
+  the potential-sum order crux named — the MISC-skipped entities touch
+  no consumer so the cohort walk preserves the sums iff the mob
+  relative order matches getAllEntities(); needs the javap order proof
+  + the roster maintenance design) stays the next cut per this read's
+  queue verdict.

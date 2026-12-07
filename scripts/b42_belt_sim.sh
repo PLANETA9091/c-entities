@@ -45,19 +45,22 @@ run_case() { # tag log wvlist sc expected
 
 mk(){ printf 'hooks@ t=999 active=true desync=0 pp=0 ct=0 pfc=0/0/0 qs=23/5/1/0/0/1 wv=887/2/1/6/1 wvl=99/2/1/1 tb=%s\n' "$1" > "$FIXTURE"; }
 
-# the opt-in direction
-mk "1000/900/100/990/5/5/1";  run_case "in/item-leg queued"        "$FIXTURE" true items-100k PASS
-mk "500/400/100/495/2/3/1";   run_case "in/mixed-leg queued"       "$FIXTURE" true mixed-150k PASS
-mk "200/150/50/195/1/4/1";    run_case "in/spread-leg queued"      "$FIXTURE" true spread-100k PASS
-mk "0/0/0/0/0/0/1";           run_case "in/mob-leg flat armed OK"  "$FIXTURE" true mobs-25k PASS
-mk "0/0/0/0/0/0/1";           run_case "in/despawn flat armed OK"  "$FIXTURE" true mobs-despawn-10k PASS
-mk "1000/900/100/990/5/5/0";  run_case "in/unarmed verdict"        "$FIXTURE" true items-100k "FATAL:tb= unarmed"
+# the opt-in direction — the fixtures carry the CURRENT 8-field tb= shape
+# (queued/quiet/bulk/svSkips/svHeal/svLeft/sit/arm — the b44 sit field; the
+# b42-era 7-field fixtures went stale when b44 grew the segment, found and
+# fixed in b51; the shapes mirror the flight-110 real legs, scaled)
+mk "1000/900/100/990/5/5/0/1";  run_case "in/item-leg queued"        "$FIXTURE" true items-100k PASS
+mk "500/400/100/495/2/3/50/1";   run_case "in/mixed-leg queued"       "$FIXTURE" true mixed-150k PASS
+mk "200/150/50/195/1/4/20/1";    run_case "in/spread-leg queued"      "$FIXTURE" true spread-100k PASS
+mk "275/160/115/113/2/0/21/1";   run_case "in/mob-leg flat armed OK"  "$FIXTURE" true mobs-25k PASS
+mk "0/0/0/0/0/0/39/1";           run_case "in/despawn flat armed OK"  "$FIXTURE" true mobs-despawn-10k PASS
+mk "1000/900/100/990/5/5/0/0";  run_case "in/unarmed verdict"        "$FIXTURE" true items-100k "FATAL:tb= unarmed"
 mk "1/2/3";                   run_case "in/unparsable verdict"     "$FIXTURE" true items-100k "FATAL:tb= snapshot unparsable"
-mk "0/900/100/990/5/5/1";     run_case "in/item-leg empty verdict" "$FIXTURE" true items-100k "FATAL:the b42 batch empty on an item-bearing leg"
+mk "0/900/100/990/5/5/0/1";     run_case "in/item-leg empty verdict" "$FIXTURE" true items-100k "FATAL:the b42 batch empty on an item-bearing leg"
 # the opt-out direction
-mk "0/0/0/0/0/0/0";           run_case "out/shipped shape"         "$FIXTURE" false items-100k PASS
-mk "5/0/0/0/0/0/0";           run_case "out/dirty verdict"         "$FIXTURE" false spread-100k "FATAL:tb counters dirty with the batch off"
-mk "0/0/0/0/0/0/1";           run_case "out/armed-bit dirty"       "$FIXTURE" false mobs-25k "FATAL:tb counters dirty with the batch off"
+mk "0/0/0/0/0/0/0/0";           run_case "out/shipped shape"         "$FIXTURE" false items-100k PASS
+mk "5/0/0/0/0/0/0/0";           run_case "out/dirty verdict"         "$FIXTURE" false spread-100k "FATAL:tb counters dirty with the batch off"
+mk "0/0/0/0/0/0/0/1";           run_case "out/armed-bit dirty"       "$FIXTURE" false mobs-25k "FATAL:tb counters dirty with the batch off"
 
 echo "=== $PASS passed / $FAIL failed ==="
 [ "$FAIL" -eq 0 ]

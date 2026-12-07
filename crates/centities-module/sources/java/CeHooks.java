@@ -2388,7 +2388,7 @@ public final class CeHooks {
                 + " wv=" + wvPreps + "/" + wvQuiet + "/" + wvFast + "/" + wvOvf
                 + "/" + (WV_ON ? 1 : 0)
                 // b37 phase B: the dense walk list — entries/quiet/disp + the
-                // CE_WLIST arm bit (the kill switch, default OFF).
+                // CE_WLIST arm bit (the kill switch, default ON since b51).
                 + " wvl=" + wvlEntries + "/" + wvlQuiet + "/" + wvlDisp
                 + "/" + (CE_WLIST ? 1 : 0)
                 // b32: the native quiet sweep — swept/delta/despawn/belt/dead
@@ -7623,12 +7623,14 @@ public final class CeHooks {
     // lockstep with TL_MIRROR_IDS at the mirror regrow site. WV_PREP_OUT
     // carries the list length (out[0]; -1 = the list vetoed — the walk
     // rides the bitmap loop, the verdicts stay valid). CE_WLIST is the
-    // kill switch (env, default OFF — the shipped walk stays the bitmap
-    // scan); WV_LIST_N < 0 vetoes the dense loop for that walk.
+    // kill switch (env, default ON since b51 — the flight-verified dense
+    // list serves by default; CE_WLIST=0 restores the bitmap scan, the
+    // exact pre-b37 shape); WV_LIST_N < 0 vetoes the dense loop for that
+    // walk.
     private static volatile int[] WV_LIST = new int[1 << 18];
     private static final int[] WV_PREP_OUT = new int[2];
     private static int WV_LIST_N = -1;
-    public static final boolean CE_WLIST = "1".equals(System.getenv("CE_WLIST"));
+    public static final boolean CE_WLIST = !"0".equals(System.getenv("CE_WLIST"));
     // b37 phase B belt counters (the wvl= hooks@ segment): the dense-walk
     // entries / the quiet skips / the fast dispatch rows. Plain longs
     // (server-thread only — the b16 store-floor rule); the per-visit
@@ -9230,9 +9232,19 @@ public final class CeHooks {
     // order; the despawn lands at the item's WALK position (vanilla's own
     // — the sweep fired pre-flush), and a slot the walk never visits (a
     // non-entity-ticking chunk) correctly misses the bump like vanilla.
-    // -Dcentities.quietFuse=false restores the sweep for the bisect.
+    // -Dcentities.quietFuse=true restores the fused shape for the bisect.
+    // b51 SHIPPED DEFAULTS: the flight-verified stack arms by default.
+    // CE_QSWEEP (the b32 native quiet sweep's kill switch) defaults ON —
+    // the sweep-mode shape (the L177 block gates on !CE_QUIET_FUSE, so the
+    // fuse default follows the sweep arm); CE_QSWEEP=0 restores quietPass()
+    // and the fused arm — the exact pre-b32 shipped shape. Any native veto
+    // (rc != 0) falls back to quietPass() for the tick (the exact old path).
+    // The declaration sits above CE_QUIET_FUSE (the fuse default reads it —
+    // the static-init order).
+    public static final boolean CE_QSWEEP = !"0".equals(System.getenv("CE_QSWEEP"));
     public static final boolean CE_QUIET_FUSE =
-            !"false".equals(System.getProperty("centities.quietFuse", "true"));
+            !"false".equals(System.getProperty("centities.quietFuse",
+                    CE_QSWEEP ? "false" : "true"));
     public static long quietFuse = 0;
 
     public static void setItemQuietOn(boolean on) {
@@ -9352,10 +9364,11 @@ public final class CeHooks {
     // clears the bit natively (the last-seen-id license: a fresh occupant
     // pays one class check; the registration choke points clear the bit
     // BEFORE the rebind).
-    // Kill switch: CE_QSWEEP=1 (env, default OFF — quietPass serves). Any
-    // native veto (rc != 0) falls back to quietPass() for the tick.
+    // Kill switch: CE_QSWEEP=0 (env) restores quietPass() — the declaration
+    // sits above CE_QUIET_FUSE (the fuse default reads it, the static-init
+    // order). Any native veto (rc != 0) falls back to quietPass() for the
+    // tick; the shipped default is ON since b51 (the flight-verified stack).
     // ==================================================================
-    public static final boolean CE_QSWEEP = "1".equals(System.getenv("CE_QSWEEP"));
     // the b32 sweep counters (the belt print: the qs= segment).
     public static long quietSwept = 0, quietSweepDelta = 0, quietSweepDesp = 0,
             quietSweepBeltNative = 0, quietSweepDead = 0;
@@ -9390,12 +9403,13 @@ public final class CeHooks {
     // the quiet cohort and the bulk-arm hits the old chain would have
     // served — the 20000-vector twin proves it against an independent
     // slot-by-slot transcription (the b32/b37 twin discipline).
-    // Kill switch: CE_TBATCH=1 (env, default OFF — the shipped default
-    // never calls the entry; the arena pass rides the exact current
-    // shape). Any native veto (rc != 0) leaves the batched bitmap ZERO —
-    // the pass rides the old shape for the tick.
+    // Kill switch: CE_TBATCH=0 (env) restores the exact pre-b42 shape
+    // (tb=.../0, tbR=0/0/0/0/0/0/0, the arena pass and the raw loop
+    // vanilla) — the shipped default is ON since b51 (the flight-verified
+    // b42/b45/b49 stack). Any native veto (rc != 0) leaves the batched
+    // bitmap ZERO — the pass rides the old shape for the tick.
     // ==================================================================
-    public static final boolean CE_TBATCH = "1".equals(System.getenv("CE_TBATCH"));
+    public static final boolean CE_TBATCH = !"0".equals(System.getenv("CE_TBATCH"));
     // the batch output counters (the OUT slots the entry fills) + the
     // cumulative belt counters (the tb= segment: queued/quiet/bulk/
     // svSkips/svHeal/svLeft + the arm bit).
