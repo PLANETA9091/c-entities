@@ -8243,3 +8243,102 @@ server fast)
   relative order matches getAllEntities(); needs the javap order proof
   + the roster maintenance design) stays the next cut per this read's
   queue verdict.
+
+## Addendum 86 (the flight-111 two-run read — the b51 flip verification whole:
+PRIMARY armed run 47905379068 + SECONDARY opt-out bisect run 47905218932,
+both head de57a743 (b51), 19:55:18Z/19:56:01Z -> 21:57:33Z/22:06:18Z
+2026-12-07, ~2h01m/~2h11m, attempt 1 each — the shipped-defaults flip's
+BOTH directions flight-verified: the armed recipe reproduces the
+flight-110 shape inside family noise and the opt-out bisect pins the
+exact pre-cut shapes, the flip lands)
+- PRIMARY (the same six-argument recipe false false false true true
+  true — qSweep=true wvList=true tbBatch=true; post-flip the EXTRA_ENV
+  values equal the defaults, idempotent, the pair header echoes
+  extra=[ -Dcentities.quietFuse=false] env=[ ]): PASS 5/5 (items
+  95.03/20.98=0.221, mobs 603.30/28.95=0.048, mixed 2702.16/81.72=0.030
+  REPS=1 by design, spread 420.17/39.30=0.094, despawn 84.93/13.03=0.153
+  pop off=10016 on=10014 delta=2 OK = 0.02 percent) — the family-noise
+  reproduction the b51 honest cost model predicted: vs f110 in-pair
+  items 0.261->0.221 and despawn 0.166->0.153 improved, mobs
+  0.041->0.048 / mixed 0.024->0.030 / spread 0.089->0.094 inside the
+  run-to-run noise, the worst-row margin ~4.75x under the 1.05 gate
+- PRIMARY belt ALL CLEAN 13/13 armed mode: tb= items queued
+  30.65-35.48M sit EXACT 0 (the f110 band 30.78-35.58M inside), mobs
+  queued 2,167-5,069 any-armed (r3 5,069 above the f110 band top 3,926
+  — warmup noise, recorded), despawn 0x6 + tbSit 4.35-4.52M (f110
+  3.93-4.41M, r2 above the top — recorded), the b42 counters
+  quiet/bulk/svSkips/svHeal EXACT 0 all three despawn legs (the
+  raw-prologue/b42 separation verbatim); wv/wvl arm=1 all 13; qs= items
+  2.75M x3 / mobs 109-329 / mixed 3.14M / spread 3.11M x3 / despawn
+  0/0/0/0/0/1 EXACT x3
+- PRIMARY tbR= (the b49 phase-C surface on the flipped-default head):
+  items EXACT 0 x3; mobs 51/42/38 queue rows all-quiet bulk=0 +
+  80,450/80,472/77,381 SIT; mixed 0 queue + 5,064 SIT — EXACTLY the
+  flight-110 5,064; spread 14/8/7 queue + 10,802/10,834/10,843 SIT;
+  despawn 0 queue + 226,643/226,064/228,175 SIT; the queue
+  reconciliation queued==quiet+bulk OK every fired leg, bulk=0 +
+  svSkips=0 + svHeal=0 + svLeft=0 ALL 13 — the phase-C surface
+  reproduces verbatim on the flipped head
+- PRIMARY raw= reproduces f110 verbatim: share 69.7-73.5 percent (f110
+  69.9-74.0), sizeMin 93.4-97.0 (f110 94.5-97.0), arenaOff 2.5-4.9
+  (f110 2.5-3.9, mixed r1 4.9 the noisy REPS=1 leg), quietOff 0.5-1.7,
+  arn=0 ALL 13, buckets==fired + total==ttl[0] 13/13; tbSit: mobs
+  665-726/tick 11.1-12.2 percent (f110 band in), spread
+  4,743-4,965/tick 64.7-64.8 (in), despawn 1,254-1,302/tick
+  49.3-51.2 (r2/r3 at the band edges — recorded), items EXACT 0;
+  mixed sit 1.40M = 8.0 percent of ttlCache vs f110 1.12M = 4.7 —
+  outside the band, recorded as-is: the REPS=1 single-sample leg also
+  shows queued 21.47M vs f110 29.05M (the warmup-volume family noise
+  on the noisiest scenario), the gate row itself 0.030 PASS
+- SECONDARY (the opt-out bisect, recipe false false TRUE false false
+  false = pfcCache=true + the three flip flags pinned OFF by the yml
+  else-branches — CE_QSWEEP=0 + quietFuse=true, CE_WLIST=0,
+  CE_TBATCH=0; the wiring echo verified: extra=[ -Dcentities.quietFuse
+  =true] env=[ CE_PFC_CACHE=1], the b51 pin comments visible in the
+  workflow echo): PASS 5/5 (items 72.23/19.91=0.276, mobs
+  753.31/20.03=0.027, mixed 3025.93/63.12=0.021, spread
+  456.69/35.30=0.077, despawn 95.33/11.68=0.123 pop off=10013 on=10012
+  delta=1 OK) — the b26-era pfcCache direction re-PASSes on the b51
+  head
+- SECONDARY belt ALL CLEAN 13/13 optout mode — THE FLIP'S ELSE-BRANCH
+  FLIGHT-VERIFIED EXACT: tb=0/0/0/0/0/0/0/0 ALL 13 (the vanilla
+  tracker serves everything, the b42 batch trio dark), tbR=
+  0/0/0/0/0/0/0 ALL 13 (the raw-prologue batch dark even in the spawn
+  warmup — CE_TBATCH=0 gates BOTH call sites), qs=0/0/0/0/0/0 ALL 13
+  INCLUDING despawn (the armed flights' despawn 0/0/0/0/0/1 witness
+  bit disappears with the sweep off), wvl=0/0/0/0 ALL 13 (arm bit 0,
+  the dense list dark), wv= arm bit 1 all 13 recorded (the quietFuse
+  witness — the yml pins quietFuse=true in this direction, the
+  quiet-pass witness population stays armed), raw= present +
+  parseable + buckets==fired + total==ttl[0] ALL 13 (the b47
+  classification witness runs independent of CE_TBATCH — it
+  classifies, executes nothing: share 69.7-74.1 percent, sizeMin
+  93.2-97.1, arn=0 ALL 13)
+- THE A/B VALUE READING (the flip's honest grade): both directions
+  PASS 5/5 on the same head with every ratio deep under the 1.05
+  margin; the opt-out direction's in-pair ratios are equal-or-better
+  on 4/5 rows (mobs 0.027 vs 0.048, mixed 0.021 vs 0.030, spread 0.077
+  vs 0.094, despawn 0.123 vs 0.153) and worse on items (0.276 vs
+  0.221); the deltas (0.009-0.055) are the same magnitude as the
+  run-to-run family noise the identical armed recipe showed between
+  f110 and f111 (0.005-0.040) — no gate-runner wall-clock
+  discrimination beyond noise; the armed stack's production value
+  stays the serial-path cut (the shipped jar serving the verified
+  stack without env), the vanilla floor wall stands (the addendum-66
+  verdict)
+- FATAL literals 37/37 BOTH runs in the setup-echo region (the f110
+  count was 38 — one fewer belt-source FATAL echo line in this
+  workflow version, both runs identical 37, zero runtime), zero
+  ON-INIT-FAIL / runtime belt FATALs; OFF legs hooks@-free 13/13 both
+  runs; active=true desync=0 all ON legs both runs
+- WAVE15.3/FLIP CLOSING VERDICT: the b51 flip VERIFIED BOTH WAYS — the
+  shipped defaults arm the flight-verified stack (the armed recipe's
+  flight shape reproduces f110 inside family noise, the idempotent
+  EXTRA_ENV) and the per-flag env=0 opt-outs restore the exact
+  pre-cut shapes in flight (the else-branch pins proven in flight,
+  not just the unit matrix); the phase-C surface rides the defaults
+  now; the production AR_N counter readings (addendum 82) remain the
+  summer-server value witness. NEXT: wave15.4 (the spawner roster
+  walk, the potential-sum order crux — the addendum-85 named next
+  architecture item) is the next cut; no flight rides this read commit
+  (no code surface changed)
