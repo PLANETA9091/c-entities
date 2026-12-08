@@ -2321,6 +2321,9 @@ public final class CeHooks {
                 + "/fb" + mergeFullSelf
                 + " sp=" + spSkipped + "/" + spQueries + "/" + spWalks
                 + "/" + (SP_ON ? 1 : 0)
+                + " spr=" + rosterWalks + "/" + rosterMobs + "/" + rosterDrift
+                + "/" + rosterVanilla + "/"
+                + ((EL_ROSTER_ON && EL_ROSTER_WEAVE_OK && !EL_OFF) ? 1 : 0)
                 + " qui=" + quietSkips + "/" + quietStamps + "/" + quietExits
                 + "/" + quietBelt + "/" + quietDespawns
                 + "/" + (CE_QUIET_ON ? 1 : 0)
@@ -16922,7 +16925,6 @@ public final class CeHooks {
                 (net.minecraft.world.level.NaturalSpawner.ChunkGetter) getterO;
         net.minecraft.world.level.LocalMobCapCalculator cap =
                 (net.minecraft.world.level.LocalMobCapCalculator) capO;
-        java.util.Iterator<?> it = level.getAllEntities().iterator();
         net.minecraft.world.level.PotentialCalculator pot =
                 new net.minecraft.world.level.PotentialCalculator();
         it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<net.minecraft.world.entity.MobCategory> map =
@@ -16930,6 +16932,22 @@ public final class CeHooks {
         // Hoisted: startup-immutable config (see the section header).
         final boolean countAll = level.paperConfig().entities.spawning.countAllMobsForSpawning;
         spWalks++;
+        // wave15.4 (b53): the roster walk — the candidates come off the
+        // EntityList mirror in the EXACT vanilla order (the roster section
+        // header's order proof); any doubt (drift, no mirror, unusable
+        // offsets, a probe failure) routes the exact L163 walk below. The
+        // pot/map are SHARED and the roster either serves COMPLETELY (the
+        // drift check precedes the first query) or touches nothing — no
+        // partial-sum pollution on the fallback route.
+        if (EL_ROSTER_ON && EL_ROSTER_WEAVE_OK && !EL_OFF) {
+            net.minecraft.world.level.NaturalSpawner.SpawnState viaRoster =
+                    rosterWalk$(spawnableChunks, level, getter, cap, countEntities,
+                            countAll, pot, map);
+            if (viaRoster != null) {
+                return viaRoster;
+            }
+        }
+        java.util.Iterator<?> it = level.getAllEntities().iterator();
         while (it.hasNext()) {
             Object o = it.next();
             // L164: the ItemEntity check FIRST — the dominant population in
@@ -16949,39 +16967,7 @@ public final class CeHooks {
             // (the ItemEntity filter ran above — the first instanceof is the
             // MISC-compare's proven equivalent, one check for the dominant
             // population)
-            if (ent instanceof net.minecraft.world.entity.Mob mob) {
-                if (mob.isPersistenceRequired()) {
-                    spMobKept++;
-                    continue;
-                }
-                if (mob.requiresCustomPersistence()) {
-                    spMobKept++;
-                    continue;
-                }
-            }
-            net.minecraft.world.entity.MobCategory cat = ent.getType().getCategory();
-            if (cat == net.minecraft.world.entity.MobCategory.MISC) {
-                spMobKept++;
-                continue;
-            }
-            if (!countAll
-                    && ent.spawnReason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
-                    && ent.spawnReason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN) {
-                spMobKept++;
-                continue;
-            }
-            BlockPos pos = ent.blockPosition();
-            SpConsumer c = SP_CONS;
-            c.cLevel = level;
-            c.cPos = pos;
-            c.cEnt = ent;
-            c.cPot = pot;
-            c.cCap = cap;
-            c.cCat = cat;
-            c.cMap = map;
-            c.cCount = countEntities;
-            getter.query(net.minecraft.world.level.ChunkPos.pack(pos), c);
-            spQueries++;
+            spServeEntity$(level, getter, cap, countEntities, countAll, pot, map, ent);
         }
         try {
             return (net.minecraft.world.level.NaturalSpawner.SpawnState)
@@ -16991,6 +16977,383 @@ public final class CeHooks {
         } catch (Throwable wrapped) {
             throw new RuntimeException(wrapped);
         }
+    }
+
+    // ==================================================================
+    // wave15.4 (b53) — the spawner-create-state ROSTER walk. The vanilla
+    // getAllEntities() order contract (javap 26.3, transcribed 1:1):
+    // ServerLevel.getAllEntities -> LevelEntityGetter.getAll ->
+    // EntityLookup.getAll() = synchronized(accessibleEntities){
+    // Arrays.copyOf(accessibleEntities.getRawData(), size) } -> ArrayIterable
+    // over the copy — the walk yields the EntityList backing array in INDEX
+    // order. EntityList.add (javap transcription): putIfAbsent(id, count);
+    // absent -> entities[count]=e (grow = copyOf(entities, max(4, count*2))),
+    // count++; present -> no layout change. EntityList.remove: idx =
+    // map.remove(id); absent -> no layout change; else last = --count, the
+    // LAST element moves into idx (the map remap), entities[last] = null —
+    // a SWAP-REMOVE. THE ORDER CRUX (the addendum-85 naming): the mob
+    // subsequence of the array depends on the FULL add/remove history — a
+    // non-mob swap-remove can move a mob across another mob (array [A, x,
+    // B], remove x -> the last element B lands in x's slot -> B was after
+    // A, now before). So the roster is NOT a mob-only list — it is a FULL
+    // mirror of the accessibleEntities layout maintained by prefix probes
+    // on the EntityList.add/remove/clear methods themselves (the ONLY three
+    // mutators — javap: the fields are private on a final class, and the
+    // whole EntityLookup reaches the list only through entityStatusChange's
+    // EntityList.add/remove calls, two call sites total; the b13
+    // BasicEntityList probe pattern). The probe transcriptions are the
+    // javap bodies applied to the mirror BEFORE the real body applies them
+    // to the real array — one-to-one op parity by construction, the same
+    // deterministic layout function of the same op sequence, synchronized
+    // on the list instance (the b13 monitor discipline). A per-slot
+    // candidate bit (add-time fixed: !(instanceof ItemEntity) &&
+    // getType().getCategory() != MISC — the two STATIC filters of the walk;
+    // the category is ctor-fixed, the instanceof class-final) makes the
+    // walk O(words + candidates): the candidate refs snapshot under the
+    // monitor (the vanilla getAll copies under the SAME monitor — the
+    // identical exposure), then the dynamic filters (persistence gates,
+    // spawnReason) and the query/lambda run in the EXACT vanilla order via
+    // spServeEntity$ — the candidate order == the ascending array slot
+    // order == the mob subsequence of the real array == the vanilla walk
+    // order, so the potential/cap/category sums are the vanilla sums
+    // bit-for-bit. THE DRIFT GUARD: every walk re-reads the real
+    // EntityList.count under the monitor and compares the mirror — any
+    // mismatch (a pre-arm population, a level swap, a probe failure) counts
+    // rosterDrift and routes the EXACT L163 walk (the flight-proven floor);
+    // the roster can never serve a desynced layout. Any probe failure flips
+    // EL_OFF (the probes early-return, the mirror freezes, every walk
+    // drifts to vanilla) — the woven real bodies stay vanilla-shaped, the
+    // prefix probes cannot change their behavior. The walk serves only when
+    // CE_SPAWNER_ROSTER=1 armed the weave AND the mirror formed — the
+    // shipped default stays vanilla (no unflighted serving: the b35
+    // lesson); the flip to shipped-ON rides this flight's verdict (the
+    // b26/b51 pattern). Counters: spr=walks/mobs/drift/vanilla/armed —
+    // spSkipped freezes on the roster path (items are never visited — the
+    // walk's own diagnostic, not vanilla state), spMobKept still counts the
+    // persistence/spawnReason skips of the visited candidates.
+    // ==================================================================
+    public static final boolean EL_ROSTER_ON =
+            "1".equals(System.getenv("CE_SPAWNER_ROSTER"));
+    public static volatile boolean EL_ROSTER_WEAVE_OK = false;
+    public static volatile boolean EL_OFF = false;
+    public static long rosterWalks = 0, rosterMobs = 0, rosterDrift = 0,
+            rosterVanilla = 0, rosterFails = 0;
+    private static final java.util.concurrent.ConcurrentHashMap<Object, ElMirror>
+            EL_MIRRORS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long O_EL_ENTITIES = -1;  // EntityList.entities
+    private static volatile long O_EL_COUNT = -1;     // EntityList.count
+    private static volatile long O_EL_ACCESSIBLE = -1; // EntityLookup.accessibleEntities
+    private static volatile java.lang.invoke.MethodHandle EL_LOOKUP_MH;
+    private static Entity[] ROSTER_BUF = new Entity[0];
+
+    /** The mirror of one EntityList instance — the entities array, the
+     *  live count, the id->index map (the same fastutil shape, the same
+     *  defaultReturnValue contract) and the walk-candidate bitset. */
+    private static final class ElMirror {
+        Entity[] entities = new Entity[4];
+        int count = 0;
+        final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap idx =
+                new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap(2, 0.8f);
+        final java.util.BitSet cand = new java.util.BitSet();
+    }
+
+    /** The walk-candidate bit — add-time fixed (the EntityType category is
+     *  ctor-fixed; the ItemEntity instanceof is class-final). */
+    private static boolean elCandidate(Entity e) {
+        return !(e instanceof ItemEntity)
+                && e.getType().getCategory() != net.minecraft.world.entity.MobCategory.MISC;
+    }
+
+    /** Prefix of ca.spottedleaf.moonrise.common.list.EntityList.add(Entity):
+     *  the exact javap transcription applied to the mirror BEFORE the real
+     *  body applies it to the real array. Client-side entities are skipped
+     *  (their list never mirrors — the walk only reads the server level's
+     *  list). The one-time backfill covers a pre-arm population (entities
+     *  the probes never saw): the pre-add real state copied field-exact,
+     *  then this add's op applies — the mirror lands on the post-add state
+     *  the real body is about to produce. */
+    public static void elAddProbe(Object listObj, Object entO) {
+        if (!EL_ROSTER_ON || EL_OFF || !(entO instanceof Entity e)) return;
+        try {
+            if (e.level() == null || e.level().isClientSide()) return;
+            ElMirror m = EL_MIRRORS.computeIfAbsent(listObj, k -> new ElMirror());
+            synchronized (listObj) {
+                if (m.count == 0 && m.idx.isEmpty() && !elBackfill(m, listObj)) {
+                    return; // offsets unusable — the walk will drift to vanilla
+                }
+                int s = m.count;
+                if (m.idx.putIfAbsent(e.getId(), s) != Integer.MIN_VALUE) return;
+                Entity[] ents = m.entities;
+                if (s == ents.length) {
+                    Entity[] grown = java.util.Arrays.copyOf(ents, Math.max(4, s * 2));
+                    m.entities = grown;
+                    ents = grown;
+                }
+                ents[s] = e;
+                m.count = s + 1;
+                if (elCandidate(e)) m.cand.set(s);
+            }
+        } catch (Throwable t) {
+            rosterFails++;
+            EL_OFF = true; // the mirror is untrusted — every walk routes vanilla
+            lastError = System.nanoTime();
+            lastErrorText = "elAddProbe: " + t;
+        }
+    }
+
+    /** Prefix of EntityList.remove(Entity): the exact javap transcription —
+     *  the swap-remove with the map remap and the candidate-bit move (the
+     *  moved element keeps its candidacy at its new slot; the removed
+     *  element's bit dies with its slot). */
+    public static void elRemoveProbe(Object listObj, Object entO) {
+        if (!EL_ROSTER_ON || EL_OFF || !(entO instanceof Entity e)) return;
+        try {
+            if (e.level() == null || e.level().isClientSide()) return;
+            ElMirror m = EL_MIRRORS.get(listObj);
+            if (m == null) return; // no add was ever probed for this list
+            synchronized (listObj) {
+                if (m.count == 0 && m.idx.isEmpty() && !elBackfill(m, listObj)) {
+                    return;
+                }
+                int idx = m.idx.remove(e.getId());
+                if (idx == Integer.MIN_VALUE) return;
+                int last = --m.count;
+                Entity moved = m.entities[last];
+                if (idx != last) {
+                    m.idx.put(moved.getId(), idx);
+                    m.entities[idx] = moved;
+                    if (m.cand.get(last)) m.cand.set(idx); else m.cand.clear(idx);
+                }
+                m.entities[last] = null;
+                m.cand.clear(last);
+            }
+        } catch (Throwable t) {
+            rosterFails++;
+            EL_OFF = true;
+            lastError = System.nanoTime();
+            lastErrorText = "elRemoveProbe: " + t;
+        }
+    }
+
+    /** Prefix of EntityList.clear(): the mirror resets with the real list. */
+    public static void elClearProbe(Object listObj) {
+        if (!EL_ROSTER_ON || EL_OFF) return;
+        try {
+            ElMirror m = EL_MIRRORS.get(listObj);
+            if (m == null) return;
+            synchronized (listObj) {
+                m.entities = new Entity[4];
+                m.count = 0;
+                m.idx.clear();
+                m.cand.clear();
+            }
+        } catch (Throwable t) {
+            rosterFails++;
+            EL_OFF = true;
+            lastError = System.nanoTime();
+            lastErrorText = "elClearProbe: " + t;
+        }
+    }
+
+    /** The one-time per-list backfill: the real entities/count fields read
+     *  under the monitor (private fields on a final class — javap-proven
+     *  the only state), the mirror copied field-exact. False = the offsets
+     *  are unusable (the caller skips mirroring; the walk drifts). */
+    private static boolean elBackfill(ElMirror m, Object listObj) {
+        try {
+            long oE = O_EL_ENTITIES;
+            long oC = O_EL_COUNT;
+            if (oE == -1 || oC == -1) {
+                Class<?> c = listObj.getClass();
+                java.lang.reflect.Field fe = c.getDeclaredField("entities");
+                fe.setAccessible(true);
+                java.lang.reflect.Field fc = c.getDeclaredField("count");
+                fc.setAccessible(true);
+                oE = U.objectFieldOffset(fe);
+                oC = U.objectFieldOffset(fc);
+                O_EL_ENTITIES = oE;
+                O_EL_COUNT = oC;
+            }
+            Entity[] ents = (Entity[]) U.getObject(listObj, oE);
+            int real = U.getInt(listObj, oC);
+            if (ents == null) return false;
+            int bound = Math.min(ents.length, real);
+            Entity[] fresh = java.util.Arrays.copyOf(ents, Math.max(4, real));
+            m.entities = fresh;
+            m.count = real;
+            m.idx.clear();
+            m.cand.clear();
+            for (int i = 0; i < bound; i++) {
+                Entity e = fresh[i];
+                if (e == null) return false; // a null inside the live range — unusable
+                m.idx.put(e.getId(), i);
+                if (elCandidate(e)) m.cand.set(i);
+            }
+            return true;
+        } catch (Throwable t) {
+            rosterFails++;
+            lastError = System.nanoTime();
+            lastErrorText = "elBackfill: " + t;
+            return false;
+        }
+    }
+
+    /** The server level's accessibleEntities list — moonrise$getEntityLookup
+     *  (public patch method, javap) then the EntityLookup.accessibleEntities
+     *  field (declared on the abstract parent — the hierarchy walk). Null =
+     *  route vanilla. */
+    private static Object elList(ServerLevel level) {
+        try {
+            java.lang.invoke.MethodHandle mh = EL_LOOKUP_MH;
+            if (mh == null) {
+                java.lang.reflect.Method mth =
+                        ServerLevel.class.getMethod("moonrise$getEntityLookup");
+                mth.setAccessible(true);
+                mh = java.lang.invoke.MethodHandles.lookup().unreflect(mth);
+                EL_LOOKUP_MH = mh;
+            }
+            Object lookup = mh.invoke(level);
+            if (lookup == null) return null;
+            long o = O_EL_ACCESSIBLE;
+            if (o == -1) {
+                java.lang.reflect.Field f = null;
+                for (Class<?> c = lookup.getClass(); c != null && c != Object.class;
+                        c = c.getSuperclass()) {
+                    try {
+                        f = c.getDeclaredField("accessibleEntities");
+                        break;
+                    } catch (NoSuchFieldException ignore) {
+                        // walk up — the field is declared on the abstract parent
+                    }
+                }
+                if (f == null) return null;
+                f.setAccessible(true);
+                o = U.objectFieldOffset(f);
+                O_EL_ACCESSIBLE = o;
+            }
+            return U.getObject(lookup, o);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** The roster walk: the SpawnState on a served walk, null = route the
+     *  exact L163 walk (no mirror, unusable offsets, drift — counted). The
+     *  snapshot runs under the list monitor (the parity check precedes the
+     *  FIRST query — no partial-sum pollution), the serve loop runs outside
+     *  it on the snapshot refs (the vanilla getAll copies under the same
+     *  monitor — the identical exposure). The serve loop carries NO catch —
+     *  an exception propagates exactly as the vanilla createState's would. */
+    private static net.minecraft.world.level.NaturalSpawner.SpawnState rosterWalk$(
+            int spawnableChunks, ServerLevel level,
+            net.minecraft.world.level.NaturalSpawner.ChunkGetter getter,
+            net.minecraft.world.level.LocalMobCapCalculator cap,
+            boolean countEntities, boolean countAll,
+            net.minecraft.world.level.PotentialCalculator pot,
+            it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<net.minecraft.world.entity.MobCategory> map) {
+        Entity[] buf;
+        int n = 0;
+        try {
+            Object list = elList(level);
+            if (list == null) {
+                rosterVanilla++;
+                return null;
+            }
+            ElMirror m = EL_MIRRORS.get(list);
+            if (m == null || O_EL_COUNT == -1) {
+                rosterVanilla++;
+                return null;
+            }
+            synchronized (list) {
+                int real = U.getInt(list, O_EL_COUNT);
+                if (m.count != real) {
+                    rosterDrift++;
+                    return null;
+                }
+                buf = ROSTER_BUF;
+                for (int s = m.cand.nextSetBit(0); s >= 0 && s < m.count;
+                        s = m.cand.nextSetBit(s + 1)) {
+                    if (n == buf.length) {
+                        buf = new Entity[Math.max(16, n * 2)];
+                        ROSTER_BUF = buf;
+                    }
+                    buf[n++] = m.entities[s];
+                }
+            }
+        } catch (Throwable t) {
+            rosterFails++;
+            EL_OFF = true;
+            lastError = System.nanoTime();
+            lastErrorText = "rosterWalk$: " + t;
+            return null;
+        }
+        rosterWalks++;
+        rosterMobs += n;
+        for (int i = 0; i < n; i++) {
+            spServeEntity$(level, getter, cap, countEntities, countAll, pot, map, buf[i]);
+        }
+        java.util.Arrays.fill(buf, 0, Math.min(n, buf.length), null); // no stale refs
+        try {
+            return (net.minecraft.world.level.NaturalSpawner.SpawnState)
+                    SP_NEW_STATE.invokeExact(spawnableChunks, map, pot, cap);
+        } catch (RuntimeException | Error rethrow) {
+            throw rethrow;
+        } catch (Throwable wrapped) {
+            throw new RuntimeException(wrapped);
+        }
+    }
+
+    /** The EXACT per-entity chain of the 26.3 5-arg createState (the mob
+     *  gates, the MISC compare, the spawnReason gate, the query + the real
+     *  lambda handle) — BOTH walks (the L163 iterator and the b53 roster)
+     *  feed it, one proof surface. The item pre-filter stays on the vanilla
+     *  path only (the roster never yields one — the candidate bit). */
+    private static void spServeEntity$(ServerLevel level,
+            net.minecraft.world.level.NaturalSpawner.ChunkGetter getter,
+            net.minecraft.world.level.LocalMobCapCalculator cap,
+            boolean countEntities, boolean countAll,
+            net.minecraft.world.level.PotentialCalculator pot,
+            it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<net.minecraft.world.entity.MobCategory> map,
+            Entity ent) {
+        if (ent instanceof net.minecraft.world.entity.Mob mob) {
+            if (mob.isPersistenceRequired()) {
+                spMobKept++;
+                return;
+            }
+            if (mob.requiresCustomPersistence()) {
+                spMobKept++;
+                return;
+            }
+        }
+        net.minecraft.world.entity.MobCategory cat = ent.getType().getCategory();
+        if (cat == net.minecraft.world.entity.MobCategory.MISC) {
+            spMobKept++;
+            return;
+        }
+        if (!countAll
+                && ent.spawnReason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
+                && ent.spawnReason != org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN) {
+            spMobKept++;
+            return;
+        }
+        BlockPos pos = ent.blockPosition();
+        SpConsumer c = SP_CONS;
+        c.cLevel = level;
+        c.cPos = pos;
+        c.cEnt = ent;
+        c.cPot = pot;
+        c.cCap = cap;
+        c.cCat = cat;
+        c.cMap = map;
+        c.cCount = countEntities;
+        getter.query(net.minecraft.world.level.ChunkPos.pack(pos), c);
+        spQueries++;
+    }
+
+    /** wave15.4 arm (lib.rs): the probes are woven and maintain the mirror;
+     *  the walk still gates on CE_SPAWNER_ROSTER (EL_ROSTER_ON). */
+    public static void setRosterWeave(boolean on) {
+        EL_ROSTER_WEAVE_OK = on;
     }
 
     // ==================================================================

@@ -175,6 +175,14 @@ jobs:
             # directions (true = the batch armed, false = the exact pre-b42
             # shape: tb=.../0, tbR=0/0/0/0/0/0/0).
             if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; else TBENV="CE_TBATCH=0"; fi
+            # b53 (wave15.4) — the spawner-create-state ROSTER walk: the flag
+            # arms via CE_SPAWNER_ROSTER=1 on BOTH legs (the OFF leg never
+            # loads the module, inert there). The shipped jar default stays
+            # vanilla-OFF until this flight's verdict flips it (the b26/b51
+            # pattern: no unflighted serving); the per-flag env=0 opt-out
+            # restores the exact pre-b53 shape (the L163 filter flight-proven
+            # floor keeps serving). The dispatch contract stays 6 arguments.
+            RENV="CE_SPAWNER_ROSTER=1"
             # addendum 51 — the CE_CT_WINDOW A/B, the b23 default: the switch
             # is System.getenv-read inside the module, so it cannot ride the
             # EXTRA_JVM argv slot — it goes through the run-baseline.sh
@@ -210,7 +218,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT='3000' XMX='8G' \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -421,6 +429,30 @@ jobs:
                     tbR=*) : ;;
                     *) echo "FATAL: tbR= snapshot missing or unparsable (r$r $SC snap=$TBRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
+                  # b53 — the wave15.4 roster belt: the spr= snapshot
+                  # (walks/mobs/drift/vanilla/armed) must exist and parse on
+                  # EVERY ON leg, the roster ARMED (field 5 = 1), the drift
+                  # guard SILENT (field 3 = 0 — any nonzero drift means the
+                  # mirror desynced and the walk fell back: the flight must
+                  # not ship a self-falling-back surface), and the walk
+                  # SERVING (field 1 > 0 — a zero rosterWalks with the arm
+                  # bit set would mean the flight proved nothing: the L185
+                  # lesson — the honor, not the argv). The shape never the
+                  # workload: walks/mobs values are free (the scenarios
+                  # differ in mob population); the createState runs every
+                  # tick so walks>0 is a structural floor, not a workload
+                  # assertion.
+                  SPRSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spr=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                  case "$SPRSNAP" in
+                    spr=*) : ;;
+                    *) echo "FATAL: spr= snapshot missing or unparsable (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  SPRW=$(echo "$SPRSNAP" | cut -d/ -f1 | cut -d= -f2)
+                  SPRD=$(echo "$SPRSNAP" | cut -d/ -f3)
+                  SPRA=$(echo "$SPRSNAP" | cut -d/ -f5)
+                  if [ "$SPRA" != "1" ]; then echo "FATAL: roster NOT armed on the ON leg (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
+                  if [ "$SPRD" != "0" ]; then echo "FATAL: roster drift nonzero (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
+                  if [ "$SPRW" -le 0 ]; then echo "FATAL: roster walk never served (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
                 fi
               done
             done

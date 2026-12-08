@@ -100,6 +100,17 @@ const CHUNKMAP_CLASS: &str = "net/minecraft/server/level/ChunkMap";
 /// transcription with ONE added pre-gate: `instanceof ItemEntity -> continue`
 /// — value-exact because vanilla itself continues at the MISC compare.
 const NATURALSPAWNER_CLASS: &str = "net/minecraft/world/level/NaturalSpawner";
+/// wave15.4 (b53): the spawner-create-state ROSTER mirror target — the
+/// moonrise EntityList (the accessibleEntities backing list). The javap
+/// order contract (the CeHooks section header): getAllEntities() yields
+/// the EntityList backing array in index order, add = append-at-count,
+/// remove = swap-remove — so the mob subsequence depends on the FULL
+/// add/remove history, and the roster is a FULL layout mirror maintained
+/// by prefix probes on add/remove/clear (the only three mutators), the
+/// walk serving the createState candidates off the candidate bitset in
+/// the EXACT vanilla order (the sums bit-for-bit; the drift guard routes
+/// the flight-proven L163 walk on any doubt).
+const ENTITY_LIST_CLASS: &str = "ca/spottedleaf/moonrise/common/list/EntityList";
 /// L171: the pickup canHold floor target — Inventory.canHold replace_body.
 const INVENTORY_CLASS: &str = "net/minecraft/world/entity/player/Inventory";
 // L36: the idle AI-control classes (nav/move/look early-out guards).
@@ -571,6 +582,9 @@ pub unsafe extern "C" fn cplugin_init(
     cplug_sdk::hooks::register_bytes(TRACKED_ENTITY_CLASS, |_n, b| patch_trackedentity(b));
     cplug_sdk::hooks::register_bytes(CHUNKMAP_CLASS, |_n, b| patch_chunkmap(b));
     cplug_sdk::hooks::register_bytes(NATURALSPAWNER_CLASS, |_n, b| patch_naturalspawner(b));
+    // wave15.4 (b53): the EntityList roster mirror probes (the class loads
+    // at boot — the stash/precompute/retransform dance).
+    cplug_sdk::hooks::register_bytes(ENTITY_LIST_CLASS, |_n, b| patch_entity_list(b));
     cplug_sdk::hooks::register_bytes(INVENTORY_CLASS, |_n, b| patch_inventory(b));
     // B23/T1: the syncVelocity census probes — the lazy classes (TNT,
     // Ravager, HoglinBase, ApplyEntityImpulse) and the CraftPlayer wrapper.
@@ -624,6 +638,10 @@ pub unsafe extern "C" fn cplugin_init(
 
 static SP_WOVEN: AtomicBool = AtomicBool::new(false);
 static SP_DECLINED: AtomicBool = AtomicBool::new(false);
+// wave15.4 (b53): the EntityList roster mirror gate state (the weave is
+// all-or-nothing on the three probes; a decline keeps vanilla forever).
+static EL_WOVEN: AtomicBool = AtomicBool::new(false);
+static EL_DECLINED: AtomicBool = AtomicBool::new(false);
 // B23/T1: the syncVelocity word-table gate state — WANTED (the census is
 // enabled), DISARMED (a refusal anywhere killed the layer for the run).
 static SV_WANTED: AtomicBool = AtomicBool::new(true);
@@ -904,6 +922,10 @@ fn arm_module() {
     // BEFORE the arm; the stash/precompute/retransform dance applies the
     // triple weave at arm (the verifier block owns the late-load case).
     precompute_basic_list(loader);
+    // wave15.4 (b53): the EntityList roster mirror (the class loads at
+    // boot — BEFORE the arm; the stash/precompute/retransform dance applies
+    // the triple weave at arm, the verifier block owns the late-load case).
+    precompute_entity_list(loader);
     // b15 edget floor: SynchedEntityData loads at boot (the first entity
     // construction) — BEFORE the arm; the stash/precompute/retransform
     // dance applies the get() weave at arm (the byte hook owns the
@@ -954,6 +976,10 @@ fn arm_module() {
         // weave (a not-yet-loaded class retransform failing is benign — the
         // verifier block owns the late-load case).
         BASIC_LIST_CLASS,
+        // wave15.4 (b53): the EntityList roster mirror rides the same
+        // arm-time retransform (the class loads at boot, pre-arm; the byte
+        // hook owns the late-load case).
+        ENTITY_LIST_CLASS,
         // b15 edget floor: the get() weave rides the same arm-time
         // retransform (the class loads at boot, pre-arm; the byte hook owns
         // the late-load case). A failed retransform leaves the class
@@ -1209,6 +1235,28 @@ fn arm_module() {
                         let rc = cplug_sdk::retransform_class(BASIC_LIST_CLASS);
                         cplug_sdk::log::info(&format!(
                             "[c-entities] verifier: deferred BasicEntityList weave applied, rc={rc}"
+                        ));
+                    }
+                }
+                // wave15.4 (b53): the EntityList roster mirror — the same
+                // late-load discipline (the class loads at boot, but the
+                // verifier owns any post-arm load case).
+                if !EL_WOVEN.load(Ordering::Acquire)
+                    && !EL_DECLINED.load(Ordering::Acquire)
+                    && STASH
+                        .lock()
+                        .map(|s| s.contains_key(ENTITY_LIST_CLASS))
+                        .unwrap_or(false)
+                {
+                    precompute_entity_list(loader as jni::jobject);
+                    if PRECOMPUTED
+                        .lock()
+                        .map(|p| p.get(ENTITY_LIST_CLASS).map(|b| !b.is_empty()).unwrap_or(false))
+                        .unwrap_or(false)
+                    {
+                        let rc = cplug_sdk::retransform_class(ENTITY_LIST_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred EntityList roster weave applied, rc={rc}"
                         ));
                     }
                 }
@@ -5784,6 +5832,132 @@ fn precompute_basic_list(loader: jni::jobject) {
             PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
             cplug_sdk::log::info(
                 "[c-entities] FAILED to precompute BasicEntityList weave — vanilla kept",
+            );
+        }
+    }
+    let _ = loader;
+}
+
+fn patch_entity_list(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_entity_list_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_entity_list_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        // Boot load: stash the original bytes and stay vanilla — the rewrite
+        // happens at arm time / at the verifier, never inside this callback.
+        let mut st = STASH.lock().ok()?;
+        st.entry(ENTITY_LIST_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    // Retransform serve: the verifier / arm precomputed the weave.
+    let pre = PRECOMPUTED.lock().ok()?.get(ENTITY_LIST_CLASS).cloned();
+    match pre {
+        Some(b) if !b.is_empty() => {
+            PATCHES_OK.fetch_add(1, Ordering::AcqRel);
+            EL_WOVEN.store(true, Ordering::Release);
+            cplug_sdk::log::info(
+                "[c-entities] patched EntityList roster mirror (add/remove/clear probes)",
+            );
+            Some(b)
+        }
+        _ if !EL_WOVEN.load(Ordering::Acquire)
+            && !EL_DECLINED.load(Ordering::Acquire) =>
+        {
+            // Post-arm load: the bytes are stashed here and the verifier
+            // completes the weave OUTSIDE any ClassFileLoadHook callback
+            // (the b13 ServerEntity pattern). Vanilla until then.
+            let mut st = STASH.lock().ok()?;
+            st.entry(ENTITY_LIST_CLASS)
+                .or_insert_with(|| bytes.to_vec());
+            cplug_sdk::log::info(
+                "[c-entities] EntityList bytes stashed post-arm — verifier will weave",
+            );
+            None
+        }
+        _ => None,
+    }
+}
+
+/// wave15.4 (b53): the EntityList roster mirror — the triple prefix weave
+/// (add/remove/clear), ALL OR NOTHING (the mirror is only sound when every
+/// mutator is probed). Gated on the Java-side CE_SPAWNER_ROSTER read
+/// (EL_ROSTER_ON) — the shipped default stays vanilla (no unflighted
+/// serving: the b35 lesson); the flight arms via EXTRA_ENV.
+fn precompute_entity_list(loader: jni::jobject) {
+    if read_java_flag("EL_ROSTER_ON") != Some(true) {
+        EL_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] spawner roster mirror disabled (CE_SPAWNER_ROSTER) — vanilla kept",
+        );
+        return;
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|mut s| s.remove(ENTITY_LIST_CLASS))
+    else {
+        return;
+    };
+    let patched = cplug_sdk::jni_util::with_attached(|env| {
+        // 1) add(E) prefix -> elAddProbe (the javap transcription of the
+        //    vanilla layout mutation, applied to the mirror first).
+        let one = match patch::insert_static_call_at_start(
+            bytes,
+            "add",
+            "(Lnet/minecraft/world/entity/Entity;)Z",
+            HOOKS_CLASS,
+            "elAddProbe",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        ) {
+            Ok(b) => b,
+            Err(_) => return None,
+        };
+        // 2) remove(E) prefix -> elRemoveProbe (the swap-remove + the map
+        //    remap + the candidate-bit move).
+        let two = match patch::insert_static_call_at_start(
+            one,
+            "remove",
+            "(Lnet/minecraft/world/entity/Entity;)Z",
+            HOOKS_CLASS,
+            "elRemoveProbe",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        ) {
+            Ok(b) => b,
+            Err(_) => return None,
+        };
+        // 3) clear() prefix -> elClearProbe (the mirror resets with the list).
+        patch::insert_static_call_at_start(
+            two,
+            "clear",
+            "()V",
+            HOOKS_CLASS,
+            "elClearProbe",
+            "(Ljava/lang/Object;)V",
+            &[(0, b'L')],
+        )
+        .ok()
+    });
+    match patched {
+        Some(Some(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(ENTITY_LIST_CLASS, b);
+            }
+            let _ = set_java_bool("setRosterWeave", true);
+            cplug_sdk::log::info(
+                "[c-entities] precomputed EntityList roster mirror weave (add/remove/clear)",
+            );
+        }
+        _ => {
+            EL_DECLINED.store(true, Ordering::Release);
+            PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] FAILED to precompute EntityList roster weave — vanilla kept",
             );
         }
     }

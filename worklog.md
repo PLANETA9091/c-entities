@@ -8342,3 +8342,138 @@ exact pre-cut shapes, the flip lands)
   walk, the potential-sum order crux — the addendum-85 named next
   architecture item) is the next cut; no flight rides this read commit
   (no code surface changed)
+
+## Addendum 87 (b53: the wave15.4 whole — the spawner-create-state ROSTER
+walk: the addendum-85 named architecture item lands — the O(all-entities)
+per-tick createState walk leaves the server thread for the O(words +
+candidates) roster walk, the potential-sum order crux SOLVED by the full
+EntityList layout mirror (op parity by construction), the drift guard
+routes the flight-proven L163 floor on any doubt, the shipped default
+stays vanilla until this flight's verdict)
+- THE ORDER CONTRACT (javap 26.3, the crux from the addendum-85 naming):
+  ServerLevel.getAllEntities -> LevelEntityGetter.getAll ->
+  moonrise EntityLookup.getAll() = synchronized(accessibleEntities){
+  Arrays.copyOf(accessibleEntities.getRawData(), size) } -> ArrayIterable
+  over the copy — the walk yields the moonrise EntityList backing array
+  in INDEX order; EntityList.add = putIfAbsent(id, count), absent ->
+  entities[count]=e (grow = copyOf(entities, max(4, count*2))), count++;
+  EntityList.remove = the SWAP-REMOVE (idx = map.remove(id), last =
+  --count, the last element moves into idx with the map remap,
+  entities[last] = null). THE CRUX RESOLVED: the mob subsequence of the
+  array depends on the FULL add/remove history — a non-mob swap-remove
+  can move a mob across another mob (array [A, x, B], remove x -> the
+  last element B lands in x's slot -> B was after A, now before) — so a
+  mob-only roster can NEVER reproduce the vanilla order; the roster is a
+  FULL layout mirror maintained by prefix probes on the EntityList
+  add/remove/clear methods themselves (the ONLY three mutators: the
+  fields are private on a final class, and the whole EntityLookup reaches
+  the list only through entityStatusChange's EntityList.add/remove calls
+  — two call sites total, javap grep), the probe bodies the EXACT javap
+  transcriptions applied to the mirror BEFORE the real body applies them
+  to the real array — one-to-one op parity BY CONSTRUCTION, the same
+  deterministic layout function of the same op sequence, synchronized on
+  the list instance (the b13 BasicEntityList monitor discipline — the
+  probes serialize among themselves AND against any other monitor holder,
+  the vanilla getAll runs under the SAME monitor)
+- THE WALK: a per-slot candidate bit (add-time fixed: !(instanceof
+  ItemEntity) && getType().getCategory() != MISC — the two STATIC filters;
+  the category is ctor-fixed, the instanceof class-final) makes the walk
+  O(words + candidates): the candidate refs snapshot under the list
+  monitor (the parity check m.count == real count precedes the FIRST
+  query — the pot/map are shared with the fallback and the roster either
+  serves COMPLETELY or touches nothing, no partial-sum pollution), then
+  the dynamic filters (persistence gates, spawnReason) and the query +
+  the real lambda$createState$0 handle run in the EXACT vanilla order via
+  the new spServeEntity$ helper (BOTH walks feed it — the L163 iterator
+  and the roster — ONE proof surface; the candidate order == the
+  ascending slot order == the mob subsequence of the real array == the
+  vanilla walk order, so the potential/cap/category sums are the vanilla
+  sums bit-for-bit); the serve loop carries NO catch — an exception
+  propagates exactly as the vanilla createState's would
+- THE SAFETY NETS: the DRIFT GUARD (every walk re-reads the real
+  EntityList.count under the monitor and compares the mirror — any
+  mismatch counts rosterDrift and routes the EXACT L163 walk, the roster
+  can never serve a desynced layout), EL_OFF (any probe failure flips the
+  mirror untrusted — the probes early-return, the mirror freezes, every
+  walk drifts to vanilla; the woven real bodies stay vanilla-shaped — a
+  prefix probe cannot change their behavior), the one-time per-list
+  BACKFILL (the first probe per list copies the real entities/count
+  fields field-exact before applying its op — a pre-arm population is
+  absorbed, the mirror lands on the state the real body is about to
+  produce), the per-flag opt-out (CE_SPAWNER_ROSTER unset/0 = no weave at
+  all, the exact pre-b53 shape; the L163 filter flight-proven floor keeps
+  serving — the kill switch needs no dispatch growth, the 6-argument
+  contract verbatim)
+- THE COST MODEL: createState runs EVERY TICK in the gate scenarios (the
+  spWalks == the ttl[0] pass denominator 2874/2574/3474 per leg, the
+  flight-110/111 counters) and walks ALL entities with the full
+  getAllEntities copy (an O(n) ref copy + an allocation under the monitor
+  + the per-entity chain — 4.3 percent self on items-100k per the L163
+  pricing); the roster walk serves items-scale scenarios at O(words)
+  (items-100k: 100K/64 = ~1.6K word probes, mobs = 0 — the copy, the
+  allocation and the whole per-entity chain leave the per-tick path), the
+  mob-heavy scenarios pay the candidates walk exactly once (the vanilla
+  pay was the same walk PLUS the copy PLUS the item skips); the probe tax
+  is O(1) per entity add/remove event (a CHM get + an uncontended
+  monitor + a fastutil hash op + array/bit ops — the events ride the
+  entity lifecycle, not the tick); the memory is the mirror (n refs + the
+  id->index map + n/8 bits — ~2.5MB at 100K entities, the same scale the
+  module's own per-entity slot arrays already hold)
+- THE PROOFS: javac EXIT=0 both trees (the b52 baseline compiled from
+  git show eac90408 + the b53 tree, --release 17, the 5 warnings
+  pre-existing sun.misc.Unsafe); the javap-exact mnemonic diff = 10
+  methods ADDED (elCandidate/elAddProbe/elRemoveProbe/elClearProbe/
+  elBackfill/elList/rosterWalk$/spServeEntity$/setRosterWeave + the
+  computeIfAbsent lambda) ZERO removed EXACTLY 3 changed (stats() the
+  spr= concat +4, spawnerCreateState$ the roster attempt + the
+  spServeEntity$ extraction 161->103, the static init the EL field
+  inits — ONE insertion hunk after SP_CONS), the operand grep
+  reconciling EVERY EL field reference (the counters' get/putstatic
+  pairs vs the RMW sites, the volatile writebacks, the no-initializer
+  EL_LOOKUP_MH's single putstatic = the elList write); cargo check +
+  test -p centities-module 26/0 BOTH profiles (the natives parity green
+  verbatim — the Rust surface ZERO changes: no descriptor, no natives,
+  no module native source), core debug 42 lib / release 41 lib every
+  suite 0 failed; yaml.safe_load EXIT=0 (12 steps) + the placement
+  asserted programmatically (M-guard 135 < tbR 338 < spr 356 < guard-fi
+  367 — the b39 lesson verbatim) + bash -n the run block EXIT=0; the
+  belt sims: b53_belt_sim.sh 16/16 (the healthy armed shape, the
+  mob-heavy shape, the mixed-serving shape PASS; walk-never-served,
+  drift-nonzero, not-armed, missing, short, unparsable FATAL; the OFF
+  leg inside the guard PASS and outside FATAL — the b37/flight-105
+  death fenced; the sp=/spr= anchor collision matrix exact incl. the
+  r/== boundary both directions) and the regression five b39 8/8 b42
+  11/11 b44 14/14 b47 9/9 b49 11/11
+- THE WORKFLOW: the RENV line arms CE_SPAWNER_ROSTER=1 on BOTH legs
+  (the OFF leg never loads the module, inert there — the pairing rule);
+  the spr= belt block after the tbR= block INSIDE the M=on guard:
+  present + five numeric fields on EVERY ON leg, the arm bit 1, the
+  drift 0, the walks > 0 (the createState runs every tick so walks>0 is
+  a structural floor, not a workload assertion — the L185 lesson: the
+  honor, not the argv; a zero rosterWalks with the arm bit set would
+  mean the flight proved nothing); the spr= counters semantics:
+  spSkipped freezes on the roster path (items never visited — the walk's
+  own diagnostic, not vanilla state), spMobKept still counts the
+  persistence/spawnReason skips of the visited candidates, rosterVanilla
+  counts the fallback routes (a nonzero value with drift=0 is a healthy
+  mixed-serving shape — the belt asserts the drift and the arm, the
+  read grades the serve share)
+- THE HONEST GRADE PLAN: flight 112 flies the armed roster on the
+  SAME six-argument recipe (false false false true true true — the
+  flight-110/111 armed direction, the roster rides the yml uncondition-
+  ally); the grade expectation: the gate PASS 5/5 (the walk is
+  value-exact by construction — the sums bit-for-bit, the judge sees
+  only wall-clock and the population), the items row the likely win
+  (the 4.3 percent self + the copy leave the per-tick path), the
+  spSkipped freeze visible in the sp= segments, the belt spr= all green
+  (drift 0, armed, served); a RED (drift nonzero, a walk never served,
+  a value break) routes the b35 protocol: the FATAL line numbers as-is,
+  no rollback, the fix on the spot as b54, the full proofs, flight 113
+  re-dispatch; the flip to shipped-ON rides the PASS verdict (the
+  b26/b51 pattern — no unflighted serving), the production win: the
+  summer server's per-tick createState stops walking millions of
+  entities to serve a handful of mobs
+- NEXT: flight 112 dispatches on this head; the read grades the roster
+  shapes + the ratios and (on PASS) the flip commit b55 is the next
+  item, with the production AR_N/tbR counter readings (addendum 82)
+  staying the summer-server value witness
