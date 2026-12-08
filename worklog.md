@@ -8654,3 +8654,72 @@ stays vanilla until this flight's verdict)
   items) or the freeze fires (armed=0 + rosterFails>0 + lastError
   "null slot" — the honest RED-with-floor, the belt's arm assert
   catches it, no crash); the flip (b58) rides the flight-114 verdict.
+
+- Addendum 90 (flight-114 read — the THIRD roster RED — the concurrency
+  finding: the b53 shared serve buffer — the per-thread isolation — run
+  48125361758 head 0dfac604 attempt 1, recipe false false false true true
+  true): the run died on leg 8 (r1 mobs-25k ON, the first candidate-bearing
+  leg, THE SAME leg class as flight 113) ~21s after the server start:
+  line 3574 "FATAL: no baseline.json (timeout or crash)", the crash stack
+  NPE "Cannot invoke Entity.getType() because <parameter8> is null" at
+  spServeEntity$(CeHooks.java:17390) from rosterWalk$(CeHooks.java:17355)
+  from spawnerCreateState$(CeHooks.java:16944) from NaturalSpawner.createState
+  from ServerChunkCache.tickChunks — the b57 serve-boundary null guard did
+  NOT hold. The flight's clean part: legs 1-7 benched clean, the six
+  items-100k ON legs served the roster exact (the last hooks@ before the
+  crash: spr=938/0/0/1936/1 — walks 938, mobs 0, drift 0, armed 1,
+  lastErr= EMPTY — no freeze ever fired on items).
+  THE ROOT CAUSE (the honest hunt, SUPERSEDING the flight-113 hypothesis):
+  the single-threaded b57 path is AIRTIGHT — the null-slot guard verifies
+  every candidate slot inside the monitor and buf[0..n-1] are all written
+  non-null in the same synchronous flow before the serve loop reads them
+  (the post-serve Arrays.fill(null) runs AFTER the serve loop), so a null
+  buf[i] is UNCONSTRUCTIBLE single-threaded; the crash therefore PROVES
+  concurrency — Paper 26.3 region-parallel tickChunks calls createState
+  per region on worker threads — and the ONE shared mutable state in the
+  serve path is the b53 STATIC ROSTER_BUF hoist: a concurrent walk's
+  snapshot loop writes the same array (wrong refs served) and its
+  post-serve Arrays.fill(null) can NULL the slots of a walk still serving
+  mid-loop (the NPE). One mechanism explains BOTH roster crashes: the
+  flight-113 "torn backfill commit" hypothesis was plausible but unproven
+  (the b57 message said so itself); the buffer race explains the leg
+  selectivity too (items legs: n=0 candidates per walk — the serve loop
+  never runs, no race window, spr walks 724-938 drift 0 — the b55 mirror
+  was already exact; mobs legs: ~25K candidates per walk — a huge window).
+  The b57 atomic backfill STAYS (correct hardening — the retry guard hole
+  it closed is real regardless).
+  THE SECOND SHARED STATE FIXED IN THE SAME PASS: SP_CONS — the static
+  query-consumer hoist (the 8 captures of lambda$createState$0 written
+  per entity) races across regions too — two regions sharing the static
+  swap captures mid-query (a WRONG cap/pot accounting, the crash-free
+  sibling). Vanilla allocates the capturing lambda at the invokedynamic
+  site INSIDE the per-entity loop (the javap shape) — the per-entity
+  new SpConsumer() IS the vanilla-exact cost; the b53 static hoist was a
+  single-thread-only deviation.
+  THE FIX (b59): (1) ROSTER_BUF → per-thread java.lang.ThreadLocal
+  (lazy Entity[16] per thread, the grow sets thread-local, the post-serve
+  null-fill stays — now thread-local, no cross-thread nulling); (2) the
+  SP_CONS static removed — spServeEntity$ allocates the consumer per
+  served entity (the vanilla invokedynamic parity). The null-under-bit
+  freeze doctrine (the b57 guard), the atomic backfill, EL_OFF — ALL
+  UNTOUCHED. The ThreadLocal precedent is codified in this class already
+  (SERVER_THREAD/QBUF/AI_LOCK_TABLE/AI_RUN_TABLE/CT_WINDOW).
+  PROOFS: javac EXIT=0 both trees (jdk rebuilt foreground AGAIN — the
+  recycle-truncated tar left libjli.so missing, the third extraction of
+  work/jdk25.tgz), the javap-exact mnemonic diff b57→b59: 395 methods
+  0 added 0 removed EXACTLY 3 changed (rosterWalk$ 204→215 lines 1 hunk =
+  the ThreadLocal fetch + lazy init + set on grow; spServeEntity$ 89→91
+  lines 1 hunk = the per-entity new SpConsumer; the <clinit> bucket =
+  the SP_CONS init gone + the ROSTER_BUF init reshaped — the parser lumps
+  the clinit body into the preceding heading), the nested
+  CeHooks$SpConsumer byte-identical (0/0/0); yaml.safe_load + the b49
+  proof 10 OK + bash -n EXIT=0; the belt sims 6/6 (b53 16/0, b39 8/0,
+  b42 11/0, b44 14/0, b47 9/0, b49 11/0); cargo NOT run locally (the diff
+  proves Java-only — zero Rust surface; push CI re-runs module/parity/e2e).
+  THE NUMBERING: the flip defers to b60 — it rides the flight-115 verdict.
+  NEXT: dispatch flight 115 on this head (the same six-argument recipe
+  false false false true true true), the expected shapes: the items legs
+  reproduce (walks ~724-938, drift 0, armed 1), the mobs legs now serve
+  through the concurrency-safe path — expect walks>0, mobs>0 (the
+  candidate cumulative ~25K×walks), drift 0, armed 1, the gate PASS 5/5
+  expected, the items row the likely win.

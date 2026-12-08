@@ -16828,10 +16828,18 @@ public final class CeHooks {
     private static volatile MethodHandle SP_LAMBDA;
     private static volatile MethodHandle SP_NEW_STATE;
 
-    /** The reused query consumer — the 8 captures of
+    /** The query consumer — the 8 captures of
      * lambda$createState$0(ServerLevel, BlockPos, Entity, PotentialCalculator,
      * LocalMobCapCalculator, MobCategory, Object2IntOpenHashMap, boolean,
-     * LevelChunk) written per entity before the query call. */
+     * LevelChunk) written per entity before the query call. INSTANCE PER
+     * SERVED ENTITY (the flight-114 RED finding): vanilla allocates the
+     * capturing lambda at the invokedynamic site INSIDE the per-entity loop
+     * (the javap shape), so per-entity allocation is the vanilla-exact cost;
+     * the b53 static SP_CONS hoist was single-thread-valid only and
+     * createState is concurrent (Paper 26.3 region-parallel tickChunks calls
+     * createState per region) — two regions sharing the static can swap the
+     * 8 captures mid-query (a wrong cap/pot accounting — the crash-free
+     * sibling of the buffer race that DID crash). */
     private static final class SpConsumer
             implements java.util.function.Consumer<net.minecraft.world.level.chunk.LevelChunk> {
         ServerLevel cLevel;
@@ -16855,8 +16863,6 @@ public final class CeHooks {
             }
         }
     }
-
-    private static final SpConsumer SP_CONS = new SpConsumer();
 
     public static void initSpawnerHandles() {
         if (SP_LAMBDA != null && SP_NEW_STATE != null) {
@@ -17044,7 +17050,18 @@ public final class CeHooks {
     private static volatile long O_EL_COUNT = -1;     // EntityList.count
     private static volatile long O_EL_ACCESSIBLE = -1; // EntityLookup.accessibleEntities
     private static volatile java.lang.invoke.MethodHandle EL_LOOKUP_MH;
-    private static Entity[] ROSTER_BUF = new Entity[0];
+    /** The per-thread walk buffer (the flight-114 RED finding, run
+     *  48125361758 r1 mobs-25k ON: NPE "<parameter8> is null" at
+     *  spServeEntity$ getType from rosterWalk$'s serve loop). The b53
+     *  SHARED STATIC buffer was single-thread-valid only: the walk is
+     *  concurrent (Paper 26.3 region-parallel tickChunks), and a concurrent
+     *  snapshot loop can overwrite the slots of a walk still serving (wrong
+     *  refs) and its post-serve Arrays.fill(null) can NULL them mid-serve —
+     *  the guard path is airtight single-threaded, the null was manufactured
+     *  cross-thread. One buffer per walk thread; the grow and the null-fill
+     *  stay (now thread-local). */
+    private static final java.lang.ThreadLocal<Entity[]> ROSTER_BUF =
+            new java.lang.ThreadLocal<>();
 
     /** The mirror of one EntityList instance — the entities array, the
      *  live count, the id->index map (the same fastutil shape, the same
@@ -17318,7 +17335,11 @@ public final class CeHooks {
                     rosterDrift++;
                     return null;
                 }
-                buf = ROSTER_BUF;
+                buf = ROSTER_BUF.get();
+                if (buf == null) {
+                    buf = new Entity[16];
+                    ROSTER_BUF.set(buf);
+                }
                 for (int s = m.cand.nextSetBit(0); s >= 0 && s < m.count;
                         s = m.cand.nextSetBit(s + 1)) {
                     Entity ent = m.entities[s];
@@ -17337,7 +17358,7 @@ public final class CeHooks {
                     }
                     if (n == buf.length) {
                         buf = new Entity[Math.max(16, n * 2)];
-                        ROSTER_BUF = buf;
+                        ROSTER_BUF.set(buf);
                     }
                     buf[n++] = ent;
                 }
@@ -17399,7 +17420,10 @@ public final class CeHooks {
             return;
         }
         BlockPos pos = ent.blockPosition();
-        SpConsumer c = SP_CONS;
+        // per-entity instance — the vanilla invokedynamic shape (the b53
+        // static SP_CONS hoist raced across the region threads, the
+        // flight-114 finding)
+        SpConsumer c = new SpConsumer();
         c.cLevel = level;
         c.cPos = pos;
         c.cEnt = ent;
