@@ -17181,7 +17181,20 @@ public final class CeHooks {
     /** The one-time per-list backfill: the real entities/count fields read
      *  under the monitor (private fields on a final class — javap-proven
      *  the only state), the mirror copied field-exact. False = the offsets
-     *  are unusable (the caller skips mirroring; the walk drifts). */
+     *  are unusable (the caller skips mirroring; the walk drifts).
+     *  ATOMIC COMMIT (the flight-113 lesson): the real (entities, count)
+     *  pair is read with two plain loads while the real mutators hold no
+     *  monitor, so a torn read (the array read before a real grow/count
+     *  write lands, the count read after) can hand back a fresh array with
+     *  copyOf null padding inside the live range. The b55 shape committed
+     *  m.entities/m.count BEFORE the per-slot verification loop, so a
+     *  mid-loop failure left the mirror torn (count = real > 0, a partial
+     *  idx, a partial cand, null slots) — and the caller's
+     *  (count == 0 && idx.isEmpty()) retry guard can never fire on that
+     *  state again. The fix: verify EVERY slot and build the cand bits
+     *  LOCALLY first, touch the mirror only after the whole live range
+     *  passed — a failure leaves m exactly as it was, the caller's retry
+     *  guard stays live, the next probe re-backfills cleanly. */
     private static boolean elBackfill(ElMirror m, Object listObj) {
         try {
             long oE = O_EL_ENTITIES;
@@ -17202,16 +17215,22 @@ public final class CeHooks {
             if (ents == null) return false;
             int bound = Math.min(ents.length, real);
             Entity[] fresh = java.util.Arrays.copyOf(ents, Math.max(4, real));
+            java.util.BitSet bits = new java.util.BitSet();
+            for (int i = 0; i < bound; i++) {
+                Entity e = fresh[i];
+                if (e == null) return false; // a null inside the live range — unusable, m untouched
+                if (elCandidate(e)) bits.set(i); // a throw lands in the catch — m untouched
+            }
+            // the commit — every live slot verified, the mirror lands
+            // field-exact in one piece
             m.entities = fresh;
             m.count = real;
             m.idx.clear();
             m.cand.clear();
             for (int i = 0; i < bound; i++) {
-                Entity e = fresh[i];
-                if (e == null) return false; // a null inside the live range — unusable
-                m.idx.put(e.getId(), i);
-                if (elCandidate(e)) m.cand.set(i);
+                m.idx.put(fresh[i].getId(), i);
             }
+            m.cand.or(bits);
             return true;
         } catch (Throwable t) {
             rosterFails++;
@@ -17266,7 +17285,13 @@ public final class CeHooks {
      *  FIRST query — no partial-sum pollution), the serve loop runs outside
      *  it on the snapshot refs (the vanilla getAll copies under the same
      *  monitor — the identical exposure). The serve loop carries NO catch —
-     *  an exception propagates exactly as the vanilla createState's would. */
+     *  an exception propagates exactly as the vanilla createState's would.
+     *  THE SERVE-BOUNDARY NULL GUARD (the flight-113 RED): the snapshot
+     *  loop verifies every visited slot — a null under a candidate bit is
+     *  a mirror the count parity cannot see through, so the walk freezes
+     *  (EL_OFF, the exact probe-failure doctrine) and routes vanilla; a
+     *  null candidate can never reach spServeEntity$ — the crash class is
+     *  structurally gone, the floor degrades exactly as designed. */
     private static net.minecraft.world.level.NaturalSpawner.SpawnState rosterWalk$(
             int spawnableChunks, ServerLevel level,
             net.minecraft.world.level.NaturalSpawner.ChunkGetter getter,
@@ -17296,11 +17321,25 @@ public final class CeHooks {
                 buf = ROSTER_BUF;
                 for (int s = m.cand.nextSetBit(0); s >= 0 && s < m.count;
                         s = m.cand.nextSetBit(s + 1)) {
+                    Entity ent = m.entities[s];
+                    if (ent == null) {
+                        // a null under a candidate bit — the mirror is
+                        // untrusted beyond what the count parity proves:
+                        // freeze (the probe-failure doctrine) and route the
+                        // exact L163 walk (the flight-113 RED fix — this
+                        // used to NPE at spServeEntity$ getType)
+                        rosterFails++;
+                        EL_OFF = true;
+                        lastError = System.nanoTime();
+                        lastErrorText = "rosterWalk$: null slot " + s
+                                + " (count " + m.count + ")";
+                        return null;
+                    }
                     if (n == buf.length) {
                         buf = new Entity[Math.max(16, n * 2)];
                         ROSTER_BUF = buf;
                     }
-                    buf[n++] = m.entities[s];
+                    buf[n++] = ent;
                 }
             }
         } catch (Throwable t) {

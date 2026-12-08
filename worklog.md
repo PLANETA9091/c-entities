@@ -8558,3 +8558,99 @@ stays vanilla until this flight's verdict)
   expected (value-exact by construction — the sums bit-for-bit), the
   items row the likely win (the L163-priced 4.3 percent self + the O(n)
   copy off the per-tick path).
+
+- Addendum 89 (flight-113 read — the SECOND roster RED — the null-under-bit
+  serve crash, the serve-boundary freeze + the atomic backfill). Run
+  48108385546, head ac03b9f5 (b55), workflow_dispatch, attempt 1, created
+  16:38:11Z, failed 17:09:45Z (31m34s), job 147626313858 paired. 7 of 26
+  legs ran: r1/r2/r3 items-100k OFF+ON all six benched clean AND THE
+  ROSTER SERVED THEM — the b55 sentinel fix VERIFIED IN FLIGHT.
+- THE SENTINEL-FIX VERDICT (the items ON legs' spr= shapes): walks
+  724-926, mobs=0 (the items legs carry no candidates), drift=0 EVERY
+  snapshot, armed=1, walks+vanilla == ttl[0] exactly (826+1748=2574,
+  926+... the gate identity holds per snapshot) — the mirror tracked the
+  100K-item add/remove churn (tens of millions of ops) with ZERO drift:
+  the defaultReturnValue(MIN_VALUE) sentinel is correct, the add/remove
+  probes maintain op parity on the dominant population. The serve share
+  on the items legs: the roster walked ~32 percent of the createState
+  calls (the rest routed vanilla: the pre-mirror boot ticks + the other
+  dimensions' createState + the OFF-direction levels).
+- THE RED (leg 7, r1 mobs-25k ON, the FIRST candidate-bearing leg): the
+  server CRASHED at tick 82 (crash report abp-r1-mobs-25k-on/server/
+  crash-reports/crash-2026-12-08_17.08.31-server.txt, "Description:
+  Exception ticking world", Level time: 82 game time, Loaded entity
+  count: 64 — the world's saved mobs were still loading). The stack:
+  java.lang.NullPointerException: Cannot invoke
+  "net.minecraft.world.entity.Entity.getType()" because "<parameter8>"
+  is null at CeHooks.spServeEntity$(CeHooks.java:17351) at
+  CeHooks.rosterWalk$(CeHooks.java:17316) at
+  CeHooks.spawnerCreateState$(CeHooks.java:16944) at
+  NaturalSpawner.createState at ServerChunkCache.tickChunks — the serve
+  loop fed a NULL buf[i] to spServeEntity$: a null entity lived under a
+  SET candidate bit in the mirror when the walk snapshot passed the
+  count parity. The leg's own belt never reached its FATAL asserts (the
+  JVM died first — "FATAL: no baseline.json (timeout or crash)" line
+  4171, exit code 1 line 4262); hooks@T58 of the leg spr=17/0/0/157/1
+  (walks 17 drift 0 armed 1 mobs 0 — no candidates yet at tick 58).
+- THE ROOT-CAUSE HUNT (honest): the mirror's bit-write paths are all
+  paired under the list monitor (add: ents[s]=e then cand.set(s);
+  remove: the bit moves with the swap-remove slot-for-slot; clear:
+  wholesale) — a null-under-bit is not constructible from the probe
+  state machine alone. The ONE unpaired-commit hole found: THE
+  BACKFILL — m.entities/m.count were committed BEFORE the per-slot
+  verification loop, so a mid-loop failure (a null in the real live
+  range — reachable via a TORN REAL READ: the backfill's two plain
+  loads of (entities, count) race the real mutators, which hold no
+  monitor) left the mirror torn (count=real>0, a partial idx, a partial
+  cand, null slots) and the caller's (count==0 && idx.isEmpty()) retry
+  guard can never fire on that state — the torn mirror persists and
+  every later op walks the torn slots. The exact null-under-bit path
+  stays UNPROVEN this session (the crash report carries no mirror
+  internals); what IS proven: the count parity check is necessary but
+  NOT sufficient, and a null candidate reached the serve loop.
+- THE FIX (b57, two prongs, both honest):
+  1. THE SERVE-BOUNDARY NULL GUARD (rosterWalk$): the snapshot loop
+     verifies every visited slot — a null under a candidate bit means
+     the mirror is untrusted beyond what the count parity proves: the
+     walk freezes (EL_OFF = true, the exact probe-failure doctrine),
+     rosterFails++, lastErrorText="rosterWalk$: null slot ..." and
+     routes the exact L163 walk. A null candidate can NEVER reach
+     spServeEntity$ again — the crash class is structurally gone; the
+     floor degrades exactly as designed (vanilla forever, the real
+     bodies vanilla-shaped).
+  2. THE ATOMIC BACKFILL (elBackfill): two passes — pass one verifies
+     EVERY live slot non-null and builds the cand bits into a LOCAL
+     bitset (a throw lands in the catch, m untouched); the commit
+     (entities/count/idx/cand) happens only after the whole live range
+     passed. A failed backfill now leaves the mirror EXACTLY as it was
+     — the caller's retry guard stays live, the next probe re-backfills
+     cleanly. The torn-mirror persistence hole is closed at the root.
+- PROOFS: javac EXIT=0 (--release 17, jdk-25.0.5.1+2 rebuilt
+  foreground — the sandbox recycle had truncated the background tar:
+  libjli.so missing on the first javac attempt); the javap-exact
+  mnemonic diff b55->b57: 395 methods 0 added 0 removed EXACTLY 2
+  changed (elBackfill 130->146 lines 1 hunk = the two-pass atomic
+  commit; rosterWalk$ 181->204 lines 1 hunk = the null guard;
+  spawnerCreateState$ UNTOUCHED — the walk gate unchanged); yaml
+  safe_load + the b49 proof 10 OK-blocks + bash -n EXIT=0; the belt
+  sims 6/6 (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0);
+  cargo NOT run locally (the toolchain still not rebuilt this session;
+  the diff proves the Java-only touch — zero Rust surface; the push CI
+  re-runs module/parity/e2e).
+- THE RESIDUAL (recorded as-is): with the count parity + the null
+  freeze the serve surface guarantees "complete-or-nothing, and the
+  nothing is the flight-proven L163 walk" — but the ORDER parity of a
+  count-equal mirror under concurrent real mutators stays UNPROVEN
+  (a permuted candidate order would permute the pot-accumulation
+  rounding — the pop judge is the net). The freeze bounds every such
+  hole to a vanilla degradation, never a crash; a deeper proof needs
+  the concurrency-shape javap of the real mutators — the next
+  architecture item if flight 114 shows drift/freeze signatures.
+- NEXT: dispatch flight 114 on this head (b57), the same six-argument
+  recipe false false false true true true; the expected shapes: the
+  items legs reproduce the b55 shapes (walks ~724-926, drift 0, armed
+  1), the mobs legs either serve clean (walks>0, mobs>0, drift 0 — the
+  fix was belt-and-braces and the b55 mirror was already exact on
+  items) or the freeze fires (armed=0 + rosterFails>0 + lastError
+  "null slot" — the honest RED-with-floor, the belt's arm assert
+  catches it, no crash); the flip (b58) rides the flight-114 verdict.
