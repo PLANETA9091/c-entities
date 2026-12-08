@@ -17054,6 +17054,29 @@ public final class CeHooks {
         int count = 0;
         final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap idx =
                 new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap(2, 0.8f);
+        {
+            // THE ABSENT SENTINEL — the defRetValue contract the section
+            // doc names ("the same defaultReturnValue contract"). fastutil's
+            // default defRetValue is 0, and BOTH probes compare against
+            // Integer.MIN_VALUE; without this call: elAddProbe —
+            // putIfAbsent returns 0 on absent, 0 != MIN_VALUE SKIPPED
+            // every probe-driven add (the mirror never tracked an add, the
+            // entities array never grew past its backfill length);
+            // elRemoveProbe — remove returns 0 on absent, the sentinel
+            // check fell through, the swap-remove ran with idx=0 on an
+            // ABSENT id, the count walked down past zero and
+            // m.entities[-1] threw AIOOBE "Index -1 out of bounds for
+            // length 4" (length 4 = the never-grown initial array) — the
+            // flight-112 RED (run 48091704049, r1 items-100k ON leg,
+            // log line 1730: FATAL roster NOT armed, snap=spr=0/0/30/165/0
+            // walks 0 drift 30 vanilla 165 armed 0, the EL_OFF freeze;
+            // hooks@ lastErr=elRemoveProbe verbatim). One call covers
+            // putIfAbsent, remove and get — defRetValue is a map field,
+            // set once at construction. The vanilla-tolerant absent-remove
+            // (javap: absent -> no layout change) now maps to the probe's
+            // early return — the op parity holds on the absent branch too.
+            idx.defaultReturnValue(Integer.MIN_VALUE);
+        }
         final java.util.BitSet cand = new java.util.BitSet();
     }
 

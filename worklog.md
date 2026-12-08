@@ -8477,3 +8477,84 @@ stays vanilla until this flight's verdict)
   shapes + the ratios and (on PASS) the flip commit b55 is the next
   item, with the production AR_N/tbR counter readings (addendum 82)
   staying the summer-server value witness
+
+- Addendum 88 (flight-112 read — THE FIRST ROSTER FLIGHT RED — the mirror
+  sentinel bug, the belt veto's first real catch). Run 48091704049,
+  head 0636dba8 (b53), workflow_dispatch, attempt 1, created 15:17:25Z,
+  failed 15:23:31Z (6m06s), job 147566788838 paired. The gate never got a
+  verdict line: the run died on the FIRST scenario's ON leg — r1
+  items-100k OFF benched clean (report line 1071, 15:20:08Z), the ON leg
+  benched clean too (report line 1727, 15:23:06Z, "OK: results"), then
+  the b53 belt's arm assert killed the job. Legs 3-26 never started.
+- THE RED EVIDENCE (work/logs/g72/43gate-paired.log, verbatim):
+  line 1729: "FATAL: roster NOT armed on the ON leg (r1 items-100k
+  snap=spr=0/0/30/165/0)" at 15:23:06.2215735Z; line 1730: hooks@T958
+  "lastErr=elRemoveProbe: java.lang.ArrayIndexOutOfBoundsException:
+  Index -1 out of bounds for length 4"; line 1731: "##[error]Process
+  completed with exit code 1." The counters' story: hooks@T58 (the first
+  INFO line of the leg) spr=0/0/23/151/1 — armed=1 but drift=23
+  vanilla=151 walks=0 — the mirror was ALIVE and ALREADY diverged on
+  every walk; between T58 and T158 the AIOOBE froze EL_OFF (armed=0
+  from T158 on); all 55 hooks@ lines desync=0 active=true — the floor
+  held, the gate never saw a corrupted leg, 2 of 26 legs ran.
+- ROOT CAUSE (the code reading, crates/centities-module/sources/java/
+  CeHooks.java): ElMirror.idx = new Int2IntOpenHashMap(2, 0.8f) —
+  fastutil's defRetValue defaults to 0, and BOTH probes sentinel on
+  Integer.MIN_VALUE. elAddProbe (line 17085): putIfAbsent returns 0 on
+  absent, 0 != MIN_VALUE — every probe-driven add was SKIPPED, the
+  mirror never tracked an add, the entities array never grew past its
+  backfill length (the length-4 smoking gun: the boot-time backfill
+  copied the real length-4 array, all later adds skipped). elRemoveProbe
+  (line 17119): remove returns 0 on absent, the sentinel check fell
+  through, the swap-remove ran with idx=0 on an ABSENT id — a corrupt
+  decrement + a wrong-slot remap per absent remove, the count walked
+  past zero and m.entities[-1] threw the AIOOBE (vanilla tolerates
+  absent removes — javap "absent -> no layout change" — so the probes
+  see plenty of them). The b53 doc comment (line 17050) NAMES the
+  contract — "the same defaultReturnValue contract" — but the set call
+  was never written; the unit matrix compiled the transcription and
+  never exercised an add/remove cycle against the fresh-map semantics.
+- THE SAFETY NETS DID THEIR DESIGN JOB (the honest positive): EL_OFF
+  froze the mirror untrusted, every walk routed the exact L163 walk,
+  the real bodies stayed vanilla-shaped (desync=0 everywhere), the
+  sp= segments and the bench numbers came off the untouched vanilla
+  path; and the b53 belt's arm assert caught a veto that a weaker belt
+  would have sailed through as a silent no-op — the block graded
+  EXACTLY the failure class it was written for.
+- THE FIX (b55): one call in an ElMirror instance initializer right
+  after the idx declaration: idx.defaultReturnValue(Integer.MIN_VALUE);
+  — set once at construction (defRetValue is a map field, one call
+  covers putIfAbsent/remove/get); the absent-remove now maps to the
+  probe's early return — the javap absent branch holds op parity. The
+  javap of the fixed <init>: getfield idx, ldc -2147483648,
+  invokevirtual Int2IntOpenHashMap.defaultReturnValue:(I)V, then the
+  cand init — textual order kept.
+- PROOFS: javac EXIT=0 (--release 17, jdk-25.0.5.1+2, paper 26.3 +
+  libraries); the javap-exact mnemonic diff: outer CeHooks 395 methods
+  0 added 0 removed 0 CHANGED, ElMirror <init> exactly 1 changed (23->27
+  lines, 1 hunk = the 4 sentinel lines) — the fix surface is the
+  mirror constructor and nothing else; yaml.safe_load EXIT=0, RENV
+  CE_SPAWNER_ROSTER=1 both legs (2 hits), the spr= block present, the
+  b49 proof OK-blocks verbatim, bash -n EXIT=0; the belt sims 6/6: b53
+  16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0; cargo NOT run
+  locally this session (the sandbox recycle dropped the toolchain; the
+  mnemonic diff proves the Java-only touch — zero Rust surface; the
+  push CI re-runs module/parity/e2e, all green on 0636dba8:
+  48091686019 / 48091685971 / 48091685912).
+- THE ECHO ACCOUNTING: 42 FATAL literals in the failed log = 41
+  setup-echo (b52's 37 + the spr= block's 4: unparsable / NOT armed /
+  drift / never-served) + exactly 1 runtime (line 1729) — the b53 belt
+  echo surface verified in flight for the first time.
+- THE NUMBERING NOTE: addendum 87 named the flip commit b55 — the RED
+  consumed b55 for the fix; the flip to shipped-ON rides the flight-113
+  PASS verdict (b56, the b26/b51 pattern unchanged).
+- NEXT: dispatch flight 113 on this head (b55), the same six-argument
+  recipe false false false true true true + the yml's unconditional
+  RENV; the expected shapes after the sentinel fix: armed=1 all ON legs,
+  drift=0 (op parity now real — the probes track every add/remove/clear),
+  walks>0 (the structural floor), walks ~ ttl[0] (createState every
+  tick), mobs ~ candidates x walks (items legs ~0, mobs-25k ~25K x
+  walks), rosterVanilla>0 healthy (mixed serving), the gate PASS 5/5
+  expected (value-exact by construction — the sums bit-for-bit), the
+  items row the likely win (the L163-priced 4.3 percent self + the O(n)
+  copy off the per-tick path).
