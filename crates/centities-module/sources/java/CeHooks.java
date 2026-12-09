@@ -17357,7 +17357,43 @@ public final class CeHooks {
                         return null;
                     }
                     if (n == buf.length) {
-                        buf = new Entity[Math.max(16, n * 2)];
+                        // THE CONTENT-PRESERVING GROW (the flight-116 RED —
+                        // run 48254076390 head 3a571034 leg r1 mobs-25k ON —
+                        // the FIFTH roster NPE, the SAME "Cannot invoke
+                        // Entity.getType() because <parameter8> is null" at
+                        // spServeEntity$(17447) from rosterWalk$(17412): the
+                        // b60 serve copy faithfully copied the nulls). The
+                        // honest hunt closed on the md5 proof (the carved
+                        // deployed class == javac b60,
+                        // f4a5d7c43eb1a45f58f4168c01e062e5 both — the crash
+                        // line numbers map EXACTLY to the b60 source) and on
+                        // the git archaeology: the grow has been a FRESH
+                        // `new Entity[...]` since b53 — every walk whose
+                        // candidate count crosses the buffer capacity
+                        // replaced its scratch and RESET buf[0..n-1] to
+                        // null; the serve copy copied those nulls and the
+                        // first serve call NPE'd. DETERMINISTIC, not a race —
+                        // which is why the three earlier hypotheses (the
+                        // torn backfill, the cross-region race, the
+                        // reentrant walk) each survived their own airtight
+                        // single-walk proofs and each failed in flight: the
+                        // proofs modeled the walk WITHOUT the grow
+                        // reassignment. The leg selectivity is the
+                        // capacity threshold itself: items legs n=0 per
+                        // walk (the candidate bit excludes ItemEntity — the
+                        // grow never fires, clean since b53); mobs legs
+                        // n>=17 on the first candidate-heavy walk (the
+                        // grow fires, the crash). The mirror-side grows
+                        // (elAddProbe/elBackfill) were ALWAYS Arrays.copyOf
+                        // — the walk buffer was the one asymmetry. THE FIX:
+                        // copyOf grow — the refs [0..n-1] carry over, the
+                        // b57 null-slot guard still fronts every store, the
+                        // ThreadLocal publish stays (the grow discipline —
+                        // the copy source), the serve copy, the fill, the
+                        // freeze doctrine, the atomic backfill — ALL
+                        // UNTOUCHED. The cost: one copyOf per grow,
+                        // log2(cap) grows per candidate-heavy walk.
+                        buf = java.util.Arrays.copyOf(buf, Math.max(16, n * 2));
                         ROSTER_BUF.set(buf);
                     }
                     buf[n++] = ent;

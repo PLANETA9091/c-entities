@@ -8792,3 +8792,84 @@ stays vanilla until this flight's verdict)
   the items legs reproduce (walks ~724-938, drift 0, armed 1), the mobs legs
   serve through the alias-proof path (walks>0, the candidate cumulative
   ~25K×walks, drift 0, armed 1), the gate PASS 5/5 expected.
+
+- Addendum 92 (flight-116 read — the FIFTH roster RED — the grow finding:
+  the copy-less walk-buffer grow — run 48254076390 head 3a571034 attempt 1,
+  recipe false false false true true true, dispatch 2026-12-09T07:41:06Z,
+  read by the fresh-sandbox session): the run died on the r1 mobs-25k ON
+  leg (the first candidate-bearing leg, the SAME leg class as flights
+  113/114/115) ~10s after ARMED: ARMED 08:09:29, hooks@T58 08:09:41
+  (spr=8/0/0/166/1 — walks 8, mobs 0, drift 0, armed 1, the pre-spawn
+  shape), the bot kicked 08:09:38, the tick threw 08:09:39, the crash
+  report saved, FATAL line 3975 "no baseline.json (timeout or crash)".
+  THE STACK (from the artifact crash report
+  crash-2026-12-09_08.09.39-server.txt, pulled via art_pull range reads):
+  NPE "Cannot invoke Entity.getType() because <parameter8> is null" at
+  spServeEntity$(CeHooks.java:17447) from rosterWalk$(CeHooks.java:17412)
+  from spawnerCreateState$(CeHooks.java:16950) from
+  NaturalSpawner.createState from ServerChunkCache.tickChunks:567/524 —
+  THE SERVER THREAD (not a region worker), Level time 91, loaded entity
+  count 63 — the b60 serve copy did NOT hold. The clean part: the items
+  legs benched clean up to the crash (the last items ON shapes
+  spr=910/0/0/1964/1, 810/0/0/1764/1 — walks 810-910, drift 0, armed 1,
+  lastErr= EMPTY — the b60 copy cost invisible on the n=0 walks), the
+  FATAL accounting 42 = 40 setup-echo + 1 comment + EXACTLY 1 runtime.
+  THE HONEST HUNT (SUPERSEDING the flight-115 reentrancy hypothesis — and
+  retroactively the flight-114 cross-region and flight-113 torn-backfill
+  hypotheses too): (1) the deployed class is md5-EXACT the b60 source
+  compile — the libcentities_module.so carved CeHooks.class bytes == javac
+  b60 (f4a5d7c43eb1a45f58f4168c01e062e5 both) — no weave/stale-build skew;
+  (2) the crash line numbers map EXACTLY to the b60 source lines (17447 =
+  the ent.getType() line, 17412 = the serve-loop call site) — the null
+  reached spServeEntity$ as the ARGUMENT, i.e. serve[i] was null for
+  i < n; (3) with the b60 serve copy, serve = Arrays.copyOf(buf, n) — a
+  synchronous snapshot — so a null serve[i] REQUIRES a null buf[i] at copy
+  time; (4) the snapshot writes buf[n++] = ent with ent verified non-null
+  (the b57 guard) — BUT the grow inside the snapshot loop read
+  `buf = new Entity[Math.max(16, n * 2)]` — a FRESH EMPTY ARRAY: the
+  reassignment RESET buf[0..n-1] to null and only the slots [n..] were
+  written afterwards. THE ROOT CAUSE: the walk-buffer grow has been
+  copy-less since b53 (verified via git archaeology: identical
+  `new Entity[Math.max(16, n * 2)]` at b53/b55/b57/b59/b60) — every walk
+  whose candidate count crossed the buffer capacity served nulls at
+  [0..old_capacity-1] and the first serve call NPE'd. DETERMINISTIC, not a
+  race — which is why the three earlier hypotheses each survived their own
+  airtight single-walk proofs (the proofs modeled the walk WITHOUT the
+  grow reassignment) and each failed in flight. The leg selectivity is the
+  capacity threshold ITSELF: items legs n=0 per walk (the candidate bit
+  excludes ItemEntity — the grow never fires — clean since b53); mobs
+  legs n>=17 on the first candidate-heavy walk (the grow fires — the
+  crash, every flight since b53). The mirror-side grows (elAddProbe
+  17128, elBackfill 17234) were ALWAYS Arrays.copyOf — the walk buffer
+  was the ONE asymmetry in the file.
+  THE FIX (b61): THE CONTENT-PRESERVING GROW — the grow line becomes
+  `buf = java.util.Arrays.copyOf(buf, Math.max(16, n * 2))`: the refs
+  [0..n-1] carry over, the b57 null-slot guard still fronts every store,
+  the ThreadLocal publish stays, the serve copy, the post-serve fill, the
+  freeze doctrine, the atomic backfill — ALL UNTOUCHED. The cost: one
+  copyOf per grow, log2(capacity) grows per candidate-heavy walk (16→32→
+  …→32768 for 25K candidates) — the amortized vanilla-exact copy
+  discipline (vanilla's getAll copies per createState too).
+  PROOFS: javac EXIT=0 both trees (out60 baseline = the c5091cda source,
+  out61 = the fixed source; the jdk rebuilt foreground from
+  work/jdk25.tgz after the recycle — the libjli.so lesson applied again);
+  the javap-exact mnemonic diff b60->b61 (see the PROOF DETAIL below
+  for the normalization): 395 methods 0 added 0 removed EXACTLY 1 changed
+  (rosterWalk$ 1 hunk = the copyOf grow); the yaml +
+  the b49 proof 10 OK + bash -n EXIT=0; the belt sims 6/6 (b53 16/0,
+  b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0); cargo NOT run locally
+  (the diff proves Java-only — zero Rust surface; push CI re-runs
+  module/parity/e2e). PROOF DETAIL: the javap-exact mnemonic diff
+  b60->b61 (the canonical #N + branch-target + exception-table-offset
+  normalized parser, scripts/b61_diff_check.py): 395 methods 0 added
+  0 removed EXACTLY 1 changed (rosterWalk$ 224->226 lines, 1 hunk; the
+  semantic delta EXACTLY -anewarray Entity / +aload 8 / +invokestatic
+  Arrays.copyOf / +checkcast Entity[]; CeHooks$1 byte-diff is cp-layout
+  only — javap identical; the nested set 11 files, no method-set change).
+  THE NUMBERING: the flip defers to b62 — it rides the flight-117 verdict. NEXT: dispatch flight 117 on this head (the
+  same six-argument recipe false false false true true true), expected
+  shapes: the items legs reproduce (walks ~724-938, drift 0, armed 1),
+  the mobs legs FINALLY serve through the grow-proof path — walks>0, the
+  candidate cumulative ~25K×walks, drift 0, armed 1 — and the first
+  candidate-heavy walk now grows content-preserving (16→32→64→…), the
+  gate PASS 5/5 expected.
