@@ -17030,16 +17030,19 @@ public final class CeHooks {
     // EL_OFF (the probes early-return, the mirror freezes, every walk
     // drifts to vanilla) — the woven real bodies stay vanilla-shaped, the
     // prefix probes cannot change their behavior. The walk serves only when
-    // CE_SPAWNER_ROSTER=1 armed the weave AND the mirror formed — the
-    // shipped default stays vanilla (no unflighted serving: the b35
-    // lesson); the flip to shipped-ON rides this flight's verdict (the
-    // b26/b51 pattern). Counters: spr=walks/mobs/drift/vanilla/armed —
+    // EL_ROSTER_ON armed the weave AND the mirror formed — the b62 FLIP:
+    // the shipped default ARMS (the var unset = armed, the flight-117 PASS
+    // verdict: gate PASS 5/5, the candidate-bearing mobs legs lived through
+    // the copyOf grow for the first time — 15.0-15.1M candidates over 838-
+    // 840 walks, drift 0, armed 1, zero NPE/zero freeze/zero crash); the
+    // CE_SPAWNER_ROSTER=0 opt-out restores the exact pre-b53 vanilla shape
+    // (the b26/b51 pattern). Counters: spr=walks/mobs/drift/vanilla/armed —
     // spSkipped freezes on the roster path (items are never visited — the
     // walk's own diagnostic, not vanilla state), spMobKept still counts the
     // persistence/spawnReason skips of the visited candidates.
     // ==================================================================
     public static final boolean EL_ROSTER_ON =
-            "1".equals(System.getenv("CE_SPAWNER_ROSTER"));
+            !"0".equals(System.getenv("CE_SPAWNER_ROSTER"));
     public static volatile boolean EL_ROSTER_WEAVE_OK = false;
     public static volatile boolean EL_OFF = false;
     public static long rosterWalks = 0, rosterMobs = 0, rosterDrift = 0,
@@ -17509,7 +17512,8 @@ public final class CeHooks {
     }
 
     /** wave15.4 arm (lib.rs): the probes are woven and maintain the mirror;
-     *  the walk still gates on CE_SPAWNER_ROSTER (EL_ROSTER_ON). */
+     *  the walk still gates on EL_ROSTER_ON (the b62 flip: unset = armed,
+     *  CE_SPAWNER_ROSTER=0 = vanilla). */
     public static void setRosterWeave(boolean on) {
         EL_ROSTER_WEAVE_OK = on;
     }

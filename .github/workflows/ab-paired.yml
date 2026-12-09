@@ -175,14 +175,16 @@ jobs:
             # directions (true = the batch armed, false = the exact pre-b42
             # shape: tb=.../0, tbR=0/0/0/0/0/0/0).
             if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; else TBENV="CE_TBATCH=0"; fi
-            # b53 (wave15.4) — the spawner-create-state ROSTER walk: the flag
-            # arms via CE_SPAWNER_ROSTER=1 on BOTH legs (the OFF leg never
-            # loads the module, inert there). The shipped jar default stays
-            # vanilla-OFF until this flight's verdict flips it (the b26/b51
-            # pattern: no unflighted serving); the per-flag env=0 opt-out
-            # restores the exact pre-b53 shape (the L163 filter flight-proven
-            # floor keeps serving). The dispatch contract stays 6 arguments.
-            RENV="CE_SPAWNER_ROSTER=1"
+            # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
+            # FLIP: the shipped jar default ARMS the weave (the var NOT set
+            # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
+            # with the candidate-bearing mobs legs served through the copyOf
+            # grow). The var rides the shipped default (unset) on BOTH legs
+            # (the OFF leg never loads the module, inert there); the per-flag
+            # env=0 opt-out restores the exact pre-b53 vanilla shape (the
+            # L163 filter flight-proven floor keeps serving). The dispatch
+            # contract stays 6 arguments.
+            RENV=""
             # addendum 51 — the CE_CT_WINDOW A/B, the b23 default: the switch
             # is System.getenv-read inside the module, so it cannot ride the
             # EXTRA_JVM argv slot — it goes through the run-baseline.sh

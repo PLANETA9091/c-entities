@@ -8873,3 +8873,71 @@ stays vanilla until this flight's verdict)
   candidate cumulative ~25K×walks, drift 0, armed 1 — and the first
   candidate-heavy walk now grows content-preserving (16→32→64→…), the
   gate PASS 5/5 expected.
+
+- Addendum 93 (flight-117 read — the SIXTH roster flight, THE FIRST ROSTER
+  PASS — the copyOf grow verified whole in flight: run 48343862635 head
+  f74d878f attempt 1, recipe false false false true true true, dispatch
+  2026-12-09T16:02:11Z, completed 17:53:04Z (1h51m), read by the
+  fresh-sandbox session): THE GATE PASS 5/5 — items 88.31→19.69 ratio
+  0.223, mobs 487.78→25.09 ratio 0.051, mixed 2671.00→81.65 ratio 0.031,
+  spread 397.40→37.99 ratio 0.096, despawn 81.85→14.43 ratio 0.176 + pop
+  off=10017 on=10015 delta=2 OK — every ratio in the f110/f111 armed
+  family noise band (items 0.261/0.221, mobs 0.041/0.048, mixed
+  0.024/0.030, spread 0.089/0.094, despawn 0.166/0.153), the items row
+  the expected roster win, no ON-INIT-FAIL; THE BELT ALL CLEAN (13 ON
+  legs mode=armed), the FATAL literals 41 = the setup-echo exactly, 0
+  runtime, the OFF legs hooks@=none, every ON snapshot active=true
+  desync=0; THE FIRST LIVE CANDIDATE-BEARING LEGS (every roster flight
+  since b53 died on the first one — flights 112-116 all RED): the
+  mobs-25k ON legs SURVIVED — walks 838-840, the rosterMobs cumulative
+  15,021,676 / 15,047,948 / 15,072,369 (~17.9K candidates served per
+  walk — the ~25K×walks order), drift 0 and armed 1 in EVERY snapshot,
+  NO NPE, no crash-report, no freeze (no rosterFails, no lastError,
+  armed never dropped), the b61 content-preserving copyOf grow WORKS IN
+  FLIGHT and the flight-116 root cause is DEAD; the other
+  candidate-bearing legs lived too (each its own first life): mixed
+  walks 835 mobs 8,867,954; spread walks 937-942 mobs 7,955,536-8,006,910
+  (r3's first snapshot mobs=122 = the pre-wave candidates, benign);
+  despawn walks 1035-1135 mobs 7,985,812-8,967,755; items legs walks
+  939-941 mobs 0 drift 0 armed 1 (the band ~724-938, b60 measured
+  810-910 — the same regime, the belt requires walks>0); THE SERVE SHARE
+  32.44-32.74% (walks/raw-total per leg — the ~32% b57-era share
+  reproduced with the grow live); the raw= pricing per leg fired
+  69.6-74.0%, arenaOff 2.2-3.8%, quietOff 0.5-1.3%, sizeMin 94.9-97.3%
+  (the flight-111 armed regime), raw total == ttl[0] on every leg, the
+  tbR queue recon queued==quiet+bulk on every warmup-fired leg, tbSit
+  items 0.0%, mobs 10.4-13.8% (f110 11.2-13.2% — r2's 13.8% the info
+  flag, the belt verdict ALL CLEAN), mixed 3.9% (f110 4.7%); THE
+  VERDICT: PASS — THE FLIP FIRES. b62 = the CE_SPAWNER_ROSTER
+  shipped-default flip: EL_ROSTER_ON becomes
+  !"0".equals(System.getenv("CE_SPAWNER_ROSTER")) — the var UNSET arms
+  the weave (the shipped default), CE_SPAWNER_ROSTER=0 opts out (the
+  exact pre-b53 vanilla shape); the yml RENV goes unset (the flight-118
+  dispatch exercises the flipped default on both legs — the honest flip
+  verification, the b26 pattern: the var NOT set at all = the shipped
+  behavior); the Rust surface comment-only (read_java_flag reads the
+  Java static EL_ROSTER_ON field via get_static_field_id — the gate
+  logic untouched, the field value itself flips, Rust follows); PROOFS:
+  javac EXIT=0 both trees (out61 = the f74d878f baseline source, out62 =
+  the flipped source; the jdk rebuilt foreground from work/jdk25.tgz
+  after the recycle — the libjli.so lesson applied again); the
+  javap-exact mnemonic diff b61->b62 (the canonical #N + branch-target +
+  exception-table-offset normalized parser,
+  /home/z/my-project/scripts/b62_diff_check.py): 395 methods 0 added
+  0 removed EXACTLY 1 changed bucket (the <clinit> lump under the
+  lambda$static$0 heading, 2550->2554 lines 1 hunk; the semantic delta
+  EXACTLY -ldc_w "String 1" / +ldc_w "String 0" + the equals-branch
+  inversion ifne/iconst_1/goto/iconst_0; the nested
+  CeHooks$1/CeHooks$ElMirror byte-diffs are cp-layout only — javap
+  identical; CeHooks.class the only REAL change); yaml.safe_load + the
+  b49 proof 10 OK + bash -n EXIT=0; the belt sims 6/6 (b53 16/0, b39
+  8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0); cargo module dual
+  profile (test debug 8 passed 0 failed + build --release 19.3s, the
+  CRUSSTY c315a1b rebuild, PAPER_JAR on the paperclip-extracted
+  mojang-mapped jar, JAVA_HOME the JDK25) EXIT=0 — the comment-only
+  Rust diff got the FULL Rust proof per the flip doctrine. NEXT:
+  dispatch flight 118 on this head (the same six-argument recipe false
+  false false true true true), expected shapes: the legs reproduce the
+  flight-117 shapes with the roster armed via the UNSET default (spr=
+  armed=1 from the flip, the env echo WITHOUT the roster var), the gate
+  PASS 5/5 expected.

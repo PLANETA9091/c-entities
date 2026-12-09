@@ -5884,9 +5884,10 @@ fn patch_entity_list_inner(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// wave15.4 (b53): the EntityList roster mirror — the triple prefix weave
 /// (add/remove/clear), ALL OR NOTHING (the mirror is only sound when every
-/// mutator is probed). Gated on the Java-side CE_SPAWNER_ROSTER read
-/// (EL_ROSTER_ON) — the shipped default stays vanilla (no unflighted
-/// serving: the b35 lesson); the flight arms via EXTRA_ENV.
+/// mutator is probed). Gated on the Java-side EL_ROSTER_ON read — the
+/// b62 FLIP: the shipped default ARMS the weave (the var unset = armed,
+/// the flight-117 verdict); CE_SPAWNER_ROSTER=0 declines (vanilla kept,
+/// the exact pre-b53 shape).
 fn precompute_entity_list(loader: jni::jobject) {
     if read_java_flag("EL_ROSTER_ON") != Some(true) {
         EL_DECLINED.store(true, Ordering::Release);
