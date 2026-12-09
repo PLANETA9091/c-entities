@@ -17372,8 +17372,44 @@ public final class CeHooks {
         }
         rosterWalks++;
         rosterMobs += n;
+        // THE SERVE COPY (the flight-115 RED, run 48141739480 head 7a5f171e,
+        // r1 mobs-25k ON leg 8 — the FOURTH roster NPE, the same
+        // "Cannot invoke Entity.getType() because <parameter8> is null" at
+        // spServeEntity$(CeHooks.java:17411) from rosterWalk$(17376) — the
+        // b59 ThreadLocal isolation did NOT hold). THE HONEST HUNT: the
+        // deployed class is md5-exact the b59 source compile (the carved
+        // libcentities_module.so bytes == javac), and the single-walk
+        // bytecode is airtight — the snapshot under the list monitor writes
+        // buf[0..n-1] all non-null (the null-slot guard precedes every
+        // store), the serve loop reads the LOCAL, and the ONLY null-writer
+        // (the post-serve Arrays.fill) runs after it on the same frame —
+        // cross-thread nulling is closed by the ThreadLocal (get/set are
+        // per-thread by definition; the grow publishes to the SAME thread
+        // only). A null buf[i] is therefore UNCONSTRUCTIBLE in one
+        // sequential walk — the crash PROVES a SECOND walk ran against the
+        // SAME array while this walk served: a REENTRANT walk on THIS
+        // thread. The serve chain can nest createState (the vanilla lambda
+        // per entity: the environment-attribute read, the cap calculator,
+        // the player-mob-type map — vanilla survives any nesting on its own
+        // FRESH locals); a CACHED per-thread scratch turns that nesting into
+        // corruption — the nested walk's snapshot overwrites the slots from
+        // index 0 and its post-serve fill NULLS them while the outer serve
+        // loop is still reading. THE FIX: the serve reads a per-walk PRIVATE
+        // copy (Arrays.copyOf(buf, n)) — nothing cached, nothing shared,
+        // immune to reentrancy AND to cross-thread aliasing alike; the
+        // ThreadLocal scratch stays for the snapshot (the grow discipline —
+        // the copy source), the fill stays on the scratch. THE COST IS THE
+        // VANILLA-EXACT CLASS: vanilla's getAll COPIES the whole
+        // accessibleEntities array per createState; the copy here is the
+        // candidate subsequence — strictly smaller, one alloc per
+        // candidate-bearing walk. n=0 walks (every items leg, every warmup
+        // tick) never allocate — the items shape is byte-identical.
+        Entity[] serve = buf;
+        if (n > 0) {
+            serve = java.util.Arrays.copyOf(buf, n);
+        }
         for (int i = 0; i < n; i++) {
-            spServeEntity$(level, getter, cap, countEntities, countAll, pot, map, buf[i]);
+            spServeEntity$(level, getter, cap, countEntities, countAll, pot, map, serve[i]);
         }
         java.util.Arrays.fill(buf, 0, Math.min(n, buf.length), null); // no stale refs
         try {

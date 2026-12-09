@@ -8723,3 +8723,72 @@ stays vanilla until this flight's verdict)
   through the concurrency-safe path — expect walks>0, mobs>0 (the
   candidate cumulative ~25K×walks), drift 0, armed 1, the gate PASS 5/5
   expected, the items row the likely win.
+
+- Addendum 91 (flight-115 read — the FOURTH roster RED — the reentrancy
+  finding: the serve copy — run 48141739480 head 7a5f171e attempt 1,
+  recipe false false false true true true, dispatch 2026-12-08T19:24:48Z):
+  the run died on leg 8 (r1 mobs-25k ON, the first candidate-bearing leg,
+  the SAME leg class as flights 113/114) ~30s after the leg start:
+  ARMED 19:53:45, hooks@T58 19:53:46 (spr=26/0/0/148/1 — walks 26, mobs 0,
+  drift 0, armed 1, the pre-spawn shape), the 25K spawn wave ran, the bot
+  kicked 19:53:52, the tick threw 19:53:53, FATAL line 4073 "no baseline.json
+  (timeout or crash)". THE STACK: NPE "Cannot invoke Entity.getType()
+  because <parameter8> is null" (the JVM's 1-based parameter naming, verified
+  by the local javac/java experiment — parameter8 == the 8th param == ent) at
+  spServeEntity$(CeHooks.java:17411) from rosterWalk$(CeHooks.java:17376)
+  from spawnerCreateState$(CeHooks.java:16950) from NaturalSpawner.createState
+  from ServerChunkCache.tickChunks:567/524 — the b59 ThreadLocal isolation did
+  NOT hold. THE CLEAN PART: legs 1-7 benched clean (the three items-100k ON
+  legs' final shapes spr=913/0/0/1961/1, 819/0/0/1755/1, 923/0/0/1951/1 —
+  walks 819-923, drift 0, armed 1, lastErr= EMPTY; the OFF legs never load
+  the module — the hooks@ stream is ON-leg-only), the shutdown-time
+  ActivationRange retransform INVALID_CLASS rc=-5 is the post-crash reweave
+  noise, not the cause. THE HONEST HUNT (superseding the flight-114
+  cross-region hypothesis): (1) the deployed class is md5-EXACT the b59
+  source compile — the libcentities_module.so carved CeHooks.class bytes ==
+  javac b59 (7b16e8fc138caebbfd390984c6744fc9 both) — no weave/stale-build
+  skew; (2) the single-walk bytecode is airtight: the snapshot under the list
+  monitor writes buf[0..n-1] all non-null (the null-slot guard precedes every
+  store), the serve loop reads the LOCAL, the ONLY null-writer (the
+  post-serve Arrays.fill) runs after it on the same frame; (3) cross-thread
+  nulling is closed by java.lang.ThreadLocal (get/set per-thread by
+  definition — the grow publishes to the SAME thread only); (4) the same
+  thread cannot interleave two executions without reentry. CONCLUSION: a
+  null buf[i] is UNCONSTRUCTIBLE in one sequential walk — the crash PROVES a
+  SECOND walk ran against the SAME array while this walk served: a
+  REENTRANT walk on THIS thread. The serve chain can nest createState (the
+  per-entity vanilla lambda: the environment-attribute read, the cap
+  calculator, the player-mob-type map — vanilla survives any nesting on its
+  own FRESH locals); a CACHED per-thread scratch turns that nesting into
+  corruption — the nested walk's snapshot overwrites the slots from index 0
+  and its post-serve fill NULLS them while the outer serve loop is still
+  reading (the NPE). The mechanism explains the leg selectivity too (items
+  legs n=0 per walk — the serve loop never runs, no window; mobs legs ~25K
+  candidates — the serve loop runs ~25K served entities per walk — a huge
+  window) and both earlier crashes (the flight-113 "torn backfill commit"
+  and the flight-114 "cross-region buffer race" hypotheses were each
+  plausible but unproven — the scratch-reuse mechanism is the only one that
+  survives the md5 proof). THE FIX (b60): THE SERVE COPY — the serve reads a
+  per-walk PRIVATE copy (Entity[] serve = buf; if (n > 0) serve =
+  Arrays.copyOf(buf, n)) — nothing cached, nothing shared, immune to
+  reentrancy AND to cross-thread aliasing alike; the ThreadLocal scratch
+  stays for the snapshot (the grow discipline — the copy source), the fill
+  stays on the scratch. THE COST IS THE VANILLA-EXACT CLASS: vanilla's getAll
+  COPIES the whole accessibleEntities array per createState; the copy here is
+  the candidate subsequence — strictly smaller, one alloc per
+  candidate-bearing walk; n=0 walks never allocate — the items shape is
+  byte-identical. The null-under-bit freeze doctrine (the b57 guard), the
+  atomic backfill, EL_OFF — ALL UNTOUCHED. PROOFS: javac EXIT=0 both trees
+  (out59/out60; the jdk rebuilt foreground from work/jdk25.tgz after the
+  recycle), the javap-exact mnemonic diff b59->b60: 398 methods 0 added 0
+  removed EXACTLY 1 changed (rosterWalk$ 1 hunk = the guarded serve copy —
+  aload/astore/iload/ifle/aload/iload/invokestatic/checkcast/astore),
+  yaml.safe_load + the b49 proof 10 OK + bash -n EXIT=0, the belt sims 6/6
+  (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0); cargo NOT run
+  locally (the diff proves Java-only — zero Rust surface; push CI re-runs
+  module/parity/e2e). THE NUMBERING: the flip defers to b61 — it rides the
+  flight-116 verdict. NEXT: dispatch flight 116 on this head (the same
+  six-argument recipe false false false true true true), expected shapes:
+  the items legs reproduce (walks ~724-938, drift 0, armed 1), the mobs legs
+  serve through the alias-proof path (walks>0, the candidate cumulative
+  ~25K×walks, drift 0, armed 1), the gate PASS 5/5 expected.
