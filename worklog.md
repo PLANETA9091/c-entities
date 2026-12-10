@@ -8941,3 +8941,70 @@ stays vanilla until this flight's verdict)
   flight-117 shapes with the roster armed via the UNSET default (spr=
   armed=1 from the flip, the env echo WITHOUT the roster var), the gate
   PASS 5/5 expected.
+
+- Addendum 94 (flight-118 read — the SEVENTH roster flight, THE SECOND
+  ROSTER PASS — the b62 shipped-default flip verified in flight: the
+  unset path arms the weave, run 48371688156 head 89fb4bbd attempt 1,
+  recipe false false false true true true, dispatch 2026-12-09T18:15:55Z,
+  completed 20:45:46Z (2h30m — the longest gate flight of the series,
+  f117 1h51m), read by the fresh-sandbox session: the recycle took the
+  clone and the jdk dirs again (the lazy-sync wait-then-check discipline
+  held, no blind rebuild, the clone re-made and origin/main verified
+  89fb4bbd before any judgment)): THE GATE PASS 5/5 — items 95.69→22.67
+  ratio 0.237, mobs 782.08→32.66 ratio 0.042, mixed 3722.36→72.59 ratio
+  0.019, spread 479.20→39.78 ratio 0.083, despawn 96.08→16.70 ratio
+  0.174 + pop off=10014 on=10015 delta=1 OK — every ratio in the
+  f110/f111/f117 armed family noise band (items 0.261/0.221/0.223, mobs
+  0.041/0.048/0.051, mixed 0.024/0.030/0.031, spread 0.089/0.094/0.096,
+  despawn 0.166/0.153/0.176), the items row the expected roster win, no
+  ON-INIT-FAIL; THE BELT ALL CLEAN (13 ON legs mode=armed), the FATAL
+  literals 41 = the setup-echo exactly (all 41 lines above the first
+  pair marker — the L488-L876 setup region, 0 runtime), the OFF legs
+  hooks@=none (the module never loads there — the env=[ ] pairing
+  honest in BOTH directions: same unset env, different weave presence),
+  every ON snapshot active=true desync=0; THE FLIP VERIFIED IN FLIGHT
+  (the whole point of this flight): the log carries ZERO
+  CE_SPAWNER_ROSTER mentions — the pair markers print env=[ ] (the yml
+  RENV unset, the b62 edit) and yet EVERY ON leg's spr= tail reads
+  armed=1 — the UNSET default arms the weave (EL_ROSTER_ON =
+  !"0".equals(getenv) reads true on the null env), the shipped behavior
+  verified the honest way (the b26 pattern: the var NOT set at all =
+  the shipped behavior); THE SECOND CONSECUTIVE LIVE CANDIDATE-BEARING
+  FLIGHT (the b61 grow-proof regime holds on the unset path too): the
+  mobs-25k ON legs SURVIVED — walks 810/821/824, the rosterMobs
+  cumulative 14,320,959 / 14,600,670 / 14,671,909 (~17.7-17.8K
+  candidates served per walk — the ~25K×walks order, f117 ~17.9K),
+  drift 0 and armed 1 in EVERY snapshot, NO NPE, no crash-report, no
+  freeze (flags: none on every leg — no rosterFails, no lastError, no
+  rosterVanilla, no spSkipped); the other candidate-bearing legs lived
+  too: mixed walks 765 mobs 7,824,495; spread walks 915-929 mobs
+  7,692,016-7,844,308; despawn walks 1020-1118 mobs 7,813,947-8,801,901;
+  items legs walks 812-919 mobs 0 drift 0 armed 1 (the band ~724-941 —
+  the same regime); THE SERVE SHARE 31.47-32.32% (walks/raw-total per
+  leg — the ~32% b57-era share reproduced on the unset path, f117
+  32.44-32.74%); the raw= pricing per leg fired 70.1-74.5%, arenaOff
+  4.3-7.7%, quietOff 0.5-1.6%, sizeMin 91.5-95.0% (the flight-111 armed
+  regime), raw total == ttl[0] on every leg (13/13), the tbR queue recon
+  queued==quiet+bulk on every warmup-fired leg (mobs r1 61==61, spread
+  14/8/6), tbSit items 0.0%, mobs 11.6-13.5% (f110 11.2-13.2%), mixed
+  4.3% (f110 4.7%), spread 64.2-65.1% (f110 64.0-64.9%), despawn
+  49.4-52.9% (f110 49.8-50.6%); THE VERDICT: PASS — THE SHIPPED DEFAULT
+  IS LIVE: the roster weave ships ON with NO env var (unset = armed,
+  CE_SPAWNER_ROSTER=0 = the opt-out), the shipped jar = the full
+  verified stack (the b51 trio + the b62 roster) with the per-flag
+  opt-outs — the summer server eats everything graded with zero
+  configuration, two consecutive flights (f117 the env=1 proof, f118
+  the unset proof) carry the candidate-bearing legs whole. NEXT: the
+  pre-named surface queue is EMPTY — the addendum-85 architecture item
+  (the roster) was the last named cut and it is now shipped and
+  flight-verified twice; the audit's remaining not-cuttable roster
+  stands (the walk prefix, the boundary pos writeback, the fastQuery
+  funnel); the next wave per the standing order = the flight-118 JFR
+  mine (the ab-paired-results artifact 16333801035 carries the per-leg
+  JFR dumps — the freshest profile of the FULLY-SHIPPED stack): the top
+  hot frames ON vs OFF, the residual map (the ~68% raw-loop transitions
+  outside the ~32% roster serve share — the b49 cohort guard leaves:
+  the small-population steady state + the spawn warmup), the next
+  javap-exact zero-output-difference surface name or the honest floor
+  certification — any new cut rides its own flight after the full
+  proof battery.
