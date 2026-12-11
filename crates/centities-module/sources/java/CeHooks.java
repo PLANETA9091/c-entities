@@ -11465,7 +11465,21 @@ public final class CeHooks {
     /** Below this population the raw walk is cheaper (the bitset walk's
      *  fixed word scan); the parity legs (mobs 2500) stay above it. */
     public static final int TL_MIRROR_MIN = 2048;
-    private static final int TL_MIRROR_CAP = 1 << 19;
+    // b69: the 2^19 cap VETOED the mirror at the 1M scale — the f121
+    // roster (live 707K) exceeded 512K rows: the warmup adds filled the
+    // mirror, the grow refused, the add prefix left the count gate short
+    // (mN < live), and the first gate-passing backfill could not append
+    // -> TL_MIRROR_OK=false "raw forever". Every walk re-read the raw
+    // 1.0M-slot moonrise array (the ~30% dead slots + the 8MB cache-miss
+    // regime — the W2 wall's 1M shape, addendum 96). 2^21 rows = 2.09M
+    // holds the 1M roster with headroom; the grow doubles there once
+    // (~42MB worst case on the 8GB heap: 16MB refs + 8MB WV_LIST + 10MB
+    // roster ids/type + 8MB verd — the 90% edge has room, GC pauses ZERO
+    // per the f120 profile). The five-row default gate is UNTOUCHED:
+    // every shipped row stays below the old 2^19. The equality verdict +
+    // the TLO dual-hash + the belt drift veto exactly as before — only
+    // the size class changes.
+    private static final int TL_MIRROR_CAP = 1 << 21;
     private static volatile Entity[] TL_MIRROR = new Entity[1 << 18];
     private static volatile long[] TL_MIRROR_ALIVE = new long[1 << 12];
     // L187 — the TL roster: per-position id + type parallel to TL_MIRROR,
