@@ -32,12 +32,16 @@ on:
         description: "true = the b42 wave15.1 slice-3 native tracker batch arms on BOTH legs: CE_TBATCH=1 via the EXTRA_ENV slot (the L174 pass's quiet bumps + the bulk arm leave the server thread; the sv dirty-true slots and the SIT arm stay Java; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the shipped serial tracker pass"
         required: false
         default: 'false'
+      scenarios:
+        description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
+        required: false
+        default: 'items-100k mobs-25k mixed-150k spread-100k mobs-despawn-10k'
 
 permissions:
   contents: read
 
 env:
-  SCENARIOS: items-100k mobs-25k mixed-150k spread-100k mobs-despawn-10k
+  SCENARIOS: ${{ inputs.scenarios }}
   REPEATS: '3'
   MEASURE: '400'
   GATE_MARGIN: '1.05'
@@ -45,7 +49,7 @@ env:
 jobs:
   paired:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 480
     steps:
       - uses: actions/checkout@v4
       - name: Checkout CRUSSTY (runtime + sdk path deps live at repo-parent)
@@ -126,12 +130,32 @@ jobs:
               # era). The honest production ratio needs the production config.
               mixed-150k)  SCALE=150000; ITEMS=0.7; STANDS=0.2; AREA=0; REPS=1; DESP=0; MOBW=1;;
               spread-100k) SCALE=100000; ITEMS=0.6; STANDS=0.2; AREA=600; REPS=3; DESP=0; MOBW=1;;
+              # the 1M directive (the user's order 2026-12-10: even a
+              # million player-loaded entities must feel good): the mixed
+              # recipe x6.67 spread over the full simulation radius —
+              # AREA=300 keeps every spawn inside the ticking chunks
+              # (simulation-distance 10 = +-160 blocks) while the stream
+              # load stays the handled 100K-class shape (the spigot.yml
+              # 48-block tracking lesson: only the inner ~10% is tracked,
+              # the runner OOM wall stays behind us); single rep + the
+              # 60-tick window price the row inside the job budget (the
+              # OFF leg's ~25s/tick estimate: fill ~1.5-2h + warmup ~40m
+              # + measure ~25m, the 4h leg timeout covers it).
+              mixed-1m)    SCALE=1000000; ITEMS=0.7; STANDS=0.2; AREA=300; REPS=1; DESP=0; MOBW=1;;
             esac
+            # per-row leg budgets (the 1M row needs the longer legs; the
+            # heap stays 8G on every row — the identical argv pairing rule)
+            RTO='3000'
+            if [ "$SC" = "mixed-1m" ]; then RTO='14400'; fi
             # mixed-150k on a 2-vCPU runner: fill ~18m + warmup ~9m
             # (about 5.7 s/tick observed) — a 600-tick window does not
             # fit the budget; 300 ticks keep the gate meaningful.
             MEAS="$MEASURE"
             if [ "$SC" = "mixed-150k" ]; then MEAS='300'; fi
+            # the 1M row: the OFF leg's ~25s/tick makes the 400-tick
+            # window a ~2.8h measure alone; 60 ticks keep the median
+            # honest inside the budget.
+            if [ "$SC" = "mixed-1m" ]; then MEAS='60'; fi
             # the soft band's noAction>600 gate needs >600 live ticks before
             # the 1/800 rolls start firing inside the measure window
             if [ "$SC" = "mobs-despawn-10k" ]; then MEAS='600'; fi
@@ -218,7 +242,7 @@ jobs:
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
-                MEASURE_TICKS="$MEAS" RUN_TIMEOUT='3000' XMX='8G' \
+                MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' \
                 EXTRA_JVM="$EJVM" \
                 EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV" \
                 MODULE="$M" \

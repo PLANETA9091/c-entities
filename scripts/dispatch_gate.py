@@ -28,11 +28,16 @@ wl = sys.argv[5] if len(sys.argv) > 5 else 'false'
 # workflow's tbBatch input — the L174 pass's quiet bumps + the bulk arm on
 # the rayon pool; default false = shipped serial shape).
 tb = sys.argv[6] if len(sys.argv) > 6 else 'false'
+# b64: the scenario list override (the workflow's scenarios input; the
+# default empty string = the workflow's own five-row default — the 1M
+# flight passes 'mixed-1m' alone).
+sc = sys.argv[7] if len(sys.argv) > 7 else ''
+scin = '' if not sc else ',"scenarios":"' + sc + '"'
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
     data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct
           + '","pfcCache":"' + pfc + '","qSweep":"' + qs
-          + '","wvList":"' + wl + '","tbBatch":"' + tb + '"}}').encode(),
+          + '","wvList":"' + wl + '","tbBatch":"' + tb + '"' + scin + '}}').encode(),
     headers={'Authorization': f'Bearer {token()}',
              'Accept': 'application/vnd.github+json',
              'Content-Type': 'application/json'},
@@ -40,4 +45,4 @@ req = urllib.request.Request(
 r = urllib.request.urlopen(req, timeout=60)
 print('dispatch status:', r.status, '(204 = accepted) ppPorts=' + pp
       + ' ctWindow=' + ct + ' pfcCache=' + pfc + ' qSweep=' + qs
-      + ' wvList=' + wl + ' tbBatch=' + tb)
+      + ' wvList=' + wl + ' tbBatch=' + tb + ' scenarios=' + (sc or 'default'))
