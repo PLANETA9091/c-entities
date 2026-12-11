@@ -9223,3 +9223,126 @@ b67 = this addendum (the wall map) pushes; b68 = the packed flush batch
 develops with the full battery and dispatches flight 122
 (scenarios=mixed-1m); the JFR seam study (jfr_seams/jfr_above on the
 f120 rec.jfr) names the native share before the arena-density cut.
+
+## Addendum 97 — 2026-12-11: the flight-121 read (the clean 1M ratio on
+## b66) + b68 = THE PACKED FLUSH BATCH (the W1 cut, developed and shipped)
+
+THE FLIGHT-121 READ (run 48755079466, head f36bb7d4 = b66, attempt 1,
+dispatch 2026-12-11T09:32:43Z, completed 11:09:20Z, 1h36m, recipe false
+false true false false false, scenarios=mixed-1m, jfr=false): **THE GATE
+PASS 1/1** — the b66 gate-wiring fix VERIFIED IN FLIGHT: the gate step's
+env echo reads SCENARIOS: mixed-1m (all 5 echoes), the gate EVALUATED the
+mixed-1m row and printed
+  mixed-1m  [10618.8]  [2174.4]  med-off 10618.81  med-on 2174.45  ratio 0.205  PASS
+  AB-PAIRED-GATE: PASS
+(no pop suffix — the pop check is despawn-scenarios-only by design, the
+L515 POP_TOL block; the population equality still holds in the data:
+the last samples read entities off=688,814 on=705,536, the delta is the
+item-age/despawn-timing noise the non-desp rows never gate on).
+
+THE ABSOLUTE NUMBERS (the clean profile, no JFR tax): OFF vanilla p50
+10,477.42 / p90 11,933.46 / p99 13,372.96 / max 14,245.44, mean
+10,618.81, TPS 0.1 — the vanilla 1M wall reproduces (f119: 10,963.56 —
+the run-to-run noise band ~4%); ON shipped-stack p50 1,878.70 / p90
+3,754.93 / p99 5,452.44 / max 5,514.51, mean 2,174.45, TPS 0.5. The p50
+ratio 0.179 = 5.6x faster than vanilla; the mean ratio 0.205 (the gate
+verdict). The ON tick array shows the settling shape: the first 13
+measure ticks carry the 3.7-5.5s transient (the post-warmup settle),
+then 900-1,600ms, then the 1.0-2.9s band — the mean (2,174) rides the
+transient, the p50 (1,878) is the honest median. The f119 ON mean was
+1,732.68 (p50 1,575.44): the single-REPS run-to-run variance at 1M is
++25% on the mean — the 1M regime is HUGE and noisy; the ratio verdicts
+(in-pair) stay the honest signal. THE VERDICT vs the plank: 1,878 p50 >
+500 = NOT kaiF yet; the superlinearity vs the linear estimate (484)
+stands x3.9 — the cuts follow the named walls (addendum 96).
+
+THE BELT AT 1M (flight 121, all clean): armed=1 drift=0 desync=0
+regrow=0 disabled=0 in EVERY snapshot, active=true lastErr= empty, NO
+NPE no crash-report; measure-open spr=539/23,369,114/0/1,201/1 (the
+f119 43,361/walk shape reproduced: 23.37M candidates); raw= firing
+1,307/1,800 = 72.6% (the 69.6-74.5 band); flush=437,623 drains /
+61,945,034 entries at measure-open = ~141.5 entries/drain (the W1
+small-batch shape exactly); tb= 151,152,336/27,119,004/124,033,332 (the
+~132M flushed-batch scale); the wv cohort-scan 4th slot 172,168,570 at
+measure-open -> 187,566,240 by T658 (the f119 188.8M shape — the W6
+superlinear suspect reproduces); bigboxPass=13/478,457; heaps OFF
+6,939/8,192 ON 7,398/8,192 (the ~90% edge, GC pauses ZERO both legs per
+the f120 profile). The FATAL literals 0 in both leg server.logs (the
+39/41 setup-echo lives in the CI job log, never the server log). The
+OFF leg exited CLEAN this time (no shutdown kernel-OOM — the f119 kill
+was timing luck, as the f120 read already ruled).
+
+THE B68 CUT = THE PACKED FLUSH BATCH (the W1 wall from the flight-120
+JFR: flushUpTo 6.34% self across 10 lines + batchUpsert 8.39% caller
+share + itemTickFlush:10625 1.39%): the pending probe batch's 9-array
+SoA (B_IDS/B_BOX/B_PF/B_PXZ/B_DV/B_VID/B_SY/B_SEQ/B_POS + the 9-array
+S_* scratch) becomes 2 PACKED arrays with a per-entry stride:
+  IDS[i*4+0] = the packed id long ([remove:1][neutral:62][world:16][id:32])
+  IDS[i*4+1] = (pf << 32) | (vid & 0xFFFFFFFF)   (the L12 push state)
+  IDS[i*4+2] = (sy << 32) | (seq & 0xFFFFFFFF)   (the L37 parity stamps)
+  IDS[i*4+3] = pos                               (the L119 drain stamp)
+  BOX[i*11+0..5] = the AABB; +6..7 = pxz; +8..10 = dv
+THE THREE PRICE STRUCTURES THE PACKING KILLS:
+  (1) the flushUpTo partition: every pass touched 9 scattered arrays
+      (~20 stores/entry/pass) -> 2 intrinsic contiguous arraycopies per
+      entry (4 longs + 11 doubles = 120B contiguous); the copy-back —
+      the JFR's 2.47% copy-back lines (3680/3682/3683/3685) — becomes 2
+      BULK arraycopies (the kept entries sit CONTIGUOUSLY at
+      s[drainN..bN) after the gather; arraycopy handles the overlap).
+      flushUpTo's bytecode: 458 -> 135 lines.
+  (2) the JNI crossing: 11 array arguments -> 4 (ids, boxes, dbIds,
+      dbDv); the Rust n_flush region-copied 8 arrays into 8 FRESH
+      per-drain Vecs -> 2 region reads into 2 Vecs.
+  (3) the query wire (queryNative/queryNative2): 4 batch arrays -> 2
+      (the sy/seq stamps live inside the packed id row; the L114
+      sanitizer + the apply loop unpack them).
+THE EXACTNESS CONTRACT (zero output difference): every field semantic
+unchanged — the id long raw, the doubles raw in the float row (no bit
+conversions anywhere), the int packing recovers exactly (pf/sy from the
+high 32 bits as i32, vid/seq from the low 32 bits as i32 — the sign
+extension shapes match the b67 `seq_buf[i] as i64`); the stable
+partition keeps the batched order for BOTH subsets (the arraycopy
+semantics); the pending-batch readers (the row-path home computation,
+the AFTER-scanner box comparison, the PQ_BOX copy, the MSP debug dump,
+mergeScanNative's 3 direct B_IDS reads — the parser-lump accounting
+proved all three) ride the same strides. The flush()/keep==0 direct
+path, the DRAIN_CAP/SOFT_CAP ladder, the drainCursor contract, the db
+(delta-only) batch — byte-for-byte the b67 semantics.
+PROOFS (the full battery): javac EXIT=0 BOTH trees (out67 = the
+a52b1737 baseline source from git, out68 = the packed tree; --release
+17 against the mojang-mapped paper-26.3 jar + the paperboot libraries —
+the jdk rebuilt foreground from work/jdk25.tgz, the paperclip boot
+extracted the mojang-mapped jar fresh); the javap-exact mnemonic diff
+(b53/b61/b62 methodology, #N/#T/offset/exception-table normalized):
+395 methods BOTH sides, ADDED 3 / REMOVED 3 = EXACTLY the 3 packed-wire
+native declarations (queryNative, queryNative2, nativeFlush — every
+removed heading still carries int[], every added heading none), CHANGED
+9 buckets ALL ACCOUNTED: lambda$static$0 (the clinit lump — the array
+allocs 14 -> 4: 262,144 longs = 65536x4, 720,896 doubles = 65536x11),
+aiRun (the targeting queryNative call site + the lookupswitch table
+shift), fastQuery (4 call sites -8 lines), rowQuery (the pending-scan
+strides), batchRemove/batchUpsert/flush/flushUpTo (the machinery),
+mergeScanNative (the parser lump carries the MSP dump's 3 B_IDS[k*4]
+reads); every nested class javap-identical (10 cp-layout-only byte
+diffs); cargo test 18/18 (the 15 unit + the JNI-wire parity guard
+registered_natives_match_compiled_ce_hooks — the test's own KEEP-IN-SYNC
+table updated in the same commit, the descriptor drift would fail
+RegisterNatives all-or-nothing in CI boot — + the 2 fixture suites),
+cargo build --release Finished 18.44s; yaml.safe_load OK; the belt sims
+6/6 GREEN (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0 —
+the yml untouched). The sandbox recycle recovery this session: the full
+ritual (the lazy-sync wait, the clone re-pull, the jdk extraction, the
+crussty clone, the fresh CARGO_HOME — the restored registry cache was
+corrupt: "failed to find rayon in path source", the paperclip boot for
+the mojang-mapped jar).
+
+NEXT: dispatch TWO flights on this head in parallel (the b65/b66
+pattern): flight 122 = the five-row default gate (the 150k-scale
+regression verification — the shipped-default shape every cut must
+hold) and flight 123 = scenarios=mixed-1m jfr=true (the W1 cut's 1M
+effect + the fresh wall profile for the b69 naming); the reads grade
+the belt + the ratios; the b69 queue: (2) the raw-walk mirror routing
+(~2%, the TLO/drift instruments exist), (3) the arena merge-density
+bound (the Rust study — jfr_seams/jfr_above on the f120 rec.jfr names
+the native share), (4) the moonrise indexOf interpose; the W2/W3/W4
+residuals re-profile after the W1 cut lands.

@@ -5015,7 +5015,7 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     }
     push!(
         "queryNative",
-        "(IDDDDDD[JI[J[D[I[I)I",
+        "(IDDDDDD[JI[J[D)I",
         n_query
             as extern "system" fn(
                 *mut jni::JNIEnv,
@@ -5031,13 +5031,11 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
                 i32,
                 jni::jlongArray,
                 jni::jdoubleArray,
-                jni::jintArray,
-                jni::jintArray,
             ) -> i32
     );
     push!(
         "queryNative2",
-        "(IDDDDDDI[J[D[I[I)I",
+        "(IDDDDDDI[J[D)I",
         n_query2
             as extern "system" fn(
                 *mut jni::JNIEnv,
@@ -5052,8 +5050,6 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
                 i32,
                 jni::jlongArray,
                 jni::jdoubleArray,
-                jni::jintArray,
-                jni::jintArray,
             ) -> i32
     );
     push!(
@@ -5063,7 +5059,7 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     );
     push!(
         "nativeFlush",
-        "(I[J[D[I[D[D[I[I[II[J[D)V",
+        "(I[J[DI[J[D)V",
         n_flush
             as extern "system" fn(
                 *mut jni::JNIEnv,
@@ -5071,12 +5067,6 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
                 i32,
                 jni::jlongArray,
                 jni::jdoubleArray,
-                jni::jintArray,
-                jni::jdoubleArray,
-                jni::jdoubleArray,
-                jni::jintArray,
-                jni::jintArray,
-                jni::jintArray,
                 i32,
                 jni::jlongArray,
                 jni::jdoubleArray,
@@ -6777,8 +6767,6 @@ unsafe fn locked_flush_query(
     bn: usize,
     batch_ids: jni::jlongArray,
     batch_boxes: jni::jdoubleArray,
-    batch_sy: jni::jintArray,
-    batch_seq: jni::jintArray,
     out: &mut Vec<i64>,
 ) -> bool { let _site_guard = centities_core::SiteGuard::enter(8); 
     let mut g = match INDEX.lock() {
@@ -6841,22 +6829,23 @@ unsafe fn locked_flush_query(
         BIDBUF.with(|b| {
             let mut b = b.borrow_mut();
             b.clear();
-            b.resize(bn, 0);
-            e.get_long_array_region(batch_ids, 0, bn as i32, &mut b);
-            let mut syb: Vec<i32> = Vec::with_capacity(bn);
-            let mut seqb: Vec<i32> = Vec::with_capacity(bn);
-            syb.resize(bn, 0);
-            seqb.resize(bn, 0);
-            e.get_int_array_region(batch_sy, 0, bn as i32, &mut syb);
-            e.get_int_array_region(batch_seq, 0, bn as i32, &mut seqb);
+            b.resize(bn * 4, 0);
+            e.get_long_array_region(batch_ids, 0, (bn * 4) as i32, &mut b);
             BBOXBUF.with(|bx| {
                 let mut bx = bx.borrow_mut();
                 bx.clear();
-                bx.resize(bn * 6, 0.0);
-                jni_get_double_array_region(e, batch_boxes, 0, (bn * 6) as i32, &mut bx);
-                for (i, l) in b.iter().enumerate() {
-                    if *l < 0 {
-                        let ev = st.idx.remove(*l & 0xFFFF_FFFF);
+                bx.resize(bn * 11, 0.0);
+                jni_get_double_array_region(e, batch_boxes, 0, (bn * 11) as i32, &mut bx);
+                // b68 packed strides: b[i*4+0] = the id long, +1 = pf:vid
+                // (the push state — not used by the index apply), +2 =
+                // (sy << 32) | (seq & 0xFFFFFFFF); bx[i*11..i*11+6] = the
+                // box. Unpack matches the b67 per-field semantics exactly:
+                // sy = high 32 bits as i32, seq = low 32 bits as i32 (then
+                // sign-extended to i64 — the b67 `seqb[i] as i64` shape).
+                for i in 0..bn {
+                    let l = b[i * 4];
+                    if l < 0 {
+                        let ev = st.idx.remove(l & 0xFFFF_FFFF);
                         st.note_remove(ev);
                     } else {
                         // L114 ENTRY SANITIZER: the CI legs fed the index
@@ -6871,7 +6860,7 @@ unsafe fn locked_flush_query(
                         // Vanilla boxes are finite, min<=max, and (for any
                         // mob/item/stand) <= 64 blocks per axis; everything
                         // else is dropped with a counter.
-                        let o = i * 6;
+                        let o = i * 11;
                         let x0 = bx[o];
                         let y0 = bx[o + 1];
                         let z0 = bx[o + 2];
@@ -6894,12 +6883,15 @@ unsafe fn locked_flush_query(
                             BAD_BATCH.fetch_add(1, Ordering::Relaxed);
                             continue;
                         }
+                        let pk = b[i * 4 + 2];
+                        let sy = (pk >> 32) as i32;
+                        let seq = pk as i32;
                         let ev = st.idx.upsert_ord(
-                            *l & 0xFFFF_FFFF,
-                            ((*l >> 32) & 0xFFFF) as u16,
+                            l & 0xFFFF_FFFF,
+                            ((l >> 32) & 0xFFFF) as u16,
                             &centities_core::Aabb::new(x0, y0, z0, x1, y1, z1),
-                            syb[i],
-                            seqb[i] as i64,
+                            sy,
+                            seq as i64,
                         );
                         // L119-DIAG: per-id upsert trace (CE_UPT_TRACE=<id>) —
                         // which boxes reach the index and in what order.
@@ -6910,10 +6902,10 @@ unsafe fn locked_flush_query(
                                 .and_then(|v| v.parse::<i64>().ok())
                                 .unwrap_or(-1)
                         });
-                        if ut == (*l & 0xFFFF_FFFF) {
+                        if ut == (l & 0xFFFF_FFFF) {
                             cplug_sdk::log::info(&format!(
                                 "[ce] UPT id={} box=({:.4},{:.4},{:.4})..({:.4},{:.4},{:.4}) sy={} seq={} ev={:?}",
-                                *l & 0xFFFF_FFFF, x0, y0, z0, x1, y1, z1, syb[i], seqb[i], ev
+                                l & 0xFFFF_FFFF, x0, y0, z0, x1, y1, z1, sy, seq, ev
                             ));
                         }
                         st.note_upsert(ev);
@@ -6960,8 +6952,6 @@ pub extern "system" fn n_query(
     batch_n: i32,
     batch_ids: jni::jlongArray,
     batch_boxes: jni::jdoubleArray,
-    batch_sy: jni::jintArray,
-    batch_seq: jni::jintArray,
 ) -> i32 { let _site_guard = centities_core::SiteGuard::enter(3); 
     // FLUSH-MERGED QUERY (iteration 3): the caller's pending probe batch is
     // applied under the SAME lock acquisition right before the query — one
@@ -6987,8 +6977,6 @@ pub extern "system" fn n_query(
                     bn,
                     batch_ids,
                     batch_boxes,
-                    batch_sy,
-                    batch_seq,
                     &mut q,
                 ) {
                     Some(q.len() as i32)
@@ -7089,8 +7077,6 @@ pub extern "system" fn n_query2(
     batch_n: i32,
     batch_ids: jni::jlongArray,
     batch_boxes: jni::jdoubleArray,
-    batch_sy: jni::jintArray,
-    batch_seq: jni::jintArray,
 ) -> i32 { let _site_guard = centities_core::SiteGuard::enter(4); 
     let bn = if batch_n > 0 { batch_n as usize } else { 0 };
     let n = unsafe {
@@ -7110,8 +7096,6 @@ pub extern "system" fn n_query2(
                     bn,
                     batch_ids,
                     batch_boxes,
-                    batch_sy,
-                    batch_seq,
                     &mut q,
                 ) {
                     Some(q.len() as i32)
@@ -7170,12 +7154,6 @@ pub extern "system" fn n_flush(
     n: i32,
     ids: jni::jlongArray,
     boxes: jni::jdoubleArray,
-    pf: jni::jintArray,
-    pxz: jni::jdoubleArray,
-    dv: jni::jdoubleArray,
-    vid: jni::jintArray,
-    sy: jni::jintArray,
-    seq: jni::jintArray,
     dbn: i32,
     db_ids: jni::jlongArray,
     db_dv: jni::jdoubleArray,
@@ -7185,23 +7163,16 @@ pub extern "system" fn n_flush(
     }
     unsafe {
         let e = JniEnv::from_raw(env);
-        let mut id_buf: Vec<i64> = vec![0; n.max(0) as usize];
-        let mut box_buf: Vec<f64> = vec![0.0; n.max(0) as usize * 6];
-        let mut pf_buf: Vec<i32> = vec![0; n.max(0) as usize];
-        let mut pxz_buf: Vec<f64> = vec![0.0; n.max(0) as usize * 2];
-        let mut dv_buf: Vec<f64> = vec![0.0; n.max(0) as usize * 3];
-        let mut vid_buf: Vec<i32> = vec![0; n.max(0) as usize];
-        let mut sy_buf: Vec<i32> = vec![0; n.max(0) as usize];
-        let mut seq_buf: Vec<i32> = vec![0; n.max(0) as usize];
+        let nn = n.max(0) as usize;
+        // b68 THE PACKED FLUSH WIRE: 2 region reads into 2 Vecs (the b67
+        // shape region-copied 8 arrays into 8 fresh Vecs per drain) — the
+        // Java side packs the strides (IDS 4-long / BOX 11-double per
+        // entry); the unpack below recovers the exact b67 field values.
+        let mut id_buf: Vec<i64> = vec![0; nn * 4];
+        let mut box_buf: Vec<f64> = vec![0.0; nn * 11];
         if n > 0 {
-            e.get_long_array_region(ids, 0, n, &mut id_buf);
-            jni_get_double_array_region(&e, boxes, 0, n * 6, &mut box_buf);
-            e.get_int_array_region(pf, 0, n, &mut pf_buf);
-            jni_get_double_array_region(&e, pxz, 0, n * 2, &mut pxz_buf);
-            jni_get_double_array_region(&e, dv, 0, n * 3, &mut dv_buf);
-            e.get_int_array_region(vid, 0, n, &mut vid_buf);
-            e.get_int_array_region(sy, 0, n, &mut sy_buf);
-            e.get_int_array_region(seq, 0, n, &mut seq_buf);
+            e.get_long_array_region(ids, 0, (nn * 4) as i32, &mut id_buf);
+            jni_get_double_array_region(&e, boxes, 0, (nn * 11) as i32, &mut box_buf);
         }
         let mut db_buf: Vec<i64> = vec![0; dbn.max(0) as usize];
         let mut dbdv_buf: Vec<f64> = vec![0.0; dbn.max(0) as usize * 3];
@@ -7211,9 +7182,10 @@ pub extern "system" fn n_flush(
         }
         let _ = with_state(|st| {
             drain_direct(st);
-            for (i, l) in id_buf.iter().enumerate() {
-                let id = *l & 0xFFFF_FFFF;
-                if *l < 0 {
+            for i in 0..nn {
+                let l = id_buf[i * 4];
+                let id = l & 0xFFFF_FFFF;
+                if l < 0 {
                     let ev = st.idx.remove(id);
                     st.note_remove(ev);
                     // the push view drops removals unconditionally (a no-op
@@ -7222,8 +7194,8 @@ pub extern "system" fn n_flush(
                     let ev2 = st.pidx.remove(id as i64);
                     let _ = ev2;
                 } else {
-                    let wid = ((*l >> 32) & 0xFFFF) as u16;
-                    let o = i * 6;
+                    let wid = ((l >> 32) & 0xFFFF) as u16;
+                    let o = i * 11;
                     let b = centities_core::Aabb::new(
                         box_buf[o],
                         box_buf[o + 1],
@@ -7232,7 +7204,20 @@ pub extern "system" fn n_flush(
                         box_buf[o + 4],
                         box_buf[o + 5],
                     );
-                    let ev = st.idx.upsert_ord(id, wid, &b, sy_buf[i], seq_buf[i] as i64);
+                    // b68 packed strides: ids[i*4+1] = (pf << 32) |
+                    // (vid & 0xFFFFFFFF), ids[i*4+2] = (sy << 32) |
+                    // (seq & 0xFFFFFFFF); box_buf[o+6..o+11] = pxz + dv.
+                    // The unpack is the exact b67 per-field semantics: pf
+                    // and sy from the high 32 bits as i32, vid and seq
+                    // from the low 32 bits as i32 (seq sign-extends to
+                    // i64 — the b67 `seq_buf[i] as i64` shape).
+                    let pk1 = id_buf[i * 4 + 1];
+                    let pf = (pk1 >> 32) as i32;
+                    let vid = pk1 as i32;
+                    let pk2 = id_buf[i * 4 + 2];
+                    let sy = (pk2 >> 32) as i32;
+                    let seq = pk2 as i32;
+                    let ev = st.idx.upsert_ord(id, wid, &b, sy, seq as i64);
                     // L119-DIAG: per-id upsert trace (CE_UPT_TRACE=<id>) —
                     // the n_flush wire's boxes (the Java flush() batch path).
                     static UT2_ID: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
@@ -7245,24 +7230,24 @@ pub extern "system" fn n_flush(
                     if ut2 == id {
                         cplug_sdk::log::info(&format!(
                             "[ce] UPT2 id={} box=({:.4},{:.4},{:.4})..({:.4},{:.4},{:.4}) sy={} seq={} ev={:?}",
-                            id, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, sy_buf[i], seq_buf[i], ev
+                            id, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, sy, seq, ev
                         ));
                     }
                     st.note_upsert(ev);
-                    if pf_buf[i] & (pushcore::PF_PUSHABLE as i32) != 0 {
+                    if pf & (pushcore::PF_PUSHABLE as i32) != 0 {
                         let evicted = st.push.upsert(
                             id as i64,
                             wid,
                             &b,
-                            pxz_buf[i * 2],
-                            pxz_buf[i * 2 + 1],
-                            dv_buf[i * 3],
-                            dv_buf[i * 3 + 1],
-                            dv_buf[i * 3 + 2],
-                            pf_buf[i] as u8,
-                            vid_buf[i] as i64,
-                            sy_buf[i],
-                            seq_buf[i],
+                            box_buf[o + 6],
+                            box_buf[o + 7],
+                            box_buf[o + 8],
+                            box_buf[o + 9],
+                            box_buf[o + 10],
+                            pf as u8,
+                            vid as i64,
+                            sy,
+                            seq,
                         );
                         if let Some(old) = evicted {
                             // arena slot collision: the previous owner lost

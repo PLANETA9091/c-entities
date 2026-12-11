@@ -14,14 +14,15 @@ use std::collections::BTreeSet;
 /// KEEP IN SYNC — the test fails on any drift from either direction.
 fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     let mut s = BTreeSet::new();
-    // PARITY ORDER (doc 36b): the query natives carry the per-entry (sy, seq)
-    // stamp arrays (B_SY/B_SEQ) alongside ids+boxes.
-    s.insert(("queryNative", "(IDDDDDD[JI[J[D[I[I)I"));
-    s.insert(("queryNative2", "(IDDDDDDI[J[D[I[I)I"));
+    // PARITY ORDER (doc 36b): b68 — the query natives carry the pending
+    // batch as the 2 PACKED arrays (the 4-long id row + the 11-double float
+    // row; the sy/seq stamps live inside the packed id row).
+    s.insert(("queryNative", "(IDDDDDD[JI[J[D)I"));
+    s.insert(("queryNative2", "(IDDDDDDI[J[D)I"));
     s.insert(("nativeSetOutBuffer", "(Ljava/nio/ByteBuffer;)I"));
     // L12: the flush carries the push-state extension + the delta batch
-    // L37: + the vanilla-order keys (sy, seq int arrays per entry)
-    s.insert(("nativeFlush", "(I[J[D[I[D[D[I[I[II[J[D)V"));
+    // b68: the batch wire = (n, packedIds[J], packedBoxes[D], dbn, dbIds, dbDv)
+    s.insert(("nativeFlush", "(I[J[DI[J[D)V"));
     // L50: + realNcol — the REAL numCollisions field the cap replay reads
     // ADDENDUM-18e: + diag — the KPI per-candidate intersect dump flag
     s.insert(("nativePush", "(IIIIIIIIII)J"));

@@ -1861,8 +1861,8 @@ public final class CeHooks {
                     StringBuilder pb = new StringBuilder(200);
                     int lim = Math.min(bN, 24);
                     for (int k = 0; k < lim; k++) {
-                        pb.append(k == 0 ? "" : ",").append((int) (B_IDS[k] & 0xFFFF_FFFFL))
-                          .append(B_IDS[k] < 0 ? "!" : (B_IDS[k] & ROW_NEUTRAL) != 0 ? "~" : "+");
+                        pb.append(k == 0 ? "" : ",").append((int) (B_IDS[k * 4] & 0xFFFF_FFFFL))
+                          .append(B_IDS[k * 4] < 0 ? "!" : (B_IDS[k * 4] & ROW_NEUTRAL) != 0 ? "~" : "+");
                     }
                     System.out.println("[ce-baseline] MSP t=" + CUR_TICK
                             + " self=" + entId(e) + " bN=" + bN
@@ -3408,30 +3408,40 @@ public final class CeHooks {
      *  the 65536-entry batch arrays, so a full drain wins over the hold
      *  (the same last-resort trade the original cap made at 4096). */
     private static final int DRAIN_SOFT_CAP = DRAIN_CAP * 15;
-    private static final long[] B_IDS = new long[BATCH_CAP];
-    private static final double[] B_BOX = new double[BATCH_CAP * 6];
-    // L12 push-state extension: per entry — flag bits, exact x/z, delta xyz,
-    // direct vehicle id. Zero-filled for non-LivingEntity entries.
-    private static final int[] B_PF = new int[BATCH_CAP];
-    private static final double[] B_PXZ = new double[BATCH_CAP * 2];
-    private static final double[] B_DV = new double[BATCH_CAP * 3];
-    private static final int[] B_VID = new int[BATCH_CAP];
-    // L37 vanilla-order keys: the clamped section Y + the insertion seq per
-    // entry — the push kernel sorts cell candidates by (chunkZ, chunkX,
-    // sectionY, seq) exactly like vanilla's EntityLookup scan (chunkZ/X come
-    // from the mirrored px/pz at sort time).
-    private static final int[] B_SY = new int[BATCH_CAP];
-    private static final int[] B_SEQ = new int[BATCH_CAP];
-    // L119 THE POSITIONAL DRAIN: per entry — the dispatch-loop position of
-    // its entity in THIS flush's batch (BATCH_POS, valid while BATCH_GEN
-    // matches), or -1 = "visible from the tick start" (spawn adds, non-
-    // dispatched entities). flushUpTo(scannerIdx) drains the entries whose
-    // entity's vanilla body already ran BEFORE the scanner's loop position
-    // and holds the rest — the scan view equals vanilla's mid-loop live
-    // entity state (the merge-pairing root: the full drain let a scanner
-    // see the post-move boxes of items whose vanilla bodies run LATER in
-    // the loop — vanilla's getEntities sees them PRE-move there).
-    private static final int[] B_POS = new int[BATCH_CAP];
+    // b68 THE PACKED FLUSH BATCH: the 9-array SoA becomes 2 packed arrays
+    // (a 4-long id row + an 11-double float row per entry). The flight-120
+    // JFR named the flush/drain machinery the top 1M wall (W1: flushUpTo
+    // 6.34% self + batchUpsert 8.39% caller share): every partition pass
+    // touched 9 scattered arrays, the copy-back re-walked the kept tail
+    // across 9 arrays again, and each drain crossed the JNI seam with 11
+    // array arguments the Rust side region-copied into 8 fresh per-flush
+    // Vecs. The stride layout (every field semantic unchanged):
+    //   IDS[i*4+0] = the packed id long ([remove:1][neutral:62][world:16][id:32])
+    //   IDS[i*4+1] = (pf << 32) | (vid & 0xFFFFFFFFL) — the L12 push-state
+    //                extension (the pushableBy flag bits + the direct
+    //                vehicle id; zeros for non-LivingEntity entries)
+    //   IDS[i*4+2] = (sy << 32) | (seq & 0xFFFFFFFFL) — the L37
+    //                vanilla-order keys (the clamped section Y + the
+    //                insertion seq per entry — the push kernel sorts cell
+    //                candidates by (chunkZ, chunkX, sectionY, seq) exactly
+    //                like vanilla's EntityLookup scan; chunkZ/X come from
+    //                the mirrored px/pz at sort time)
+    //   IDS[i*4+3] = pos — the L119 POSITIONAL DRAIN stamp (the
+    //                dispatch-loop position of the entity in THIS flush's
+    //                batch, or -1 = "visible from the tick start" (spawn
+    //                adds, non-dispatched entities)). flushUpTo(scannerIdx)
+    //                drains the entries whose entity's vanilla body already
+    //                ran BEFORE the scanner's loop position and holds the
+    //                rest — the scan view equals vanilla's mid-loop live
+    //                entity state (the merge-pairing root: the full drain
+    //                let a scanner see the post-move boxes of items whose
+    //                vanilla bodies run LATER in the loop — vanilla's
+    //                getEntities sees them PRE-move there). Java-internal:
+    //                pos never crosses the JNI wire.
+    //   BOX[i*11+0..5] = the AABB; +6..7 = the exact x/z; +8..10 = the
+    //                delta xyz (the L12 push state)
+    private static final long[] B_IDS = new long[BATCH_CAP * 4];
+    private static final double[] B_BOX = new double[BATCH_CAP * 11];
     // L119b: starts at 1 so the NEVER-STAMPED entities (the mobs/stands —
     // itemDispatch stamps only ItemEntity) have BATCH_GEN=0 != batchGenCur
     // forever, and their probes always compute pos=-1 (position-free). The
@@ -3440,16 +3450,11 @@ public final class CeHooks {
     // pos=BATCH_POS=0, flushUpTo(-1) HELD them, the push-mirror went stale
     // and the mob pushes diverged (the mixed-fix mobs regression).
     private static int batchGenCur = 1;
-    // L119: flushUpTo's stable-partition scratch — static, single-threaded
-    private static final long[] S_IDS = new long[BATCH_CAP];
-    private static final double[] S_BOX = new double[BATCH_CAP * 6];
-    private static final int[] S_PF = new int[BATCH_CAP];
-    private static final double[] S_PXZ = new double[BATCH_CAP * 2];
-    private static final double[] S_DV = new double[BATCH_CAP * 3];
-    private static final int[] S_VID = new int[BATCH_CAP];
-    private static final int[] S_SY = new int[BATCH_CAP];
-    private static final int[] S_SEQ = new int[BATCH_CAP];
-    private static final int[] S_POS = new int[BATCH_CAP];
+    // b68: flushUpTo's stable-partition scratch — static, single-threaded,
+    // the packed twin of the pending batch (the drain target the native
+    // call reads; the kept tail returns as 2 BULK arraycopies).
+    private static final long[] S_IDS = new long[BATCH_CAP * 4];
+    private static final double[] S_BOX = new double[BATCH_CAP * 11];
     // L12 delta-only batch (probeDelta events without a box change)
     private static final long[] DB_IDS = new long[BATCH_CAP];
     private static final double[] DB_DV = new double[BATCH_CAP * 3];
@@ -3473,33 +3478,33 @@ public final class CeHooks {
                     b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
             return;
         }
-        B_IDS[bN] = ((wid & 0xFFFFL) << 32) | (id & 0xFFFF_FFFFL)
+        int li = bN * 4;
+        int fi = bN * 11;
+        B_IDS[li] = ((wid & 0xFFFFL) << 32) | (id & 0xFFFF_FFFFL)
                 | (rowNeutral ? ROW_NEUTRAL : 0L);
-        int o = bN * 6;
-        B_BOX[o] = b.minX; B_BOX[o + 1] = b.minY; B_BOX[o + 2] = b.minZ;
-        B_BOX[o + 3] = b.maxX; B_BOX[o + 4] = b.maxY; B_BOX[o + 5] = b.maxZ;
-        B_POS[bN] = pos;
+        B_BOX[fi] = b.minX; B_BOX[fi + 1] = b.minY; B_BOX[fi + 2] = b.minZ;
+        B_BOX[fi + 3] = b.maxX; B_BOX[fi + 4] = b.maxY; B_BOX[fi + 5] = b.maxZ;
+        B_IDS[li + 3] = (long) pos;
         // PARITY ORDER (doc 36b): the exact (sectionY, insertion seq) stamps
         // travel with EVERY entry — items merge-scan through the same index
         // and their ties are order-sensitive (vanilla EntityLookup order:
         // chunkZ, chunkX, sectionY, seq). moonrise$getSectionY and the
         // ORD_SEQ stamp live on plain Entity, not just LivingEntity.
-        B_SY[bN] = e.moonrise$getSectionY();
-        B_SEQ[bN] = ORD_SEQ[entId(e) & AMASK];
+        B_IDS[li + 2] = ((long) e.moonrise$getSectionY() << 32)
+                | (ORD_SEQ[entId(e) & AMASK] & 0xFFFF_FFFFL);
         if (e instanceof net.minecraft.world.entity.LivingEntity le) {
-            B_PF[bN] = pushFlags(le);
-            B_PXZ[bN * 2] = le.getX();
-            B_PXZ[bN * 2 + 1] = le.getZ();
-            Vec3 dv = le.getDeltaMovement();
-            B_DV[bN * 3] = dv.x; B_DV[bN * 3 + 1] = dv.y; B_DV[bN * 3 + 2] = dv.z;
             Entity veh = le.isPassenger() ? le.getVehicle() : null;
-            B_VID[bN] = veh != null ? entId(veh) : 0;
+            B_IDS[li + 1] = ((long) pushFlags(le) << 32)
+                    | (veh != null ? (entId(veh) & 0xFFFF_FFFFL) : 0L);
+            B_BOX[fi + 6] = le.getX();
+            B_BOX[fi + 7] = le.getZ();
+            Vec3 dv = le.getDeltaMovement();
+            B_BOX[fi + 8] = dv.x; B_BOX[fi + 9] = dv.y; B_BOX[fi + 10] = dv.z;
         } else {
-            B_PF[bN] = 0;
-            B_PXZ[bN * 2] = 0.0;
-            B_PXZ[bN * 2 + 1] = 0.0;
-            B_DV[bN * 3] = 0.0; B_DV[bN * 3 + 1] = 0.0; B_DV[bN * 3 + 2] = 0.0;
-            B_VID[bN] = 0;
+            B_IDS[li + 1] = 0L;
+            B_BOX[fi + 6] = 0.0;
+            B_BOX[fi + 7] = 0.0;
+            B_BOX[fi + 8] = 0.0; B_BOX[fi + 9] = 0.0; B_BOX[fi + 10] = 0.0;
         }
         bN++;
         // L119b: the cap overflow releases ONLY the entries at or behind the
@@ -3580,8 +3585,9 @@ public final class CeHooks {
             nativeRemoveDirect(id);
             return;
         }
-        B_IDS[bN] = (1L << 63) | (id & 0xFFFF_FFFFL); // negative long = remove
-        B_POS[bN] = -1; // removals are position-free (the discard is real-time)
+        int li = bN * 4;
+        B_IDS[li] = (1L << 63) | (id & 0xFFFF_FFFFL); // negative long = remove
+        B_IDS[li + 3] = -1L; // removals are position-free (the discard is real-time)
         bN++;
         if (bN >= DRAIN_CAP) flush();
     }
@@ -3593,8 +3599,7 @@ public final class CeHooks {
         if (bN > 0 || dbN > 0) {
             batchesFlushed++;
             batchEntries += bN;
-            nativeFlush(bN, B_IDS, B_BOX, B_PF, B_PXZ, B_DV, B_VID, B_SY, B_SEQ,
-                    dbN, DB_IDS, DB_DV);
+            nativeFlush(bN, B_IDS, B_BOX, dbN, DB_IDS, DB_DV);
             bN = 0;
             dbN = 0;
         }
@@ -3616,7 +3621,7 @@ public final class CeHooks {
         }
         int keep = 0;
         for (int q = 0; q < bN; q++) {
-            if (B_POS[q] > maxPos) keep++;
+            if (B_IDS[q * 4 + 3] > maxPos) keep++;
         }
         if (keep == bN) {
             return; // nothing drains yet — zero JNI cost
@@ -3625,66 +3630,37 @@ public final class CeHooks {
         batchesFlushed++;
         batchEntries += drainN;
         if (keep == 0) {
-            nativeFlush(drainN, B_IDS, B_BOX, B_PF, B_PXZ, B_DV, B_VID, B_SY, B_SEQ,
-                    0, DB_IDS, DB_DV);
+            nativeFlush(drainN, B_IDS, B_BOX, 0, DB_IDS, DB_DV);
             bN = 0;
             return;
         }
         // stable partition via a full scratch pass: gather the drained
-        // (pos <= maxPos) then the kept, both in their batched order, then
-        // write everything back (in-place permutation would clobber a not-
-        // yet-read source — the classic forward-copy corruption).
-        // L119: the scratch is STATIC preallocated (the single server
-        // thread owns it) — the per-drain allocation would churn the GC at
-        // the 100k-item scale (a drain happens at every expiring scanner).
+        // (pos <= maxPos) then the kept, both in their batched order —
+        // b68: 2 intrinsic contiguous strides per entry instead of the
+        // 9-array scattered gather (the W1 cut). In-place permutation
+        // would clobber a not-yet-read source — the classic forward-copy
+        // corruption — so the drained subset lands in the scratch and the
+        // native call reads it there.
+        // The scratch is STATIC preallocated (the single server thread
+        // owns it) — the per-drain allocation would churn the GC at the
+        // 100k-item scale (a drain happens at every expiring scanner).
         long[] sIds = S_IDS;
         double[] sBox = S_BOX;
-        int[] sPf = S_PF;
-        double[] sPxz = S_PXZ;
-        double[] sDv = S_DV;
-        int[] sVid = S_VID;
-        int[] sSy = S_SY;
-        int[] sSeq = S_SEQ;
-        int[] sPos = S_POS;
         int w = 0;
         for (int q = 0; q < bN; q++) {
-            if (B_POS[q] > maxPos) continue;
-            sIds[w] = B_IDS[q];
-            System.arraycopy(B_BOX, q * 6, sBox, w * 6, 6);
-            sPf[w] = B_PF[q];
-            sPxz[w * 2] = B_PXZ[q * 2]; sPxz[w * 2 + 1] = B_PXZ[q * 2 + 1];
-            sDv[w * 3] = B_DV[q * 3]; sDv[w * 3 + 1] = B_DV[q * 3 + 1]; sDv[w * 3 + 2] = B_DV[q * 3 + 2];
-            sVid[w] = B_VID[q];
-            sSy[w] = B_SY[q]; sSeq[w] = B_SEQ[q];
-            sPos[w] = B_POS[q];
+            if (B_IDS[q * 4 + 3] > maxPos) continue;
+            System.arraycopy(B_IDS, q * 4, sIds, w * 4, 4);
+            System.arraycopy(B_BOX, q * 11, sBox, w * 11, 11);
             w++;
         }
-        for (int q = 0; q < bN; q++) {
-            if (B_POS[q] <= maxPos) continue;
-            sIds[w] = B_IDS[q];
-            System.arraycopy(B_BOX, q * 6, sBox, w * 6, 6);
-            sPf[w] = B_PF[q];
-            sPxz[w * 2] = B_PXZ[q * 2]; sPxz[w * 2 + 1] = B_PXZ[q * 2 + 1];
-            sDv[w * 3] = B_DV[q * 3]; sDv[w * 3 + 1] = B_DV[q * 3 + 1]; sDv[w * 3 + 2] = B_DV[q * 3 + 2];
-            sVid[w] = B_VID[q];
-            sSy[w] = B_SY[q]; sSeq[w] = B_SEQ[q];
-            sPos[w] = B_POS[q];
-            w++;
-        }
-        nativeFlush(drainN, sIds, sBox, sPf, sPxz, sDv, sVid, sSy, sSeq,
-                0, DB_IDS, DB_DV);
-        // copy the kept tail back into the pending batch (positions included)
-        for (int q = drainN; q < bN; q++) {
-            int dst = q - drainN;
-            B_IDS[dst] = sIds[q];
-            System.arraycopy(sBox, q * 6, B_BOX, dst * 6, 6);
-            B_PF[dst] = sPf[q];
-            B_PXZ[dst * 2] = sPxz[q * 2]; B_PXZ[dst * 2 + 1] = sPxz[q * 2 + 1];
-            B_DV[dst * 3] = sDv[q * 3]; B_DV[dst * 3 + 1] = sDv[q * 3 + 1]; B_DV[dst * 3 + 2] = sDv[q * 3 + 2];
-            B_VID[dst] = sVid[q];
-            B_SY[dst] = sSy[q]; B_SEQ[dst] = sSeq[q];
-            B_POS[dst] = sPos[q];
-        }
+        nativeFlush(drainN, sIds, sBox, 0, DB_IDS, DB_DV);
+        // copy the kept tail back into the pending batch (positions
+        // included) — b68: the kept entries sit CONTIGUOUSLY at
+        // sIds[drainN*4..bN*4) / sBox[drainN*11..bN*11), so the b67
+        // entry-by-entry 9-array walk (the JFR's 2.47% copy-back lines)
+        // becomes 2 BULK arraycopies (overlap handled correctly).
+        System.arraycopy(sIds, drainN * 4, B_IDS, 0, keep * 4);
+        System.arraycopy(sBox, drainN * 11, B_BOX, 0, keep * 11);
         bN = keep;
     }
 
@@ -4471,7 +4447,7 @@ public final class CeHooks {
             // DIRECT OUT BUFFER path (doc 21): one JNI crossing, zero per-
             // query array ops; ids are read back via intrinsified getLong.
             n = queryNative2(wid, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                    bn, B_IDS, B_BOX, B_SY, B_SEQ);
+                    bn, B_IDS, B_BOX);
             if (n >= 0 && bn > 0) {
                 bN = 0;
                 batchesFlushed++;
@@ -4487,7 +4463,7 @@ public final class CeHooks {
                     // regrow that actually grows — latent since doc 21.
                     dbb = IDS_BUF;
                     n = queryNative2(wid, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                            0, B_IDS, B_BOX, B_SY, B_SEQ);
+                            0, B_IDS, B_BOX);
                 }
             }
             if (n == -1) {
@@ -4530,7 +4506,7 @@ public final class CeHooks {
             // queries). batchN>0 only on the first attempt; retries must NOT
             // re-apply.
             n = queryNative(wid, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                    ids, bn, B_IDS, B_BOX, B_SY, B_SEQ);
+                    ids, bn, B_IDS, B_BOX);
             if (n >= 0 && bn > 0) {
                 bN = 0;
                 batchesFlushed++;
@@ -4540,7 +4516,7 @@ public final class CeHooks {
                 ids = new long[n];
                 QBUF.set(ids);
                 n = queryNative(wid, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ,
-                        ids, 0, B_IDS, B_BOX, B_SY, B_SEQ);
+                        ids, 0, B_IDS, B_BOX);
             }
             if (n < 0) {
                 mNotReady++;
@@ -5045,7 +5021,7 @@ public final class CeHooks {
             winN = 0;
             pqN = 0;
             for (int i = 0; i < bN; i++) {
-                long l = B_IDS[i];
+                long l = B_IDS[i * 4];
                 if (l < 0) continue;                 // removals resolve to null below
                 if ((l & ROW_NEUTRAL) != 0) {
                     // same-cell box change: the row's ID LIST is unchanged,
@@ -5055,7 +5031,7 @@ public final class CeHooks {
                     // — record the id so the scan derefs it and lets the live
                     // box decide (all APPLIED changes are republished before
                     // any later query; only PENDING ones go stale).
-                    int o = i * 6;
+                    int o = i * 11;
                     int home = (cellFloor((B_BOX[o] + B_BOX[o + 3]) * 0.5) & 0x3FF)
                             | ((cellFloor((B_BOX[o + 2] + B_BOX[o + 5]) * 0.5) & 0x3FF) << 10);
                     for (int r = 0; r < nr; r++) {
@@ -5066,7 +5042,7 @@ public final class CeHooks {
                     continue;
                 }
                 if (((l >> 32) & 0xFFFF) != (wid & 0xFFFF)) continue;
-                int o2 = i * 6;
+                int o2 = i * 11;
                 int home = (cellFloor((B_BOX[o2] + B_BOX[o2 + 3]) * 0.5) & 0x3FF)
                         | ((cellFloor((B_BOX[o2 + 2] + B_BOX[o2 + 5]) * 0.5) & 0x3FF) << 10);
                 boolean pqAdded = false;
@@ -5567,12 +5543,9 @@ public final class CeHooks {
     // ------------------------------------------------------------------
     public static native int queryNative(
             int world, double x0, double y0, double z0, double x1, double y1, double z1,
-            long[] out, int batchN, long[] batchIds, double[] batchBoxes,
-            int[] batchSy, int[] batchSeq);
+            long[] out, int batchN, long[] batchIds, double[] batchBoxes);
     public static native void nativeFlush(
             int n, long[] ids, double[] boxes,
-            int[] pf, double[] pxz, double[] dv, int[] vid,
-            int[] sy, int[] seq,
             int dbn, long[] dbIds, double[] dbDv);
     /** L12 push kernel: compute one `LivingEntity.pushEntities()` natively.
      *  Returns a packed long: bit0 = ok (vanilla body suppressed), bit1 =
@@ -5609,8 +5582,7 @@ public final class CeHooks {
     // ------------------------------------------------------------------
     public static native int queryNative2(
             int world, double x0, double y0, double z0, double x1, double y1, double z1,
-            int batchN, long[] batchIds, double[] batchBoxes,
-            int[] batchSy, int[] batchSeq);
+            int batchN, long[] batchIds, double[] batchBoxes);
     /** Registers a direct buffer as the query out-buffer; returns the
      *  capacity in longs, or 0 on any failure (legacy path stays armed). */
     public static native int nativeSetOutBuffer(java.nio.ByteBuffer buf);
@@ -15964,7 +15936,7 @@ public final class CeHooks {
                                 int qn = queryNative(worldId(lvl),
                                         area.minX, area.minY, area.minZ,
                                         area.maxX, area.maxY, area.maxZ,
-                                        qout, 0, B_IDS, B_BOX, B_SY, B_SEQ);
+                                        qout, 0, B_IDS, B_BOX);
                                 if (qn >= 0) {
                                     net.minecraft.world.entity.LivingEntity best = null;
                                     double bd = -1.0;
