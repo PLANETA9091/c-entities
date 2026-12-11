@@ -32,7 +32,12 @@ tb = sys.argv[6] if len(sys.argv) > 6 else 'false'
 # default empty string = the workflow's own five-row default — the 1M
 # flight passes 'mixed-1m' alone).
 sc = sys.argv[7] if len(sys.argv) > 7 else ''
+# b65: the opt-in JFR profile (the workflow's jfr input — RUN_JFR=1 on both
+# legs, the hotspots.md per leg lands in the artifact).
+jf = sys.argv[8] if len(sys.argv) > 8 else ''
 scin = '' if not sc else ',"scenarios":"' + sc + '"'
+if jf:
+    scin += ',"jfr":"' + jf + '"'
 req = urllib.request.Request(
     f'https://api.github.com/repos/{REPO}/actions/workflows/ab-paired.yml/dispatches',
     data=('{"ref":"main","inputs":{"ppPorts":"' + pp + '","ctWindow":"' + ct
