@@ -9109,3 +9109,117 @@ per-entity vanilla leaves, the superlinear terms: the item merge
 pairwise, the tracker per-player set, the collision pairs, the spawner
 potential-sum, the wv cohort scan) and the first 1M cut (b67) follows
 the named walls; the read cron +1h covers both flights.
+
+## Addendum 96 (the flight-120 read — THE FIRST JFR PROFILE OF THE SHIPPED
+  STACK AT 1M — the walls are NAMED: vanilla dies to the AABB pairwise scan
+  (44%), the shipped stack's own 1M price is the flush/drain machinery
+  (~15%), the tick-list raw walk (~5% on a cache-miss regime), the Unsafe
+  mirror reads (~11.6%) and the remaining vanilla per-entity backbone
+  (~17%), GC pauses ZERO on both legs; run 48737623733 head ee340f5b = b65,
+  dispatch 2026-12-11T07:35:46Z, completed failure = the EXPECTED b65 gate
+  wiring (the fix rides b66, dispatched later) — the legs are the product,
+  the artifact 16508180325 (529 MB) carries BOTH legs' rec.jfr (63.9 MB
+  OFF / 22.1 MB ON) + hotspots.md — the OFF leg DUMPED its JFR this time
+  (clean exit, no kernel-OOM at shutdown; the f119 kill was timing luck)):
+
+THE PROFILER TAX (the shapes are the read, never the absolutes): OFF p50
+15,062.02 ms/tick (+37.4% vs the clean 10,963.56 — the slow ticks inflate
+the watchdog's sample share), ON p50 1,675.96 ms/tick (+6.4% vs the clean
+1,575.44 — the b65 predicted 2-6% band, a touch over); the ratio 0.1113
+(9.0x faster than vanilla under the same tax). Both legs filled the full
+1,000,000 again (items 699,920 / stands 199,850 / zombies 100,230), 60
+measured ticks each, ON live 707,473, the belt REPRODUCED f119's shape
+(measure-open spr=539/23,365,099/0/1,192/1, active=true x9, desync=0 x9,
+the FATAL literals 39 = the setup-echo exactly, no NPE no crash no
+rosterFail) — the profiler tax left the weave whole.
+
+THE OFF WALL (vanilla's 1M death): AABB.intersects(double x6) 37.21% +
+AABB.intersects(AABB) 2.11% + Entity.getBoundingBox() 4.74% = ~44% of all
+samples — the pairwise box test fed by the moonrise
+ChunkEntitySlices$EntityCollectionBySection.getEntities linear section
+scan (~2.5%+ of samples in the scan frames themselves) — the
+O(population x queries) pairwise scan, the wall the arena was built to
+kill (the ON leg runs the same family at ~4.7%); the WatchdogThread
+~32.7% = the 11 s/tick symptom (the profiler sampling a background
+thread, NOT tick cost); GC pauses 0.
+
+THE ON WALL MAP (64,106 samples, GC pauses 0 — the 90% heap is NOT a GC
+wall):
+- W1 THE FLUSH/DRAIN MACHINERY ~15%: CeHooks.flushUpTo lines ~6.3% self
+  (the L119 positional-drain: the count pass + the drain-copy pass + the
+  keep-copy pass + the copy-back pass, 13-array per entry through the
+  SoA scratch; 66.45M batch entries over 441,897 drains = ~150 entries
+  per drain — the per-drain pass overhead dominates at small batches)
+  + batchUpsert 8.39% caller subtree (the 13-array box-event writes).
+- W2 THE TICK-LIST RAW WALK ~5%: CeHooks.tickListForEach 4.27%+0.79% on
+  the vanilla array slot walk (maxIndex ~1.0M slots, the add 1,000,279 /
+  rm 309,997 churn leaves ~30% dead slots — the 8 MB pointer array
+  re-read linearly every tick, the cache-miss regime) under
+  EntityTickList.forEach 5.41% caller.
+- W3 THE UNSAFE MIRROR READS ~11.6%: Unsafe.getObject 7.58 + getInt
+  1.73 + getByte 1.56 + getBoolean 0.73 — the arena/mirror field reads,
+  cache-miss-shaped (the working set exceeds the caches at 1M).
+- W4 THE VANILLA PER-ENTITY BACKBONE ~17%: InsideBlockEffectApplier
+  flushStep 2.24, the EntityFluidInteraction family ~3.7,
+  getBoundingBox/AABB ~4.7 (the residual scan the arena did not absorb),
+  ItemInstance.getMaxStackSize 1.71, setOldPos/commonTick/Vec3
+  ctor/setDeltaMovement/getOnPos ~2.8, PalettedContainer.get 0.80, the
+  merge chain (mergeWithNeighbours 0.37 + isMergable/getItem ~1.0).
+- W5 THE MOONRISE COLLECTIONS ~8%: ChunkEntitySlices.removeEntity
+  1.34+0.46 + BasicEntityList.indexOf 1.06 (the O(list-length) scan per
+  remove — the merge churn's 310K removals) + EntityLookup.moveEntity
+  0.60 + EntityLookup.removeEntity 0.60 + the getEntities family 0.67 +
+  ServerChunkCache.getChunk 0.61 + processTicketUpdates 0.40.
+- W6 THE ARENA MERGE-SCAN DENSITY (the superlinear suspect): the f119
+  counters — bigboxCand 378,729,439 candidates over 4,754 queries =
+  ~79.7K candidates per query at the 1M density (the candidate
+  enumeration the Rust index performs under the Java floor — the JFR
+  cannot see the native frames; the density term grows superlinearly).
+- the WatchdogThread ~6.5% = the 1.6 s tick symptom, NOT tick cost.
+
+THE CUT RANKING (the b68+ surfaces, the contract notes):
+1. THE PACKED FLUSH BATCH (the top surface, W1): the 13-array SoA (B_IDS/
+   B_BOX/B_PF/B_PXZ/B_DV/B_VID/B_SY/B_SEQ + the scratch twins) packs into
+   2 arrays (long[]/double[]) — the cache lines touched per entry drop
+   from 13 to 2 on BOTH the write side (batchUpsert) and the copy side
+   (the partition passes); the nativeFlush JNI unpacks in Rust (the
+   signature change rides the cargo battery + the exactness suite + the
+   belt sims 6/6). Estimated ~15% -> ~6-8% of the tick (~130 ms ->
+   ~60-90 ms at the 1M scale).
+2. THE RAW-WALK MIRROR ROUTING (W2): the TL_MIRROR (live, compact,
+   order-proven by the TLO dual-hash, drift-proven by the belt) replaces
+   the vanilla array walk when TL_MIRROR_OK — the walk skips the ~30%
+   dead slots; the walk body per live entity is IDENTICAL (the same
+   entities in the same relative order); the instruments (TLO-MIRROR-
+   PROOF / TLO-MISMATCH -> TL_MIRROR_OK=false -> the raw walk owns every
+   tick) already exist. ~2% of the tick. The veto surface: the dense-list
+   gate (wv != null && CE_WLIST && WV_LIST_N within bound) already
+   diverts the walk-rows path — the mirror routing rides the SAME gate
+   shape for the full walk.
+3. THE ARENA MERGE-DENSITY BOUND (W6): the Rust bigbox candidate
+   enumeration at the 1M density (79.7K candidates/query) — the
+   enumeration bound needs the Rust-side study (the JFR is blind under
+   the JNI seam; jfr_seams/jfr_above on the f120 rec.jfr names the
+   native share next session).
+4. THE MOONRISE INDEXOF INTERPOSE (W5): the O(list) remove scan on the
+   merge churn — deep moonrise surgery, the lowest priority.
+DEAD END documented: the flushUpTo binary-search prefix split requires
+the batch stamps sorted ascending — they are NOT (the stale-generation
+entries carry pos=-1 and interleave with the current-gen stamps; the
+L119 contract's partition semantics hold regardless).
+
+THE VERDICT: the walls are named; the first 1M cut (b68 = the packed
+flush batch) is designed and queued — it develops NEXT session with the
+full battery (javac both trees + the mnemonic diff + cargo dual profile
++ the belt sims + the exactness suite) before any flight; the session's
+context budget does not safely cover the JNI-surface surgery on the
+hottest interlocked path (a rushed cut = RED flights + a doctrine
+violation — the honest move is the documented design + the verification
+flight already in the air).
+
+NEXT: flight 121 (the clean ratio re-flight on b66, run 48755079466,
+dispatch 09:32:43Z) verifies the gate wiring fix — the read cron +1h;
+b67 = this addendum (the wall map) pushes; b68 = the packed flush batch
+develops with the full battery and dispatches flight 122
+(scenarios=mixed-1m); the JFR seam study (jfr_seams/jfr_above on the
+f120 rec.jfr) names the native share before the arena-density cut.
