@@ -9346,3 +9346,110 @@ the belt + the ratios; the b69 queue: (2) the raw-walk mirror routing
 bound (the Rust study — jfr_seams/jfr_above on the f120 rec.jfr names
 the native share), (4) the moonrise indexOf interpose; the W2/W3/W4
 residuals re-profile after the W1 cut lands.
+
+## Addendum 98 — 2026-12-12: the recycle rebuild + b69 = THE TL MIRROR CAP
+## LIFT (the W2 cut at the 1M scale, developed and proven, push pending)
+
+THE RECYCLE: the sandbox wiped the visible tree (the first ls saw only
+.env/.git/download/skills/upload); the LAZY-SYNC then delivered the
+hidden state back mid-session — .git-credentials (the token WORKS),
+work/*.tgz (the jdk25 tarball), download/ (the format patches). LESSON
+(ritual update): after a recycle, WAIT for the lazy sync before
+declaring a file lost — the first-hour ls lies. The clone re-pulled
+from origin/main (HEAD 8776cbe1 = b68 + the periodic baseline results
+commit). The anonymous API 403 was the shared-IP quota, NOT a missing
+token — the authenticated reads ran once the credentials surfaced.
+
+THE b69 CUT = THE TL MIRROR CAP LIFT 2^19 -> 2^21 (the W2 wall's 1M
+shape, addendum 96's queue item (2)): the f121 belt proved the mirror
+VETOED at 1M — the roster (live 707,473 at measure-open) exceeded the
+2^19 = 524,288-row TL_MIRROR: the warmup adds filled the mirror, the
+grow refused (ncap 2^20 > 2^19 cap), the add prefix returned unmirrored
+(the count gate went short, mN < live), and the first gate-passing
+backfill could not append -> TL_MIRROR_OK=false "raw forever". EVERY
+tick re-read the raw 1.0M-slot moonrise array (the ~30% dead slots, the
+8MB cache-miss regime — tickListForEach 4.27%+0.79% self under
+EntityTickList.forEach 5.41% caller). The lift to 2^21 = 2,097,152 rows
+holds the full 1M roster with headroom; the grow doubles twice
+(~42MB worst case on the 8GB heap: 16MB refs + 8MB WV_LIST + 10MB
+roster ids/type + 8MB verd — the 90% edge holds, GC pauses ZERO per the
+f120 profile). THE EXACTNESS CONTRACT: the walk body is untouched; the
+equality verdict (mN == tlLiveCount) + the TLO dual-hash + the belt
+drift veto exactly as before — only the SIZE class changes. The
+five-row default gate is UNTOUCHED: every shipped row stays below the
+old 2^19 (mixed-150k = 150K live), so the 150k regression risk is
+structurally zero.
+
+PROOFS (the FULL battery, offline — nothing skipped): the jdk25
+toolchain rebuilt foreground from the surviving work/jdk25.tgz (javac
+25.0.5.1); the paperclip boot re-ran fresh (paper-26.3 build 273 via
+fill.papermc.io, eula=false stop; the mapped jar + the 104-jar
+libraries sibling in build/paperboot); javac EXIT=0 BOTH trees (out69a
+= the 8776cbe1 source from git, out69b = the cap-lift tree; --release
+17 -cp mapped+libraries; 11 classes each); the OPERAND-AWARE javap diff
+over the whole class (scripts/opdiff_b69.py: mnemonics + the int
+literals javap prints in comments, the cp #N refs and the descriptors
+normalized): 41006 op lines BOTH sides, hunks=1, changed_lines=2 —
+EXACTLY the tlMirrorGrow guard ldc_w 524288 -> 2097152 (the cap << 1 +
+the ncap > cap compare); the b42 mnemonic pass (the operands stripped):
+40608 lines both sides hunks=0 — the shapes identical; the belt sims
+6/6 GREEN (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0 —
+the yml untouched); yaml.safe_load OK; the CARGO BATTERY 18/18 (the
+rustup stable 1.100.1 installed fresh, the CRUSSTY clone pinned
+c315a1b, cargo build -p centities-module --release Finished 12.78s
+with JAVA_HOME=jdk25, cargo test 15 unit + natives_parity + 2 fixtures
+ALL GREEN — the JNI-wire parity guard registered_natives_match_
+compiled_ce_hooks compiled the cap-lift CeHooks.java through build.rs
+and verified the RegisterNatives table: no native declarations changed,
+the KEEP-IN-SYNC table untouched).
+
+THE READY DISPATCH PLAN (two lines, token-gated):
+  flight 124 = the five-row default gate on b69 (the 150k regression
+  verification — the shipped-default shape);
+  flight 125 = scenarios=mixed-1m jfr=true on b69 (the W2 effect + the
+  fresh wall map); the f125 ON rec.jfr feeds the seam study
+  (scripts/stack_above.py on the mergeScanNative/queryNative frames ->
+  the native share -> the b70 = the arena merge-density bound design).
+
+THE PLANK LEDGER (the 1M road to 500): b66 clean ON p50 1878.70; b68
+(the W1 packed flush batch) = the flights 122/123 verdicts pending
+(token-gated); b69 = the W2 mirror re-arm (~2-3% of the tick at 1M, the
+raw-walk dead-slot overhead); the b70 density bound is the superlinear
+lever (the linear estimate 484 vs the observed 1878 — the x3.9 excess
+lives in the candidate density + the cache-miss inflation; the seam
+study names the native share before the arena surgery).
+
+THE FLIGHTS 122/123 READ (the b68 head 3a7e2ae7, BOTH SUCCESS — the
+token-backed API read, the logs + the 527MB f123 artifact pulled):
+- flight 122 = the five-row default gate (run 48802479107): **PASS 5/5**
+  — items-100k 81.02/16.80 ratio 0.207; mobs-25k 478.50/24.86 0.052;
+  mixed-150k 2178.16/78.03 0.036; spread-100k 369.67/35.49 0.096;
+  mobs-despawn-10k 74.51/12.91 0.173, pop delta 8 OK — the 150k
+  regression shape HOLDS on the b68 head (mixed-150k med-on 78.03, the
+  historic band; no row moved against the shipped stack).
+- flight 123 = mixed-1m jfr=true (run 48802491005): **PASS, ratio
+  0.142** — med-off 10,748.26, med-on (the 60-tick mean) 1,527.43; the
+  REPORT's honest p50 **1,222.82** (p90 2,505 / p99 3,219 / max 3,482,
+  TPS 0.8, 56,265 samples) — the b66 clean p50 1,878.70 minus the ~6%
+  profiler tax = the clean-equivalent ~1,150: **THE W1 PACKED FLUSH
+  BATCH LANDED** (~35-39% off the 1M p50). The belt: flush= 173,633
+  drains / 66,216,060 entries = **382/drain** (the b66 141.5/drain
+  small-batch shape GONE — the packed batch drains bigger, the W1
+  per-drain overhead amortized), add=1,000,260 / rm=293,260,
+  box=63,374,295, bigboxPass=1/59,039, heaps 7,525/8,192, GC 0.
+- THE FRESH 1M WALL MAP (the f123 ON hotspots, the b70 queue
+  re-ranked): (a) W3 THE UNSAFE MIRROR READS 12.6% (getObject 9.10 +
+  getInt 1.96 + getByte 0.90 + getBoolean 0.61) — the #1 named wall,
+  cache-miss-shaped; (b) W2 THE RAW TICK-LIST WALK 6.2%
+  (tickListForEach 12220 5.32% + 11833 0.90%) — the b69 cap lift kills
+  exactly this (the mirror vetoed at the 707K roster); (c) the W4
+  residual getBoundingBox 3.40 + AABB.intersects 2.13 (the
+  bigbox-refused vanilla bodies); (d) flushStep 4.0 family,
+  getMaxStackSize 2.04, itemTickFlush 1.87 (the f120 6.34% self is
+  GONE — the packed batch holds), fastutil maps ~3.5, newTrackerTick
+  1.38, BasicEntityList.indexOf 1.02 (W5).
+- THE PLANK LEDGER (the 1M road to 500): 1,878.70 (b66 clean) ->
+  ~1,150-1,223 (b68, the W1 landed) -> b69 (the W2 mirror re-arm, the
+  dispatch below) -> the W3 packing/routing cut + the b70 arena
+  density bound (the seam study names the native share) — the 500
+  plank is a 2-3 cut road now, not a 5-cut road.
