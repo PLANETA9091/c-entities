@@ -9008,3 +9008,104 @@ stays vanilla until this flight's verdict)
   javap-exact zero-output-difference surface name or the honest floor
   certification — any new cut rides its own flight after the full
   proof battery.
+
+## Addendum 95 (the flight-119 read — THE FIRST 1M MEASUREMENT — both legs
+  filled the full million and measured whole, the shipped stack runs the
+  1M wall 7.0x faster than vanilla, the absolute ON verdict = NOT kaiF yet
+  (1575 ms/tick > the 500 bar, superlinear x3.25 vs the linear estimate),
+  the gate itself RED on the b64 wiring miss (the gate-step env literal
+  shadowed the input) — the fix lands as b66 and the clean ratio
+  re-flies as flight 121; run 48736741750 head 51dc0073 = b64 attempt 1,
+  recipe false false false true true true, scenarios=mixed-1m,
+  dispatch 2026-12-11T07:29:30Z, gate step exited 09:02:25Z (1h33m)):
+
+THE MEASUREMENT IS COMPLETE ON BOTH LEGS: the OFF vanilla leg and the ON
+shipped leg each filled the full 1,000,000 entities (items 699,920 /
+stands 199,850 / zombies 100,230 — the mixed recipe spread over
+AREA=300, every spawn inside the simulation-distance 10 ticking radius),
+both wrote complete baseline.json files (60 measured ticks each, the
+full tick_ms arrays, the spawned/sample/heap records) — the first time
+this bench has carried a million player-loaded entities end to end.
+
+THE ABSOLUTE NUMBERS: OFF (vanilla 26.3) MSPT p50 10,963.56 ms/tick
+(p90 11,421.08 / p99 12,955.70 / max 13,142.73, mean 10,976.73, TPS
+estimate 0.1) — the vanilla 1M wall is ELEVEN SECONDS PER TICK; ON
+(the shipped stack) MSPT p50 1,575.44 ms/tick (p90 2,710.57 / p99
+3,095.88 / max 3,434.52, mean 1,732.68, TPS estimate 0.6) — the ratio
+ON/OFF = 0.1437 (7.0x faster than vanilla; the in-pair margin 1.05
+trivially held IN THE DATA — the gate never evaluated it because of the
+wiring miss below). THE VERDICT vs the user's bar (ON <= ~50 ms/tick =
+kaiF; 100-500 = playable not kaiF; > 500 = a new wall): 1,575 ms/tick
+is NEW-WALL territory — not kaiF yet; against the linear estimate
+(mixed-150k ON 72.59 ms x 6.67 = ~484 ms/tick) the measured 1M wall is
+SUPERLINEAR x3.25 — the 1M cost is not a pure scale-up of the 150K
+wall; something grows faster than n (the named walls come from the
+flight-120 JFR hotspots, in flight on b65 — the per-leg hotspots.md
+per the b65 instrument).
+
+THE RED (harness wiring, NOT a bench wall, NOT a module wall): the gate
+step failed all five DEFAULT rows FAIL(missing) — items-100k, mobs-25k,
+mixed-150k, spread-100k, mobs-despawn-10k — while the legs that ran
+were mixed-1m: the b64 dispatch input propagated to the run step and
+the upload step (both logs echo SCENARIOS: mixed-1m) but the GATE step
+carried its own env block (yml line 613) with the literal five-row
+list, and step-level env SHADOWS the job-level SCENARIOS:
+${{ inputs.scenarios }} — the b64 review missed the shadow because the
+yaml proof asserted the JOB env, not the gate step's. THE FIX (b66):
+the gate step env reads SCENARIOS: ${{ inputs.scenarios }} — one line,
+the identical-argv pairing untouched (the gate reads json files, the
+legs never see it). PROOFS: the b66 gate-wire proof (yaml.safe_load +
+the gate env assertion + exactly one five-row literal left = the input
+default + the job env wired + bash -n EXIT=0 on the 399-line run block)
++ dispatch_gate.py py_compile.
+
+THE OFF-LEG SHUTDOWN KERNEL-OOM (post-measurement, data complete): the
+vanilla leg survived the ENTIRE fill+warmup+measure (60 ticks, the
+report written from the on-disk baseline.json) and was SIGKILLed by the
+kernel OOM killer during the shutdown world-save (watchdog dump
+08:43:26 during the save-phase shutdown, Saving chunks 08:43:27, Killed
+08:43:30 — heap 6,992/8,192 MB at the last sample, the save-phase
+native/direct RSS spike over the 16 GB runner on top of the ~7 GB heap
++ the node bot client); the run step printed OK and the belt
+assertions never fired — the leg's data was complete before the kill.
+NOTE for the JFR flights: a SIGKILLed leg loses the dumponexit JFR dump
+— the OFF leg's rec.jfr in a killed shutdown is lost; the ON leg exits
+CLEAN at 1M (full save completed 09:02:03, 10.62s, 4,488 block chunks +
+2,025 entity chunks, the oversized-chunk external-file path handled the
+5.3 MB entity chunk) so the ON hotspots.md is the guaranteed
+wall-namer.
+
+THE BELT AT 1M: armed=1 and drift=0 in EVERY ON snapshot (the spr=
+tails T58 through T658: walks 33 -> 633, the rosterMobs cumulative 0 ->
+30,645,518), measure-open spr=539/23,371,527/0/1,153/1 — 43,361
+candidates served per walk at 1M (2.4x the 150K per-walk ~17.8K for
+6.67x the population — SUBLINEAR per-walk growth, the roster walk is
+not the superlinear wall); the raw= pricing fired 72.1% at measure-open
+(1220/1692 — the f110/f111/f117/f118 band 69.6-74.5%); the tb= batch
+counters massive (hooks@600 tb=165,326,551/33,520,128/131,806,423/
+131,108,265/698,158/0/59,891,434/1 — ~132M flushed batch entries); the
+wv= vanilla-cohort scan count 188.8M by T658 (the cohort guard scanning
+the full population — the wv 4th slot grows superlinearly, a wall
+candidate for the JFR read); active=true, desync=0, lastErr= (empty) in
+every snapshot; NO NPE, no crash-report, no rosterFails, no
+rosterVanilla, no spSkipped; the OFF leg hooks@=none and ARMED=0 (the
+clean vanilla shape); the FATAL literals 39 = the setup-echo exactly
+(all 39 lines before the first executed pair marker, 0 runtime); the
+known-benign shapes carried (the ViaVersion MapLike layers-key
+warning, the crussty ActivationRange retransform INVALID_CLASS x180
+with the deferred activation gate rc=-5 rhythm — the same runtime code
+that passed 5/5 twice at 150K).
+
+THE HEAPS: OFF 6,992/8,192 MB (85%), ON 7,399/8,192 MB (90%) — both
+legs at the memory edge at 1M; the identical 8G heap pairing held.
+
+NEXT: b66 (the gate wiring fix + this addendum) pushes and dispatches
+flight 121 = the 1M clean-ratio re-flight (scenarios=mixed-1m,
+jfr=false, the same recipe) — the gate now EVALUATES the mixed-1m row
+(the expectation: PASS on the ratio 0.14 data, the absolute verdict
+carried by this addendum); flight 120 (in flight, b65, RUN_JFR=1 both
+legs) lands the per-leg hotspots.md — the 1M walls get NAMED there (the
+per-entity vanilla leaves, the superlinear terms: the item merge
+pairwise, the tracker per-player set, the collision pairs, the spawner
+potential-sum, the wv cohort scan) and the first 1M cut (b67) follows
+the named walls; the read cron +1h covers both flights.

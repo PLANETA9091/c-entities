@@ -610,6 +610,6 @@ jobs:
           sys.exit(1 if fails else 0)
           PY
         env:
-          SCENARIOS: items-100k mobs-25k mixed-150k spread-100k mobs-despawn-10k
+          SCENARIOS: ${{ inputs.scenarios }}
           REPEATS: '3'
           GATE_MARGIN: '1.05'
