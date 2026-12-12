@@ -9453,3 +9453,61 @@ token-backed API read, the logs + the 527MB f123 artifact pulled):
   dispatch below) -> the W3 packing/routing cut + the b70 arena
   density bound (the seam study names the native share) — the 500
   plank is a 2-3 cut road now, not a 5-cut road.
+
+## The TPS curve + the heat ledger — 2026-12-12 (the user's chart request; NO code change)
+
+THE CHART (docs/tps_vs_entities.png = download/tps_vs_entities.png, the
+render script scripts/tps_chart.py): X = the entity count (log scale), Y =
+TPS = 1000/MSPT with the server's hard 20-TPS ceiling drawn; the data = the
+flight-122 five-row gate medians (clean, REPEATS 3, MEASURE 400) + the
+flight-123 mixed-1m gate pair (JFR on — the ON leg 1527.43 = the gate
+med-on/mean, the REPORT's honest p50 1222.82 labeled separately). The
+uncapped TPS values are annotated above the ceiling line.
+
+| entities | scenario  | OFF ms   | OFF TPS | ON ms                | ON TPS (cap) | uncapped ON | speedup |
+|----------|-----------|----------|---------|----------------------|--------------|-------------|---------|
+| 10k      | despawn   | 74.51    | 13.4    | 12.91                | 20.0         | 77.5        | x5.8    |
+| 25k      | mobs      | 478.50   | 2.1     | 24.86                | 20.0         | 40.2        | x19.2   |
+| 100k     | items     | 81.02    | 12.3    | 16.80                | 20.0         | 59.5        | x4.8    |
+| 100k     | spread    | 369.67   | 2.7     | 35.49                | 20.0         | 28.2        | x10.4   |
+| 150k     | mixed     | 2178.16  | 0.46    | 78.03                | 12.8         | -           | x27.9   |
+| 1M       | mixed     | 10748.26 | 0.09    | 1527.43 (p50 1222.82)| 0.65 (p50 0.82) | -        | x7.0 (p50 x8.8) |
+
+THE SHAPE: the shipped stack rides the 20-TPS ceiling through 100k (all four
+scenarios 28-77 TPS uncapped), inflects at 150k mixed (12.8) and collapses at
+1M mixed (0.65 mean / 0.82 p50); the vanilla dies FIRST at 25k mobs (2.1) and
+again at 100k spread (2.7), survives items-100k (12.3) and 10k despawn (13.4).
+
+THE HEAT LEDGER (what heats as the population grows — the user's "какие
+функции начинают греться", recorded per scale):
+- 10k despawn: EVERYTHING COLD (ON 12.9 мс = 26% of the 50 мс tick budget).
+  No wall.
+- 25k MOBS: the vanilla's first death (478.5 мс) — the mob AI/navigation
+  backbone; the ON leg 24.9 мс still cold.
+- 100k: the ON heat STARTS on spread (35.5 мс — the box-scan path: cellOfBox,
+  the bigbox walk), items stays cheap (16.8). Vanilla: items fine (81.0),
+  spread dead (369.7 — the AABB pairwise scan).
+- 150k mixed: the first shipped-stack inflection (78.0 мс for x1.5 the 100k
+  population) — the flush/drain machinery + the merge-scan candidate growth
+  (the pre-b68 W1 shape; the b68 packed batch holds the historic band,
+  flight 122 = 78.03).
+- 1M mixed (the fresh f123 ON profile, b68): W3 THE UNSAFE MIRROR READS 12.6%
+  (getObject 9.10 + getInt 1.96 + getByte 0.90 + getBoolean 0.61 — the
+  cache-miss shape, the #1 named wall); W2 THE RAW TICK-LIST WALK 6.2%
+  (tickListForEach 5.32 + 0.90 — the b69 cap lift kills exactly this, the
+  flights 124/125 in flight now); the W4 vanilla backbone (getBoundingBox
+  3.40 + AABB.intersects 2.13, flushStep 3.3, getMaxStackSize 2.04); the W1
+  RESIDUE itemTickFlush 3.2% (the f120 6.34% self is GONE — the packed batch
+  holds); fastutil maps ~3.5; newTrackerTick 1.7; W5 the moonrise remove
+  chain ~2.5 (removeEntity 1.45 + indexOf 1.02); the watchdog 6.8 = the
+  latency SYMPTOM, not tick cost. Vanilla OFF at 1M: AABB.intersects 34.8% +
+  getBoundingBox 6.2% — the pairwise scan dies first.
+- THE SUPERLINEARITY: 150k -> 1M = x6.67 the entities -> x15.7 the MSPT
+  (78.03 -> 1222.8 p50). The linear extrapolation from 150k = 520 мс vs the
+  observed clean-equivalent ~1150: the x2.2 excess lives in the merge-scan
+  candidate density (W6, 79.7K candidates/query at 1M) + the cache-miss
+  inflation (W3) — the b70 lever (the arena density bound after the f125
+  seam study; the W3 packing/routing cut as the alternative).
+
+No code change — no flight dispatched from this note; the flights 124/125
+cron read stands (job 571603, one_time 03:25 +08 = 19:25 UTC).
