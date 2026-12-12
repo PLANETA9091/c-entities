@@ -9511,3 +9511,46 @@ THE HEAT LEDGER (what heats as the population grows — the user's "какие
 
 No code change — no flight dispatched from this note; the flights 124/125
 cron read stands (job 571603, one_time 03:25 +08 = 19:25 UTC).
+
+---
+
+## addendum 99 — the parity gate read (2026-12-12, the 26.3 full-compat sweep session)
+
+**Trigger**: the full-compat sweep across the 26.3 module line (the user's «прям полную
+совместимость... обязательно проверять») re-ran every gate on the line head; parity.yml
+came back RED at this head and the read answers whether the sweep caused it.
+
+**Verdict: PRE-EXISTING, NOT the sweep.** parity.yml run history:
+- 89fb4bb (b63-era, 2026-12-09): SUCCESS (the last green)
+- 3a7e2ae7 (b68, 2026-12-11): FAIL — the first red
+- b0af102 (b69 addendum, 2026-12-11): FAIL
+- 127f3a80 (this head, the sweep commit 0.1.1): FAIL — identical shape
+The sweep commit touches ONLY the platform wiring (vendored cplug-abi/cplug-sdk byte-identical
+to the canon, CI unpins, module.json version) — zero tick/merge/flush code — and the failure
+reproduces byte-identically on b68/b69 without it. The parity workflow never ran on
+b64/b65/b66/b67, so the regression window is **b64..b68**, with b68 (the packed flush batch —
+the 218-line CeHooks.java + 149-line lib.rs JNI-wire surgery riding the exactness contract)
+as the prime suspect: the b68 commit itself flags mergeScanNative as a changed bucket
+("the parser lump"), and the divergence signature is a merge/allocation-order signature.
+
+**The failure shape (seed 4242, deterministic — the legs are seeded, a rerun repeats it):**
+- spread: 1 pair (off 244 ↔ on 126); mixed: 5 pairs (380↔1851, 2130↔7118, 2991↔4908,
+  4908↔11798, 11798↔14600); all common entities (spread 9900/9901, mixed 13846/13851)
+  have EXACT 0.0 deltas on x/y/z/yaw/pitch/vx/vy/vz/hp — the tick semantics are byte-exact
+  vanilla everywhere except the divergent ids.
+- The ids differ per scenario and sit mid-roster — the classic merge-winner/divergent-
+  allocation signature (one item-merge or item-despawn boundary resolves to a different
+  entity id in the ON leg), NOT a physics drift (that would show non-zero worst deltas).
+- Artifacts: run 48964923146 parity-dumps.zip (compare summaries only — the raw per-leg
+  parity-final.json snapshots are not uploaded, so the exact tie resolution is not
+  reconstructible offline).
+
+**Named next surface (PARKED, doctrine: no rushed cut on the interlocked hot path):**
+the b68 packed-wire exactness contract re-audit on the mergeScanNative + flushUpTo strides
+against the pre-b68 (89fb4bb) semantics, with parity.yml run on EVERY intermediate commit
+(b64..b68) to bisect the exact cut, plus the raw parity snapshots uploaded per leg so the
+tie resolution is readable. Until the re-audit lands, parity.yml stays the red witness of
+the b68 window — the performance-line addenda (b69+ W2/W3) must not build further cuts on
+top of an unresolved exactness-red.
+
+No code change in this addendum.
