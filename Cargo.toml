@@ -1,9 +1,11 @@
 [workspace]
 resolver = "2"
 members = ["crates/centities-core", "crates/centities-module", "crates/centities-native", "crates/swarm-core", "crates/swarm-sim"]
+# the vendored platform crates are standalone (own Cargo.lock), same as c-saves / c-chunkky / c-menus
+exclude = ["cplug-abi", "cplug-sdk"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 

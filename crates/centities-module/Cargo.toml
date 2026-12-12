@@ -10,8 +10,9 @@ build = "build.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-cplug-abi = { path = "../../../CRUSSTY/cplug-abi" }
-cplug-sdk = { path = "../../../CRUSSTY/cplug-sdk" }
+# vendored platform crates — source-identical to the CRUSSTY canon, same vendor scheme as c-saves / c-chunkky / c-menus
+cplug-abi = { path = "../../cplug-abi" }
+cplug-sdk = { path = "../../cplug-sdk" }
 jvmti-bindings = "2"
 centities-core = { path = "../centities-core" }
 centities-native = { path = "../centities-native" }

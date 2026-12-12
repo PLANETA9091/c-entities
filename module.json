@@ -1,5 +1,6 @@
 {
   "id": "entities",
+  "version": "0.1.1",
   "main": "libcentities_module.so",
-  "dependencies": []
+  "description": "Entity & block-entity tick optimization for Paper 26.3: native Rust exact entity index behind the CRUSSTY weave/JNI bridge, 100% vanilla behavior for players"
 }
