@@ -3639,8 +3639,9 @@ public final class CeHooks {
         // b68: 2 intrinsic contiguous strides per entry instead of the
         // 9-array scattered gather (the W1 cut). In-place permutation
         // would clobber a not-yet-read source — the classic forward-copy
-        // corruption — so the drained subset lands in the scratch and the
-        // native call reads it there.
+        // corruption — so both subsets land in the scratch: the native
+        // call reads the drained prefix there and the kept tail returns
+        // from the same scratch.
         // The scratch is STATIC preallocated (the single server thread
         // owns it) — the per-drain allocation would churn the GC at the
         // 100k-item scale (a drain happens at every expiring scanner).
@@ -3649,6 +3650,24 @@ public final class CeHooks {
         int w = 0;
         for (int q = 0; q < bN; q++) {
             if (B_IDS[q * 4 + 3] > maxPos) continue;
+            System.arraycopy(B_IDS, q * 4, sIds, w * 4, 4);
+            System.arraycopy(B_BOX, q * 11, sBox, w * 11, 11);
+            w++;
+        }
+        // b70 THE LOST KEPT-GATHER RESTORED: the b68 rewrite kept the
+        // drained-gather loop and DROPPED the kept-gather loop — the
+        // scratch held only the drainN drained rows while the copy-back
+        // below read sIds[drainN*4..bN*4) as "the kept tail": stale rows
+        // from PREVIOUS drains (S_IDS/S_BOX are static) landed in the
+        // pending batch. Ghost boxes and stale removal rows then rode the
+        // later drains into the arena index — the f125 belt shows the
+        // poison (bigboxAdaptivePassedRows 59K -> 33M, the +47% 1M MSPT
+        // regression) and the merge-winner ties flipped (the parity red:
+        // 1/5 spread + 5/5 mixed id pairs, all common entities EXACT 0.0
+        // — addendum 99's signature, b68 the prime suspect). The restored
+        // loop is the b67 second gather verbatim on the packed strides.
+        for (int q = 0; q < bN; q++) {
+            if (B_IDS[q * 4 + 3] <= maxPos) continue;
             System.arraycopy(B_IDS, q * 4, sIds, w * 4, 4);
             System.arraycopy(B_BOX, q * 11, sBox, w * 11, 11);
             w++;

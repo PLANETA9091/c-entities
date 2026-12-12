@@ -9554,3 +9554,66 @@ the b68 window — the performance-line addenda (b69+ W2/W3) must not build furt
 top of an unresolved exactness-red.
 
 No code change in this addendum.
+
+---
+
+## addendum 100 — the flights 124/125 read + THE PARITY ROOT CAUSE: the b68 flushUpTo lost kept-gather (2026-12-12)
+
+**The flights 124/125 (b69, b0af1027) both SUCCESS, gates PASS — but the 1M absolute REGRESSED and the
+read found why. The answer also resolves addendum 99's parked parity red: one lost loop, shipped in b68.**
+
+Flight 124 (ab-paired #127, run 48838397747, the five-row default gate): PASS 5/5 — items 0.257
+(90.34->23.25), mobs-25k 0.042, mixed-150k 0.033 (2416.80->80.93, the b68 78.03 within noise),
+spread 0.101, mobs-despawn 0.128, pop delta 4 OK. No <=150k effect — every shipped row sits under the
+old 2^19 cap, the lift is invisible there, exactly as predicted.
+
+Flight 125 (ab-paired #128, run 48838555073, mixed-1m jfr=true): gate PASS ratio 0.190 (11826.52 ->
+2252.50) — but the ON absolute is a **+47.5% REGRESSION vs b68** (f120 1675.96, f123 1527.43, both
+the same jfr=true shape; REPORT p50 2092.09 / mean 2252.50 / max 7033). The W2 cut did NOT land
+(tickListForEach still 5.89% + Unsafe.getObject 6.36%), and the belt shows the real story:
+
+- cand 60,269 -> 33,235,288 (**x551**), bigboxPass 1/59,039 -> 787/33,233,969 — the adaptive big-box
+  gate opened and the native resolves walked 33M rows;
+- ttl[1] 33.9M -> 218M, item[2] 2.40M -> 6.68M, disp[3] 5.36M -> 13.80M;
+- tb 150M -> 0, wvl/qs dead, iget 511M -> 251.8M.
+
+**THE ROOT CAUSE (the flushUpTo kept-gather loss):** the b68 packed rewrite of flushUpTo kept the
+DRAINED-gather loop and DROPPED the KEPT-gather loop. The scratch held only the drainN drained rows,
+while the copy-back read sIds[drainN*4..bN*4) as "the kept tail" — **stale rows from PREVIOUS drains**
+(S_IDS/S_BOX are static, reused). The comment even names the intent ("gather the drained then the
+kept, both in their batched order") — the code implements only the first half. Consequences, all
+matching the observed signatures: ghost boxes + stale removal rows ride later drains into the arena
+index (the f125 cand explosion, the +47% MSPT), and the merge-winner ties resolve on wrong boxes —
+addendum 99's exact parity signature (1/5 spread + 5/5 mixed id pairs, all common entities EXACT 0.0).
+
+**The cap lift (2^19 -> 2^21) is EXONERATED as the regression driver:** the mirror share actually
+IMPROVED under b69 (tlMirrorTicks/raw 209/1489 -> 499/1202 = 12% -> 29%). The regression was the
+b68 poison, amplified by whatever shifted the drain pattern. The cap verdict re-rides the fixed base.
+
+**The collapsed bisect:** parity history (89fb4bb SUCCESS 2026-12-09 -> 3a7e2ae7 FAIL 2026-12-11) +
+`git show --stat` over the window: b64/b65/b66 touched only ab-paired.yml + dispatch_gate.py +
+worklog, the chart commit docs only — **b68 is the only code commit in b64..b68**, no bisect flights
+needed. The re-audit surface from addendum 99 is RESOLVED by this fix.
+
+**THE FIX (b70):** the kept-gather loop restored on the packed strides (the b67 second loop verbatim:
+`if (B_IDS[q*4+3] <= maxPos) continue;` + 2 arraycopies), the copy-back now reads the true kept tail.
+**THE HARNESS (scripts/flush_harness.java evidence, standalone FlushHarness.java):** three shapes
+(b67 9-array reference / b68 buggy packed / b70 fixed packed) on a shared static scratch, 20,000
+seeded rounds (seed 4242 — the parity seed), 16,028 drain events with maxPos targeted inside the
+batch: **b68 diverged from the reference in 17,407 rounds (87%, first@round 0) — the bug is real and
+explodes immediately on partial drains; b70 = ZERO divergences** — the drained wire sequence AND the
+pending batch after every round are byte-exact to the b67 semantics (id long + 6 box doubles + pos
+stamp, Double.doubleToLongBits-exact).
+
+**THE BATTERY:** javac both trees EXIT=0 (11 classes, --release 17 vs the fresh paperclip-boot
+mojang-mapped paper-26.3.jar + the 104-jar libraries sibling — the jdk25 toolchain rebuilt after the
+recycle); the operand-aware javap mnemonic diff hunks=1, 40608 -> 40648 lines — **exactly +40
+mnemonics = the restored kept-gather loop, everything else in the class byte-identical**; cargo
+centities-module 26 passed / 0 failed including the JNI-wire parity guard
+registered_natives_match_compiled_ce_hooks 1/1 (PAPER_JAR env, JAVA_HOME the jdk25); the belt sims
+6/6 GREEN (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0). The yml untouched.
+
+NEXT: dispatch parity.yml + flights 126 (the five-row default gate) + 127 (mixed-1m jfr=true) on this
+head in parallel. Expectations: parity GREEN (the tie order restored to the b67 semantics), the
+five-row unchanged PASS, the 1M absolute back in the b68 band or better (the poison gone + the
+mirror-share gain from the cap lift riding free), the belt cand back to the ~60K shape.
