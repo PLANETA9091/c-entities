@@ -392,10 +392,43 @@ public final class CeHooks {
     // record (no override can exist), JIT-inlined to the same field load.
     // The belt (the 1024 identity judge) stays the exactness arbiter.
     public static net.minecraft.world.item.ItemStack igetMirror(ItemEntity e) {
-        SynchedEntityData sd = e.getEntityData();
-        if (IGET_ON && !IGET_OFF && O_ED_ITEMS >= 0
+        Object[] sfst = SF_ST;
+        if (IGET_ON && !IGET_OFF && !SF_ST_BAD && sfst != null
+                && O_ED_ITEMS >= 0
                 && O_DI_STATIC_OFF >= 0 && O_DI_STATIC_BASE != null) {
             try {
+                // b71 HIT PATH: the packed stack reference — two flat-array
+                // reads (ARENA_ID belt + SF_ST), ZERO Unsafe hops (the
+                // f123 getObject 9.10% wall's biggest serve). probeSetItem
+                // re-stamps every writer; probeAdd/probeRemove keep the
+                // belt keyed; the 1/1024 identity judge below is the
+                // arbiter (a census-missing writer latches SF_ST_BAD and
+                // every packed serve falls to the live chain).
+                int eid = entId(e);
+                int slot = eid & AMASK;
+                if (eid != 0 && ARENA_ID[slot] == eid) {
+                    Object st0 = sfst[slot];
+                    if (st0 != null) {
+                        sfstHitN++;
+                        if ((igetFast++ & 1023) == 0) {
+                            Object beltVal = e.getEntityData().get(
+                                    (net.minecraft.network.syncher.EntityDataAccessor) ITEM_ACCESSOR);
+                            igetBelt++;
+                            if (beltVal != st0) {
+                                igetResync++;
+                                SF_ST_BAD = true;
+                                return (net.minecraft.world.item.ItemStack) beltVal;
+                            }
+                        }
+                        return (net.minecraft.world.item.ItemStack) st0;
+                    }
+                }
+                // the FILL PATH: the exact chain (the L172 body verbatim —
+                // the plain-load replay of the vanilla SynchedEntityData
+                // walk), stamping the slot on the way out so the NEXT
+                // serve takes the packed hit (the L183 lesson: the stamp
+                // rides the same serve, the cache warms on first touch).
+                SynchedEntityData sd = e.getEntityData();
                 VarHandle vhItems = PP_ED_ITEMS;
                 Object[] items = (Object[]) (vhItems != null
                         ? vhItems.get(sd) : U.getObject(sd, O_ED_ITEMS));
@@ -411,6 +444,9 @@ public final class CeHooks {
                         VarHandle vhVal = PP_DI_VALUE;
                         Object val = vhVal != null
                                 ? vhVal.get(di) : U.getObject(di, O_DI_VALUE);
+                        if (val != null && eid != 0 && ARENA_ID[slot] == eid) {
+                            sfst[slot] = val;
+                        }
                         if ((igetFast++ & 1023) == 0) {
                             Object beltAcc = ITEM_ACCESSOR;
                             Object beltVal = sd.get(
@@ -1316,9 +1352,65 @@ public final class CeHooks {
     private static boolean isMergableMirror(ItemEntity e) {
         if (e.isRemoved()) return false;                 // Entity.isAlive
         if (e.pickupDelay == 32767 || e.age == -32768) return false;
-        // b20 (M2): the despawn-rate read and the three-hop chain ride the
-        // plain-port handles (the RefField vh is live since b19; null
-        // handles keep the exact Unsafe path).
+        // b71 PACKED SERVE: the despawn-rate read rides the B23/T2 mirror
+        // (the write census proven: the ctor default predates registration,
+        // setItem is the only live writer — both probed) and the stack
+        // reference rides SF_ST (the pack — the write census: setItem IS
+        // the only post-ctor rebind writer). The serve ORDER mirrors the
+        // chain exactly: despawn first, then the stack; the count/
+        // maxStack reads stay LIVE on the returned reference (the
+        // reference rebinds only at setItem — probed; the count mutates
+        // in place and is read fresh per call). The 1/1024 sampled
+        // identity judge arbitrates (a census-missing writer latches
+        // SF_ST_BAD and every packed serve falls to the exact chain
+        // below). A non-ARENA id, a pre-init chain or a disarmed pack
+        // takes the exact b20 chain (verbatim, below).
+        Object[] sfst = SF_ST;
+        int eid = entId(e);
+        int slot = eid & AMASK;
+        if (eid != 0 && ARENA_ID[slot] == eid && sfst != null && !SF_ST_BAD) {
+            int despawn;
+            byte[] dok = DESP_OK;
+            if (dok != null && dok[slot] != 0) {
+                despawn = DESP_VAL[slot];
+                despMirHits++;
+            } else {
+                VarHandle vhDr = PP_ON && VH_DESPAWN_RATE != null ? VH_DESPAWN_RATE.vh : null;
+                despawn = vhDr != null
+                        ? (int) vhDr.get(e) : U.getInt(e, O_IE_DESPAWN);
+                if (dok != null) {
+                    DESP_VAL[slot] = despawn;
+                    dok[slot] = 1;
+                    despMirFills++;
+                }
+            }
+            if (e.age >= despawn) return false;
+            Object st0 = sfst[slot];
+            if (st0 == null) {
+                st0 = sfstChain(e, slot, true); // the fill (SF_DI too)
+                if (st0 != null) sfst[slot] = st0;
+                sfstFillN++;
+            } else {
+                sfstHitN++;
+            }
+            if (st0 != null && (sfstBeltN++ & 1023) == 0) {
+                Object belt2 = sfstChain(e, slot, false); // the live read
+                if (belt2 != st0) {
+                    SF_ST_BAD = true;
+                    st0 = belt2; // the live reference wins
+                }
+            }
+            if (!(st0 instanceof net.minecraft.world.item.ItemStack)) {
+                return isMergableFast(e);
+            }
+            int count = ppCount(st0);
+            if (count == 0) return true;   // EMPTY-map semantics: max 1, 0 < 1
+            return count < mergeMaxStack(st0);
+        }
+        // the exact chain (the b20 body verbatim) — the non-ARENA id, the
+        // SF_ST-disabled/disarmed shapes. b20 (M2): the despawn-rate read
+        // and the three-hop chain ride the plain-port handles (the RefField
+        // vh is live since b19; null handles keep the exact Unsafe path).
         VarHandle vhDr = PP_ON && VH_DESPAWN_RATE != null ? VH_DESPAWN_RATE.vh : null;
         int despawn = vhDr != null
                 ? (int) vhDr.get(e) : U.getInt(e, O_IE_DESPAWN);
@@ -1571,6 +1663,63 @@ public final class CeHooks {
     private static final Object[] SF_DI =
             SF_CACHE_ON ? new Object[SLOT_CAP] : null;
 
+    // b71 — THE STACK SLOT PACK (the W3 cut, "пакинг/роутинг зеркальных
+    // чтений"): one dense slot-keyed cache holding the ItemStack REFERENCE
+    // itself, serving ALL THREE hot stack reads (the iget woven body, the
+    // merge-scan pre-gate, the isMergable predicate) with ZERO Unsafe
+    // getObject on the warm path. The f123 profile named the wall:
+    // Unsafe.getObject 9.10% self (the biggest W3 frame) — the per-serve
+    // chain e.getEntityData() -> items (getObject) -> items[id] -> di ->
+    // value (getObject) chases THREE scattered heap objects per serve, the
+    // cache-miss shape exactly. THE WRITER CENSUS: the DATA_ITEM value
+    // rebinds ONLY at ItemEntity.setItem — the complete javap audit (the
+    // L8.4 census, re-verified on the shipped paper-26.3 build 273 jar):
+    // both ctors + readAdditionalSaveData + the merge absorb ride
+    // setItem (all callers route the probed method — probeSetItem IS the
+    // choke point), the ctor's assignValues predates registration, and no
+    // other putfield touches the value (the audit rides this commit).
+    // probeSetItem re-stamps the slot under the ARENA_ID guard (the stamp
+    // runs BEFORE the vanilla body writes the data — same thread, no
+    // window); probeAdd wipes the fresh slot (the B23/T2 fresh-tenant
+    // discipline, the DESP_OK license verbatim); probeRemove clears it.
+    // THE ARBITER: the sampled identity judge (1/1024, the L172 iget
+    // judge shape) — a census-missing writer disarms the pack within
+    // 1024 serves via the SF_ST_BAD latch (exact-just-slower, every serve
+    // falls to the live chain). THE L183 LESSON FOLDED IN: SF_DI's fill
+    // was UNREACHABLE for arena items (the first guard returned null
+    // before the tail fill could run — the cache never warmed, stackFast
+    // served null forever, the L172a fullStackQuiet term was dead); the
+    // pack fills ON the miss inside the same serve, so the cache warms on
+    // first touch. centities.sfCache=false nulls SF_ST too (the same
+    // opt-out).
+    private static final Object[] SF_ST =
+            SF_CACHE_ON ? new Object[SLOT_CAP] : null;
+    /** The shared disarm latch: an identity-judge mismatch (a writer the
+     *  census missed) routes every packed serve to the exact chain forever
+     *  — the IGET_OFF shape, one latch for all three serve sites. */
+    public static volatile boolean SF_ST_BAD = false;
+    public static long sfstHitN = 0, sfstFillN = 0, sfstBeltN = 0;
+
+    /** b71: the SF_ST chain walk — the exact three-hop read (ed -> items
+     *  -> items[IDX_ITEM] -> value); stampDi=true also stamps the L183
+     *  SF_DI slot (now actually reachable: the fill rides the same serve
+     *  that missed). Null = pre-init data — the caller pays the exact
+     *  vanilla chain. The ARENA guard is the caller's. */
+    private static Object sfstChain(ItemEntity e, int slot, boolean stampDi) {
+        VarHandle vhED = PP_ON && VH_ENT_DATA != null ? VH_ENT_DATA.vh : null;
+        Object ed = vhED != null ? vhED.get(e) : U.getObject(e, O_ED);
+        if (ed == null) return null;
+        VarHandle vhItems = PP_ED_ITEMS;
+        Object[] items = (Object[]) (vhItems != null
+                ? vhItems.get(ed) : U.getObject(ed, O_ED_ITEMS));
+        if (items == null || IDX_ITEM >= items.length) return null;
+        Object di = items[IDX_ITEM];
+        if (di == null) return null;
+        if (stampDi) SF_DI[slot] = di;
+        VarHandle vhVal = PP_DI_VALUE;
+        return vhVal != null ? vhVal.get(di) : U.getObject(di, O_DI_VALUE);
+    }
+
     /** L184 PD-DIRTY BELT: the dispatch row's pickupDelay mirrors the
      *  field's last-known value; the invariant (row == field while the bit
      *  is clear) holds because EVERY pickupDelay write to a row-holding
@@ -1651,17 +1800,29 @@ public final class CeHooks {
 
     private static net.minecraft.world.item.ItemStack stackFast(ItemEntity e) {
         if (IDX_ITEM < 0 || O_ED < 0) return null;
-        VarHandle vhDV = PP_DI_VALUE;
-        if (SF_DI != null) {
+        Object[] sfst = SF_ST;
+        if (sfst != null && !SF_ST_BAD) {
             int eid = entId(e);
             int slot = eid & AMASK;
-            if (ARENA_ID[slot] == eid) {
-                Object di0 = SF_DI[slot];
-                if (di0 == null) return null; // belt hit + not-ready data
-                Object st0 = vhDV != null
-                        ? vhDV.get(di0) : U.getObject(di0, O_DI_VALUE);
-                return st0 instanceof net.minecraft.world.item.ItemStack s0
-                        ? s0 : null;
+            if (eid != 0 && ARENA_ID[slot] == eid) {
+                Object st0 = sfst[slot];
+                if (st0 != null) {
+                    sfstHitN++;
+                    return st0 instanceof net.minecraft.world.item.ItemStack s0
+                            ? s0 : null;
+                }
+                // b71: THE L183 FILL FIX — the miss walks the exact chain
+                // ONCE (sfstChain stamps SF_DI too, now reachable) and
+                // stamps SF_ST; the old code returned null BEFORE the tail
+                // fill could run: the cache never warmed for arena items,
+                // the pre-gate served null forever, the L172a
+                // fullStackQuiet term was dead. Exact either way; the
+                // warm path makes the term LIVE.
+                Object val = sfstChain(e, slot, true);
+                if (val != null) sfst[slot] = val;
+                sfstFillN++;
+                return val instanceof net.minecraft.world.item.ItemStack s
+                        ? s : null;
             }
         }
         VarHandle vhED = PP_ON && VH_ENT_DATA != null ? VH_ENT_DATA.vh : null;
@@ -1679,6 +1840,7 @@ public final class CeHooks {
                 SF_DI[eid & AMASK] = di;
             }
         }
+        VarHandle vhDV = PP_DI_VALUE;
         Object st = vhDV != null ? vhDV.get(di) : U.getObject(di, O_DI_VALUE);
         return st instanceof net.minecraft.world.item.ItemStack s ? s : null;
     }
@@ -2311,6 +2473,8 @@ public final class CeHooks {
                 + " iget=" + igetFast + "/" + igetBelt + "/" + igetFails
                 + "/" + igetResync + "/" + (IGET_OFF ? 1 : 0)
                 + " igetArm=" + igetArm + "/" + igetGate
+                + " sfst=" + sfstHitN + "/" + sfstFillN + "/" + sfstBeltN
+                + (SF_ST_BAD ? "/BAD" : "/ok")
                 + " ed=" + edFast + "/" + edBelt + "/" + edFails
                 + "/" + edResync + "/" + (EDGET_OFF ? 1 : 0)
                 + " edArm=" + edArm
@@ -3000,6 +3164,13 @@ public final class CeHooks {
                 // license quietClearSlot carries for the quiet proofs).
                 byte[] dokA = DESP_OK;
                 if (dokA != null) dokA[paSlot] = 0;
+                // b71: the same discipline for the stack-reference pack —
+                // a fresh id owns an empty SF_ST slot (the ctor's setItem
+                // stamp predates registration and the guard skipped it;
+                // the first serve fills). SF_ST_BAD is NOT reset: the
+                // judge latch is process-wide by design.
+                Object[] sfstA = SF_ST;
+                if (sfstA != null) sfstA[paSlot] = null;
                 // L161a: the fresh slot must not inherit a dead predecessor's
                 // quiet proof (id&AMASK collisions across generations).
                 quietClearSlot(paId);
@@ -3037,6 +3208,13 @@ public final class CeHooks {
                 // B23/T2: the despawn-rate mirror dies with the slot.
                 byte[] dokR = DESP_OK;
                 if (dokR != null) dokR[prSlot] = 0;
+                // b71: the stack-reference pack dies with the slot too —
+                // a slot collision across generations can never serve a
+                // dead tenant's stack (ids are monotonic, the belt is
+                // cleared at remove; the ARENA_ID guard alone would
+                // suffice, the belt makes it structural).
+                Object[] sfstR = SF_ST;
+                if (sfstR != null) sfstR[prSlot] = null;
                 // L174 belt: a removed entity's quiet proofs are dead — both
                 // bits die with the slot (the ARENA-tracker quiet branch
                 // reads the TT bit WITHOUT the te identity check, so a
@@ -7796,6 +7974,19 @@ public final class CeHooks {
             byte[] dok = DESP_OK;
             if (dok != null) {
                 dok[eid & AMASK] = 0;
+            }
+            // b71: setItem is the ONLY post-ctor writer of the DATA_ITEM
+            // value (the census — see the SF_ST block) — re-stamp the
+            // stack-reference slot the same probe pass. The stamp runs
+            // BEFORE the vanilla body writes the data: same thread, the
+            // reads serialize behind both writes, no window. The ARENA_ID
+            // guard skips the pre-registration ctor pass (probeAdd wipes
+            // the fresh slot anyway — the belt discipline). The reference
+            // is EXACTLY what the vanilla set stores (SynchedEntityData
+            // assignValue holds the reference, no copy).
+            Object[] sfst = SF_ST;
+            if (sfst != null && ARENA_ID[eid & AMASK] == eid) {
+                sfst[eid & AMASK] = st;
             }
         } catch (Throwable ignored) {
             // cache is an optimization only; the dispatch falls back to the

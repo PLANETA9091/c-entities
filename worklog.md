@@ -9698,3 +9698,84 @@ recipe + parity.yml rides the push. The plank ledger: 1878.70 (b66 clean) -> 122
 1986.66 mean under the b69+b70 stack (the clean-band re-entry pending the fresh profile) -> the W3
 pack (b71) -> the arena density bound (the seam study, unblocked by parity). "Кайф на 1м" (the 500
 ms/tick plank) stays the goal: the road reads 2 cuts long again.
+
+## b71 — THE STACK SLOT PACK (the W3 cut, developed and proven offline, dispatch pending)
+
+THE CUT (the addendum-101 queue's #1, "пакинг/роутинг зеркальных чтений" — the packing half): one
+dense slot-keyed Object[] SF_ST[SLOT_CAP] holding the ItemStack REFERENCE per ARENA belt slot,
+serving ALL THREE hot stack reads with ZERO Unsafe getObject on the warm path:
+- igetMirror (the b14 woven getItem body — iget=284,168,083 cumulative serves at the f127 belt):
+  the hit path = entId + ARENA_ID[slot] + SF_ST[slot] (2 flat-array reads) vs the old chain's
+  e.getEntityData() -> U.getObject(sd, items) -> items[id] -> U.getObject(di, value) = 2 Unsafe
+  hops + 2 array reads on THREE scattered heap objects per serve — the f123 getObject 9.10% self
+  (the W3 #1 frame) rides exactly this volume;
+- stackFast (the merge-scan pre-gate + fullStackQuiet): the same packed serve;
+- isMergableMirror (the merge predicate, per candidate per scan): the stack reference rides the
+  pack AND the despawn-rate read routes through the B23/T2 DESP mirror (DESP_VAL/DESP_OK, the
+  belt-keyed license — the read was a raw U.getInt on the scattered entity field).
+
+THE WRITER CENSUS (re-verified by javap on the shipped paper-26.3 build-273 mapped jar): the
+DATA_ITEM value rebinds ONLY via ItemEntity.setItem — the 4 invokevirtual setItem call sites are
+BOTH stacked ctors (Level,x,y,z,stack + Level,x,y,z,stack,dx,dy,dz; the (EntityType,Level) ctor
+delegates) + the static merge(ItemEntity,ItemStack,ItemStack) absorb + readAdditionalSaveData;
+getItem() = getEntityData().get(DATA_ITEM); setItem() = getEntityData().set(DATA_ITEM, st);
+defineSynchedData defines the ItemStack.EMPTY default pre-registration. probeSetItem (the woven
+prefix probe — the L8.4 choke point) covers every writer: it re-stamps SF_ST[slot] under the
+ARENA_ID guard (the stamp precedes the vanilla write, same thread, no window); probeAdd wipes the
+fresh slot (the B23/T2 fresh-tenant discipline, the DESP_OK license verbatim); probeRemove clears
+it. THE ARBITER: the sampled identity judge (1/1024, the L172 doctrine) on every serve site; a
+census-miss writer latches SF_ST_BAD (volatile, process-wide, the IGET_OFF shape) and every packed
+serve falls to the exact chain. centities.sfCache=false nulls SF_ST with SF_DI (the same opt-out).
+
+THE L183 DISCOVERY (the routing half of the task's name): the L183 SF_DI cache's fill was
+UNREACHABLE — the first ARENA_ID guard returned null for arena items before the tail fill could
+run, and the tail's own re-check failed for non-arena items: **SF_DI never warmed for ANY item**,
+stackFast served null forever, and the L172a fullStackQuiet term (the third vacuous-clean quiet
+stamp) was DEAD since its ship. b71 fixes the routing: the fill rides the same serve that misses
+(sfstChain stamps SF_DI + SF_ST in one walk), the cache warms on first touch, the quiet term goes
+LIVE. The entId fallback latent (O_ENT_ID unresolved would self-recurse; unreachable in practice —
+the offset resolves at arm) is PARKED as a named observation, not touched by this cut.
+
+THE BATTERY (the FULL suite, offline — nothing skipped):
+- javac EXIT=0 BOTH trees (out70 = the d2ab96b3 source from git, out71 = the pack tree;
+  jdk25.0.5.1 — the CI-exact toolchain rebuilt from the adoptium ga binary after the recycle;
+  --release 17 -cp the paperclip-boot mojang-mapped paper-26.3.jar + the libraries sibling);
+- the OPERAND-AWARE per-method javap diff (scripts/permethod_b71.py — the #N refs + the javap
+  comment-alignment whitespace normalized; the 398-method identity first proven b70-vs-b70 = 0
+  changed): 390 methods IDENTICAL, 1 ADDED (sfstChain — the declared helper), 8 changed buckets
+  ALL ACCOUNTED = igetMirror (the hit path + the fill) + stackFast (the fill fix) +
+  isMergableMirror (the packed serve + the DESP routing) + probeSetItem (+ the stamp) +
+  probeAdd (+ the wipe) + probeRemove (+ the clear) + stats (+ the sfst= segment) + the clinit
+  (the lambda$static$0 parser bucket artifact = the clinit: exactly 15 added instructions — the
+  SF_ST anewarray SLOT_CAP + SF_ST_BAD=false + the 3 counter putstatics, then PD_DIRTY continues
+  verbatim at the shifted offsets);
+- THE WRITER-CENSUS AUDIT (above) — the SF_ST exactness license is census-complete;
+- cargo test -p centities-module --release = 26 passed / 0 failed (15 unit + natives_parity 1/1 —
+  the JNI-wire parity guard compiled the CHANGED CeHooks.java through build.rs and verified the
+  RegisterNatives table: no native declarations changed + patch_entity_repro 1/1 +
+  patch_iget_serve 1/1 (the serve-path weave test on the REWRITTEN body) + patch_real 8/8);
+  the rustup stable 1.100.1 installed fresh (the registry caches rebuilt after the recycle);
+- the belt sims 6/6 GREEN (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0 — the yml
+  untouched);
+- THE SF_ST HARNESS (scripts/SF_ST_Harness.java, standalone — the FlushHarness discipline):
+  scenario A 200,000 seeded rounds (seed 4242) on 3,000 entities = 19,489,081 serves (setItem
+  rebinds + the in-place count mutations + remove/re-add cycles + the ghost ids) with every
+  sweep serve identity-exact to the vanilla chain: **ZERO divergences, the judge silent** (the
+  census-complete regime); scenario B the rogue census-hole writer: the judge latched at serve
+  208 (the window 158 <= 1024 — the priced census-miss window; every post-latch serve exact);
+  scenario C the fresh-tenant slot collision: the dead predecessor's stack NEVER leaks. PASS.
+
+THE BELT: the hooks@ line gains the sfst= segment (hits/fills/belt/BAD|ok) — the packed serve's
+witness in flight; the dm= counters (despMirHits/despMirFills) now also carry the
+isMergableMirror routing (the quiet bump alone before).
+
+NEXT: dispatch flight 128 (the five-row default gate) + flight 129 (mixed-1m jfr=true) in the
+shipped all-off recipe (pp=false ct=false pfc=false qs=false wl=false tb=false) + parity.yml
+rides the push. Expectations: the five-row PASS (the 150k rows in the f124/f126 band — the pack
+touches the items family the hardest, the ratio can only move toward the merge-candidate reads);
+the 1M mean meaningfully below the f127 1986.66 (the W3 getObject slice cut — the pack serves
+the iget 284M + the merge-pred volumes with zero Unsafe hops); the belt sfst= hits >> fills
+(the warm regime), sfstBelt= counting the sampled judges, BAD absent (the census complete);
+the fresh hotspots (the f127 JFR dump FAILED — the wait-deadline both-legs note) re-rank the
+walls: the W3 getObject slice should COLLAPSE from 9.10% self to the residual non-stack sites,
+leaving the W6 arena density bound as the next named wall.
