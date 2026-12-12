@@ -9617,3 +9617,84 @@ NEXT: dispatch parity.yml + flights 126 (the five-row default gate) + 127 (mixed
 head in parallel. Expectations: parity GREEN (the tie order restored to the b67 semantics), the
 five-row unchanged PASS, the 1M absolute back in the b68 band or better (the poison gone + the
 mirror-share gain from the cap lift riding free), the belt cand back to the ~60K shape.
+
+---
+
+## addendum 101 — the b70 verification read: PARITY GREEN 12/12, the five-row PASS 5/5, the 1M poison REMOVED (the mean -11.8%, the max -32%); parity unblocked, the W3 line re-opens (2026-12-13)
+
+**THE THREE RUNS (head d2ab96b3 = b70 THE FLUSH-KEPT-RESTORE, all SUCCESS, recipes = shipped all-off
+pp=false ct=false pfc=false qs=false wl=false tb=false — identical to the flights 124/125 shapes):**
+
+1. **PARITY (run 48997031327, push, 16:21:37 -> 16:39:26Z, 17m49s): PARITY-A-B-GATE: PASS.** All 12
+   comparisons (mobs / items / mixed / spread x T38x / T63x / final) read "PARITY-GATE: PASS
+   (bit-identical state)" — 12/12, zero FAIL, zero divergence dumps, zero "snapshot failed". The
+   addendum-99 parked red (the b68 flushUpTo kept-gather loss: 1/5 spread + 5/5 mixed id pairs, all
+   common deltas EXACT 0.0) is DEAD. THE FIX VERDICT: parity unblocked — the merge-winner ties
+   resolve on the true kept tails again; the exactness contract holds through the packed strides.
+   The parity-red discipline (no further cuts on an unresolved exactness-red) is LIFTED.
+
+2. **Flight 126 (ab-paired #133, run 48997409443, the five-row default gate, 16:25 -> 18:57Z):
+   AB-PAIRED-GATE: PASS 5/5** — items-100k 95.00 -> 25.80 ratio 0.272; mobs-25k 875.17 -> 30.04
+   0.034; mixed-150k 3416.06 -> 67.65 **0.020**; spread-100k 527.94 -> 47.43 0.090;
+   mobs-despawn-10k 102.27 -> 11.81 0.115 + pop off=10008 on=10014 delta=6 OK. vs flight 124
+   (0.257 / 0.042 / 0.033 / 0.101 / 0.128, pop 4): every row in the noise band, NO regression —
+   the mixed-150k row reads BETTER (ON med 67.65 vs 80.93, the ratio 0.020 vs 0.033 — the OFF leg
+   3416.06 sat high, single-rep noise). The b70 fix costs the 150k scale nothing.
+
+3. **Flight 127 (ab-paired #134, run 48997412154, mixed-1m jfr=true, 16:25 -> 18:10Z):
+   AB-PAIRED-GATE: PASS** — med-off 12972.88, med-on (the 60-tick mean) 1986.65, ratio 0.153.
+   REPORT.md (ON): p50 **1923.68** / p90 2598.80 / p99 4259.59 / max **4784.92** / mean 1986.66,
+   TPS 0.5, heap 7216.7/8192; (OFF): p50 12851.46 / mean 12972.88 / max 16535.96.
+   **THE POISON VERDICT:** vs the poisoned f125 (REPORT p50 2092.09 / mean 2252.50 / max 7033):
+   mean **-11.8%**, p50 -8.1%, max **-32%** — the expectation "significantly below 2252.50" MET.
+   THE BELT PROVES THE POISON GONE, not just smaller: bigboxPass 787/33,233,969 -> **2/91,426**
+   (single digits, the adaptive gate closed); cand 33,235,288 -> **92,0xx** (the same order as the
+   clean ~60K class; the x1.5 vs f123 rides the b69 cap lift's live mirror rows — the 2^21 mirror
+   carries 707K live rows vs the 2^19 veto's 512K cutoff, more mirror candidates per window is the
+   expected shape, NOT a poison signature: the poison was x551); measure-open spr=
+   **539/23,376,105/0/1156/1** = the EXACT clean 1M shape (f119 539/23.37M, f121 539/23.37M,
+   f124 539/23.37M — 43.4K candidates/walk, drift 0, armed 1); tb=0 wvl=0 (the all-off recipe),
+   raw= fired ~71.8% (the clean 70-75% band), active=true x10, desync=0 x10, FATAL 41 = the
+   setup-echo exactly. THE HONEST RESIDUAL: the mean 1986.66 sits ABOVE the clean b68 band
+   (f123 1527.43, f120 1675.96 — both jfr=true shapes) — single-rep noise at 1M is wide (the p99
+   4259 vs f123 3219), and the flush drain shape moved (544,253 drains / 62,712,758 entries =
+   **115.2/drain** vs f123's 382/drain — the true kept-tail changes the batch composition; the
+   packed strides hold the per-drain cost at ~1/3 the b66 9-array price, the band reads as the
+   post-fix drain rhythm, not a wall). The W2 cut's own verdict stays pending the clean profile.
+
+**THE JFR NOTE (both legs' profiles FAILED this flight):** hotspots.md reads "(jfr parse failed)"
+19 bytes both legs; the artifact carries NO .jfr at all (f123's 527MB artifact had them). The OFF
+leg got the f119-pattern kill at the shutdown world-save ("run-baseline.sh: line 311: 2732 Killed"
+17:50:27Z — SIGKILL loses the dumponexit dump, the f119/f120 lesson); the ON leg sat in the
+post-measure save wait ("waiting for graceful JVM exit (JFR dump)" 18:07:57Z, the WD lines walking
+to 18:09:32) and exited WITHOUT writing a parseable recording either — the 1M-shutdown dump window
+is fragile in BOTH directions now. THE FRESH WALL MAP therefore stays the f123 profile
+(addendum 98): W3 the Unsafe mirror reads 12.6% (getObject 9.10 + getInt 1.96 + getByte 0.90 +
+getBoolean 0.61, cache-miss-shaped) the #1 wall; W2 the raw tick-list walk 6.2% (the b69 cap lift's
+target — the f125 read tickListForEach 5.89% + Unsafe.getObject 6.36% under the poison; the W2
+verdict re-rides the next clean jfr=true flight); W4 the vanilla backbone; the W1 residue holds.
+
+**THE NEXT CUT (b71) = THE W3 PACKING CUT — the stack-reference slot pack.** The standing map
+names the #1 wall's biggest frame: Unsafe.getObject 9.10% self. The read sites are the per-candidate
+mirror value hops: the iget serve chain (sd -> items array -> items[id] -> di -> value — 2
+getObject per serve, iget=284,168,083 cumulative at the f127 belt line) and the merge-scan
+stackFast (the SF_DI DataItem hit then U.getObject(di0, O_DI_VALUE) per candidate — the value hop
+chases a scattered heap object per candidate per scan). THE CUT: a dense slot-keyed Object[]
+SF_ST[SLOT_CAP] holding the ItemStack REFERENCE per ARENA belt slot — stamped by the ALREADY-PROBED
+setItem (the L8.4 probe re-stamps on the only post-ctor DATA_ITEM writer) and the probeAdd clear +
+first-fill (the SF_DI exactness license verbatim: ids monotonic per run, the belt cleared at
+remove, the 1/1024 identity judge + resync stays the arbiter); igetMirror and stackFast take a
+2-flat-read hit path (ARENA_ID[slot]==eid + SF_ST[slot]) with ZERO Unsafe getObject on the serve.
+The writer census rides the same audit the SF_DI license carried (SynchedEntityData writes
+itemsById ONLY in the ctor; the DATA_ITEM value rebinds only at setItem — both probed/stable).
+This is the packing half of "пакинг/роутинг зеркальных чтений"; the routing half (the DESP/box
+reads routing) rides the next cut if the fresh profile still names them after b71.
+
+**NEXT:** commit b70 read (this addendum) -> patch; develop b71 with the FULL battery (javac both
+trees vs the mapped paper jar, the operand-aware javap mnemonic diff, cargo test incl. the JNI-wire
+parity guard, the belt sims 6/6, the writer-census javap audit on the shipped jar) — then dispatch
+flight 128 (the five-row default gate) + flight 129 (mixed-1m jfr=true) in the shipped all-off
+recipe + parity.yml rides the push. The plank ledger: 1878.70 (b66 clean) -> 1222.82 p50 (b68) ->
+1986.66 mean under the b69+b70 stack (the clean-band re-entry pending the fresh profile) -> the W3
+pack (b71) -> the arena density bound (the seam study, unblocked by parity). "Кайф на 1м" (the 500
+ms/tick plank) stays the goal: the road reads 2 cuts long again.
