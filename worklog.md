@@ -10085,3 +10085,66 @@ scan-visible-content diff vs vanilla-flow), then the cap-check passes maxPosPend
 of the stale drainCursor; (3) the mirror value-pack (the stand/noGravity DataItem value
 loads) rides the same read; (4) the patch continuity regenerates 0059-0079 (the baseline
 machine-commit 0b67269d included as 0078 for the strict range arithmetic).
+
+## addendum 105 — the b72 verification read, part 2 (the flight 130 five-row PASS 5/5 + THE WINDOW CALIBRATION: the vanilla 1M anchor swung -45% between f129/f131; the band breach classified window-class, the arbitration f132 dispatched; b73 queued behind it)
+
+THE FLIGHT 130 (run 49123028104, the five-row default gate, shipped all-off, jfr=false):
+completed success; AB-PAIRED-GATE: PASS 5/5 — items-100k off 151.55 / on 60.15 / ratio 0.397;
+mobs-25k 813.02 / 46.32 / 0.057; mixed-150k 3507.41 / 185.16 / 0.053; spread-100k 496.14 /
+51.13 / 0.103; mobs-despawn-10k 101.60 / 13.72 / 0.135 with pop off=10009 on=10010 delta=1 OK.
+THE BELT (per-leg, judge-graded, FATAL 0 across the job): the mixed-150k ON leg edp=
+1,889,690/150,063/ok — the warm ratio 12.6:1 and the fills = EXACTLY the 150,063 adds (the
+startup stamps, zero mid-run refills); flag=333,943/333,864/0 whole; sfst=19,545,059 with
+ZERO fills and ok; bigboxPass=3/54,403 (the units belt); cand=59,532/59,532 (no poison
+shape); qui=5,683,534 fullStackQuiet live; the despawn-leg sfst=0 legitimate (mobs-only, no
+stacks to serve); active=true, desync=0, badB=0, arenaMiss=0 everywhere.
+
+THE BAND BREACH: all five ratios sit 1.7-3.3x ABOVE the f128 band (items 0.397 vs 0.216,
+mobs 0.057 vs 0.022, mixed 0.053 vs 0.016, spread 0.103 vs 0.071, despawn 0.135 vs 0.091)
+and the ON absolutes sit x1.7-x4.9 above f128's, while the OFF absolutes moved +12-15%
+(items +168% — the documented worst vanilla-swing row). THE EXONERATIONS: (a) the belt has
+NO pack-harm signature on any leg (the judge never latched, the stamps = startup only, sfst
+intact, bigboxPass units, FATAL 0); (b) the pack has NO MECHANISM at this scale — the
+mixed-150k leg makes only 334K flag calls (vs 181.4M at 1M), the pack's entire 150k budget
+is sub-ms against a +134ms/tick delta; (c) the b72 1M profile shows no new wall (the
+getSharedFlag leaf 0.63% = the cached serve's own frame cost); (d) the leg wall-clocks
+(items 92-101s, mixed 142-173s, +0..22%) are uninformative either way — the 60-tick measure
+window is 2-8s of a 51-173s leg.
+
+THE BASELINE ARBITER (the b72 push's own baseline commit 0b67269d vs the b71's 3b72445d, the
+single-run pipeline, 4vCPU): the mod rows inflated TOGETHER (items-mod 23.15 -> 51.86 +124%,
+mixed-mod 56.67 -> 124.24 +119%, native-mod 22.66 -> 33.78 +49%, spread-mod 57.32 -> 70.32
++23%) while the vanilla rows swung BOTH ways on the same flight (mixed +69%, items +38%,
+mobs -30%, native -36%) — the mod sequence runs in one contiguous window, the vanilla rows
+in others: a bad window inflates a whole sequence, not a code delta.
+
+THE WINDOW CALIBRATION (the decisive number): the f129/f131 mixed-1m pair — the same
+scenario, one code-family delta (the pack with no 1M-harm mechanism), 12h apart — swung
+med-off 13,700.87 -> 7,492.52 = -45.3% on the VANILLA leg. The vanilla-class window variance
+at 1M is +-45%, and the ON machinery (the latency-bound arena/flush coordination) amplifies
+windows asymmetrically (vanilla -45% vs mod -9.6% on the same pair). COROLLARY: every
+cross-flight absolute comparison in this worklog — INCLUDING the addendum-104 "-4.3% /
+campaign best" reading and this flight's x2-5 inflation — is WINDOW-CONFOUNDED soft
+evidence. The robust instruments are (i) the within-flight paired gate (margin 1.05), (ii)
+the JFR wall-shape deltas, (iii) absolutes quoted ONLY with their vanilla anchor (f131
+anchor 7,492.52; f129 anchor 13,700.87). The bar 500 ms/tick must be hit on ANY window
+class — the honest target is the slow-window reading, so the campaign steers by shape until
+the anchor dance ends below 500 everywhere.
+
+THE VERDICT: b72 flight-green on all three gates (parity 12/12 bit-identical, five-row PASS
+5/5, mixed-1m PASS); the ED pack keeps its 1M job (the flag serves off the 3-hop chain, the
+belt 409:1, no new wall) and shows no harm mechanism anywhere; the five-row band breach is
+CLASSIFIED WINDOW-CLASS SUSPECT (soft: no belt signature, no profile wall, no mechanism)
+and goes to ARBITRATION, not to a park. The addendum-104 verdict stands corrected: the
+"campaign best" is a fast-window reading with the anchor 7,492.52 attached.
+
+THE ARBITRATION: flight 132 dispatched — run 49138851755 on f81d68d8 (the same tree, the
+five-row default gate, jfr=false, all toggles shipped-off, NO code change; f130's exact
+input shape). If the band returns to the f128 class, the window theory is confirmed and b73
+opens on the fresh map; if the inflation reproduces, the pack is parked for the 150k-profile
+hunt (a jfr=true five-row re-flight names the new wall) and the b72-revert branch is
+prepared. THE QUEUE (unchanged): b73 = the drain-storm lever per the dfcf6c70 queue — the
+dedicated positional-drain harness FIRST (the L119 contract: the tick-loop-position upserts
++ the scanners + the queries + the scan-visible-content diff vs vanilla-flow), then the
+cap-check passes maxPosPending instead of the stale drainCursor = the 30x amortization;
+TIE-SENSITIVE; then the mirror value-pack, then the W6 seam study.
