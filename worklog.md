@@ -10388,3 +10388,128 @@ mixed-1m: the ON mean vs the f131 1900.60 with the same-day-anchor caveat, the f
 re-rank, the W1 flushUpTo thinner expectation); (3) flight 135 (the hunt) profile read -> the
 PARK/UNPARK verdict; (4) the R2 mirror value-pack + the R3 arena seam study on the fresh
 rec.jfr; (5) the ladder to 5 ms unchanged (the b73 architecture-ladder section R1-R7 stands).
+
+ADDENDUM 107 - THE THREE-FLIGHT READ: THE B73 FIVE-ROW RELIEF (-24..-41% EVERY ROW), THE 1M
+W1-STORM CUT CONFIRMED IN VIVO (flushUpTo 9% -> 0.45%), THE HUNT PROFILE EXONERATES THE ED
+PACK (ZERO WOVEN SITES ACROSS 9 ON LEGS) - THE PRE-REGISTERED UNPARK BRANCH EXECUTES.
+
+THE THREE FLIGHTS (all completed success): f133 = run 49146039292 (the b73 five-row, c1c56f5f,
+18:19:14 -> 20:26:47, 2h07m); f134-retry = run 49157534043 (the b73 mixed-1m jfr=true, c1c56f5f,
+20:07:20 -> 22:00:41, 1h53m; the maven-429 re-flight); f135 = the hunt, run 49157521188 (the
+five-row jfr=true on f81d68d8 = the PURE b72-era breached shape, 20:07:13 -> 21:50:40, 1h43m).
+Pulled via the token (scripts/pull_run_logs.py); the f135/f134r hotspots.md range-read out of
+the 6.08GB/485MB artifact zips via scripts/zip_peek.py (the zip64 central-directory walk + the
+per-member byte-range fetch - the full artifact download avoided, 19+2 members fetched, the
+r3-tail entries failed on the zip64 local-header mapping and were skipped as redundant - the
+ON-leg coverage is complete for every scenario).
+
+THE F133 READ (the b73 five-row): AB-PAIRED-GATE PASS, five rows PASS 5/5, pop off=10011
+on=10012 delta=1 OK. The table (med-off / med-on / ratio):
+  items-100k       113.46 /  33.51 / 0.295
+  mobs-25k         776.52 /  26.71 / 0.034
+  mixed-150k      2924.67 / 105.16 / 0.036
+  spread-100k      429.65 /  30.75 / 0.072
+  mobs-despawn-10k  81.01 /   8.27 / 0.102
+THE DOCTRINE-COMPLIANT COMPARISON (vs the f130/f132 same-era pair ONLY - the f128 band is
+banned): items 0.295 vs 0.397/0.402 (-26.6% vs f132), mobs 0.034 vs 0.057/0.058 (-41.4%),
+mixed 0.036 vs 0.053/0.051 (-29.4%), spread 0.072 vs 0.103/0.109 (-33.9%), despawn 0.102 vs
+0.135/0.166 (-38.6%). THE DECOMPOSITION: the OFF legs moved 0.608-0.892x (the window got
+faster again) while the ON legs moved 0.445-0.527x - the ON-side improvement EXCEEDS the
+window movement on every row; under the (caveated) multiplicative model the b73 relief is
+REAL and CONSISTENT. THE BELTS: drn= LIVE on every ON leg sampled (the items leg
+drn=6/0/4096/5, the mixed leg drn=2/0/4096/1628, the despawn leg drn=2/0/4096/1628 - the
+relN gate rarely OPENS on the five-row legs: 2-6 attempts per leg, the drainStride escape
+carries the deferral); edp= hits>>fills ZERO bad everywhere; flag= whole; sfst= ok; cand=
+small-class (5.8K-34.5K); bigboxPass present; qs/tb/wvl/pp/ct/pfc all-off honored; active=
+true; FATAL 43 = the 41 setup-echo + the 2 new b73 judge echoes (the drn= existence judge +
+the mixed-150k liveness judge) - the b47 discipline holds. THE FLUSH-SHAPE HONESTY: the
+named expectation "flush= DROPS (fewer larger drains)" was NOT confirmed by the counters on
+the sampled legs (the items leg 28224 drains vs the f132-era 28795 = -2%; the mixed leg 9431
+vs 4696 = +101%) - the gate's benefit on the five-row legs manifests in the TIMING (the
+deferred partitions off the tick path), not in the cumulative drain counts; the relief
+attribution stays by-delta-inference (the drain gate is the ONLY b72->b73 code delta) plus
+the 1M profile (below), NOT by the belt shape.
+
+THE F134R READ (the b73 mixed-1m at the matched anchor): AB-PAIRED-GATE PASS.
+med-off 13419.29 / med-on 2197.58 / ratio 0.164. THE ANCHOR: 13419.29 sits -2.1% from f129's
+13700.87 (the b71 slow-1M regime) - THE BEST-MATCHED 1M PAIR IN THE CAMPAIGN'S HISTORY.
+The same-regime comparison vs f129 (b71): ON +4.5% (2197.58 vs 2102.76), ratio +7.2% (0.164
+vs 0.153) - SOFT (inter-flight, single-rep, different runner), mildly negative, UNRESOLVED;
+the f131 fast-window read (0.254 at 7492.52) remains cross-regime incommensurable (the
+doctrine ban). THE JFR: BOTH legs' JVMs "Killed" at the line-311 gate (the known f127 infra
+pattern: the harness SIGKILLs after the graceful-wait timeout) - BUT the chunked recordings
+(dumponexit + maxsize-256m) landed intact and BOTH hotspots.md parsed (the f127 naming "OFF
+kill / ON silent" is hereby revised: BOTH killed, BOTH dumps usable - the chunked format
+survives SIGKILL). THE BELTS: drn= HEAVILY LIVE at 1M (drn=10967/5963411/23138/6 - 10,967
+gate attempts vs 2-6 on the five-row legs: the storm leg IS the 1M), flush=177052/61960189,
+edp=425,621,137/1,000,254/ok (425.6M hits ZERO bad - the pack intact at 1M), flag=
+188,214,590/188,214,493/0 whole, sfst=293,420,522/0/ok, cand=1483 small, active=true, FATAL
+43 = the norm.
+
+THE FRESH 1M WALL MAP (f134r ON, 60,201 samples - the re-rank):
+  #1  Unsafe.getObject 6.44% (the mirror/arena value loads - the W3 family)
+  #2  tickListForEach 4.94% + 0.62% = 5.56% (the W2 walk)
+  #3  AABB.intersects 2.74% (vs the OFF leg's 34.57+2.39 = 36.96%)
+  #4  WatchdogThread.run 2.66% (the sampler artifact, not a wall)
+  #5  ChunkEntitySlices.removeEntity 2.40% (+0.92% EntityLookup.removeEntity)
+  #6  HashMap.getNode 2.21%
+  #7  InsideBlockEffectApplier.flushStep 1.89+0.68 = 2.57% (the inside-block)
+  #8  newTrackerTick$ 1.61%  #9 itemTickFlush 1.57%  #10 getBoundingBox 1.52%
+  #11 getByte 1.51% #12 getInt 1.34% #19 igetMirror 0.92% #21 trackerDispatch 0.72%
+  #38 flushUpTo 0.45% - THE W1 STORM CUT CONFIRMED IN VIVO (the b73 worklog's ~9.0% self
+      with batchUpsert the 8.70% #1 caller -> flushUpTo 0.45% and batchUpsert/probeBox/
+      fastQuery ABSENT from the top-60 entirely)
+THE PROFILE IS FLAT: no wall above 6.5% - the R1-era shape. THE 500-BAR MATH: 2197.58 ->
+<500 = a 4.40x cut on the flattened remainder; the R2 mirror value-pack (the Unsafe family
+6.44+1.51+1.34+0.92+0.25 = ~10.5% self) and the R3 walk replacement (5.56%) at their profile
+weights CANNOT deliver 4.40x alone - the deep ladder carries the bulk (the R1 scheduling /
+the arena seam / the R6+R7 for the 5-ms star = 440x, explicitly multi-session).
+
+THE F135 HUNT READ (the b72-era shape + jfr, the arbitration instrument): AB-PAIRED-GATE
+PASS, five rows PASS 5/5, pop delta=0 OK. med-off/med-on/ratio: items 166.74/68.52/0.411,
+mobs 508.50/42.45/0.083, mixed 2082.36/152.82/0.073, spread 368.61/48.12/0.131, despawn
+77.05/13.44/0.174. THE PLATEAU CONFIRMED AT A THIRD WINDOW: the OFF legs moved 0.512-0.893x
+vs f132 (the window FASTER on 4/5 rows) yet the ratios sit at or ABOVE the f132 level
+(items +2.2%, despawn +4.8%, spread +20.2%, mobs +43.1%, mixed +43.1%; the jfr tax ~2-6%
+on both legs cannot explain the +43% rows) - the elevation FOLLOWS THE CODE ERA, NOT the
+window regime; the "window-class suspect" reading is DEAD (three windows, one plateau, one
+code era). THE PROFILE (the exoneration instrument): across all 9 ON legs (mixed-150k,
+items-100k x2, mobs-25k x2, spread-100k x2, despawn-10k x2) the pack's woven sites
+(CeHooks.getSharedFlag$ / setSharedFlag$ / edpInvalidate / initFlagRHandles) appear ZERO
+times; the ONLY flag sighting in the whole hunt = the VANILLA Entity.getSharedFlag(int) at
+0.52% (#26, one leg). The flag path is PROFILE-INVISIBLE at every five-row volume. THE
+B72-ERA FIVE-ROW WALL MAP (the hunt ON tops, the storm-era shape): mixed AABB.intersects
+11.30% / HashMap.getNode 9.42% / Unsafe.getObject 9.02% / newTrackerTick$ 7.31% /
+tickListForEach 2.88%; items AABB 10.76% / Unsafe.getObject 9.21% / getNode 7.55% /
+newTrackerTick$ 6.53% / playerTouch 4.38% / igetMirror 2.12%; mobs getNode 9.79% /
+Unsafe.getObject 7.22% / newTrackerTick$ 6.36% / AABB 5.35% / getBoolean 3.73%; spread
+tickListForEach 6.74% / Unsafe.getObject 6.28% / getNode 4.46%; despawn watchdog-dominated
+(10.32%) + getNode 3.32% (the leg is too short/fast for meaningful sampling - named).
+
+THE UNPARK VERDICT (the pre-registered rule applied): the hunt profile names NON-FLAG walls
+on every ON leg - the branch-(b) UNPARK condition of addendum 106 EXECUTES: (1) THE ED PACK
+UN-PARKS - the pack's serve path is profile-invisible at 150k/100k/25k/10k volumes AND
+intact at 1M (edp= 425.6M hits ZERO bad; the f131 1M campaign-best 1900.60 consistent); the
+pack is exonerated by the strongest instrument the campaign has (the in-vivo profile). (2)
+THE PARK BRANCH park/b72-revert = 688182ac STAYS FOREVER-PARKED as documentation - NEVER
+fast-forwarded (the revert option is dead: the pack is exonerated AND the b73 lineage
+contains the pack anyway). (3) THE B72-ERA FIVE-ROW ELEVATION REATTRIBUTED: NOT the pack
+(profile-exonerated) - DRAIN-STORM-ATTRIBUTED (the b73 gate's sole-delta relief of -24..-41%
+on every row + the 1M flushUpTo 9% -> 0.45% cut = the mechanism confirmed in vivo), with
+the window-regime residual (the f128 golden-evening band vs the later regimes) as the
+standing confounder that the doctrine already handles (the cross-regime ban). (4) THE
+CAMPAIGN LINEAGE: the b73 code (the drain gate + the pack) is the SHIPPED TRUTH; main
+stays; the verification set now = parity 12/12 (49146029304 GREEN) + the five-row PASS at
+0.295/0.034/0.036/0.072/0.102 + the 1M PASS at the matched anchor.
+
+THE QUEUE: (1) R2 THE MIRROR VALUE-PACK - the next lever per the profile: the Unsafe
+getObject/getByte/getInt/igetMirror family ~10.5% self at 1M (the edGetMirror/
+entityDataValueIdx feeders, the same slot-keyed discipline the b72 pack proved: one cache,
+the validation, the sampled judge, the belt segment, the harness-equivalence riding the
+parity flight); (2) R3 THE WALK (tickListForEach 5.56% at 1M, 6.74% at spread) - the
+bitmap-walk architecture study; (3) the R2 battery = the flights 136 (five-row) + 137
+(mixed-1m jfr=true) in the shipped all-off; (4) the 500-bar remains the gate (4.40x needed
+at the flattened shape) and the 5-ms north star (440x) the R6/R7 multi-session ladder; (5)
+the despawn-10k leg profile is watchdog-dominated - a short-leg sampling caveat for future
+reads. THE DOCTRINE STANDS: the paired gate within a flight, the absolutes with the
+same-flight anchor, the cross-regime comparisons banned.
