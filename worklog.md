@@ -10284,3 +10284,107 @@ band read per the f132 calibration (the window-class verdict lands in addendum 1
 ON mean vs the b68 band and the f131 anchor 7492.52, parity 12/12 bit-identical. THE QUEUE
 (next): R2 the mirror value-pack (the edGetMirror/entityDataValueIdx feeders), the R3 arena
 seam study on the f131/f134 rec.jfr, the f132 verdict read when it lands.
+
+ADDENDUM 106 - THE ARBITRATION VERDICT: THE BREACH REPRODUCED - THE ED PACK PARKS PENDING THE
+HUNT PROFILE (the f132 exact-replica re-flight read; the pre-registered rule fired; the branch-
+(b) actions executed verbatim).
+
+THE REPLICA READ. f132 = run 49138851755 (ref f81d68d8 = the addendum-104 commit, the b72 ED-
+pack code with only the worklog delta between them, dispatched 17:11:46, completed 19:53:56 =
+2h42m, jfr=false, the f130 exact shape - same code, same inputs, no code change). THE GATE:
+AB-PAIRED-GATE PASS, five rows PASS 5/5, pop off=10016 on=10014 delta=2 OK. The table
+(med-off / med-on / ratio; within-flight spreads tiny on every row - the regime is flight-
+stable):
+  items-100k       186.70 /  75.09 / 0.402   off [186.7, 187.0, 186.4]  on [79.5, 74.0, 75.1]
+  mobs-25k         870.88 /  50.67 / 0.058   off [852.4, 870.9, 873.1]  on [50.7, 51.5, 50.3]
+  mixed-150k      4066.23 / 208.65 / 0.051   off [4066.2]               on [208.6]
+  spread-100k      535.56 /  58.47 / 0.109   off [532.0, 535.6, 547.6]  on [58.5, 60.4, 57.6]
+  mobs-despawn-10k 111.72 /  18.57 / 0.166   off [115.0, 110.8, 111.7]  on [18.6, 17.8, 18.8]
+The belt on every ON leg CLEAN: edp= hits>>fills ZERO bad (the items leg 759,697/100,001/ok;
+the despawn leg 1,675,501/10,018/ok), flag= whole (426,231/420,628/0), sfst= ok
+(34,236,529/0/ok), cand= small-class (366-567K, no 33.2M poison), bigbox/bigboxPass present,
+qs/tb/wvl/pp/ct/pfc all-off honored, active=true desync=0, FATAL count 41 = the known setup-
+echo, lastErr empty.
+
+THE VERDICT TABLE (the three-way decomposition; OFF-x = f132-off/f128-off, ON-x = f132-on/
+f128-on; pred-ON = f128-on * OFF-x = the multiplicative-window prediction; excess = obs-ON /
+pred-ON):
+  scenario          OFF-x   ON-x    r128   r130   r132  r132/band  env+-50%  pred   obs    excess r132/r130
+  items-100k        3.31x   6.17x   0.216  0.397  0.402   1.86x     OUT      40.2   75.09   1.87x   1.01
+  mobs-25k          1.20x   3.12x   0.022  0.057  0.058   2.64x     OUT      19.6   50.67   2.59x   1.02
+  mixed-150k        1.29x   4.10x   0.016  0.053  0.051   3.19x     OUT      65.8  208.65   3.17x   0.96
+  spread-100k       1.24x   1.91x   0.071  0.103  0.109   1.54x     OUT      38.1   58.47   1.54x   1.06
+  mobs-despawn-10k  1.50x   2.74x   0.091  0.135  0.166   1.82x     OUT      10.1   18.57   1.83x   1.23
+THE REPRODUCTION: all five f132 ratios OUT of the f128 +-50% envelope (1.54-3.19x above the
+band); the replica consistency vs f130 = items +1.3%, mobs +1.8%, mixed -3.8%, spread +5.8%,
+despawn +23.0% - four of five rows reproduce the breach within +-6% on a different runner 2.5h
+later with the profiler off. The breach is STABLE, not a transient. THE PRE-REGISTERED RULE
+(addendum 105) FIRED: branch (b).
+
+THE DECOMPOSITION (the honest three-way read):
+- THE OFF ARMS MOVED (the code-blind side): items 3.31x slower, mobs 1.20x, mixed 1.29x,
+  spread 1.24x, despawn 1.50x between the f128 evening (12-12) and the f130/f132 day (12-13).
+  The OFF arm cannot see the module - this is a PERSISTENT PER-SCENARIO WINDOW REGIME SHIFT,
+  not a one-off and not a uniform multiplier.
+- THE ON ARMS MOVED MORE: 1.91-6.17x. The multiplicative-window prediction leaves an EXCESS of
+  1.54-3.17x per row.
+- THE MODEL CAVEAT: the common-w model (ON = vanilla_residual x w) is falsified by the OFF
+  arms themselves - a "window" that multiplies the items-vanilla by 3.31 while the mobs-vanilla
+  by 1.20 is not a CPU scalar; component-class sensitivity (the ON residual is 3-6 OOM smaller
+  in absolute ms and dominated by different components) is the standing alternative. The excess
+  is MODEL-SUSPECT, not a proven code cost.
+
+THE MECHANICAL IMPLAUSIBILITY (the exoneration evidence, weighed honestly): the ED pack only
+REMOVES Unsafe hops on the getSharedFlag$ warm path (a slot-keyed Byte-reference cache + the
+L18-gate stamps; +98 lines in CeHooks.java; centities.edpack=false nulls it). The five-row
+flag-call volumes are 3 orders of magnitude below the 1M volumes where the pack showed its
+best effect (the f132 items leg flag= 426K vs the f131 1M's 181.44M; f131 mixed-1m ON 1900.60
+= the campaign best WITH the pack armed). A removing-lever cannot tax a path 1.5-3.2x at
+3-OOM-lower call volumes. The pack is mechanically implausible as the breach cause - AND YET:
+
+THE RULE IS THE RULE. The pre-registered arbitration rule exists to forbid post-hoc
+rationalization in EITHER direction - including this addendum's own exoneration argument. The
+inflation reproduced; the branch-(b) actions execute as written: (1) THE ED PACK PARKS - the
+verdict DEFERRED to the hunt profile, the b72 five-row evidence reclassified from window-class
+suspect to BREACH-REPRODUCED-UNATTRIBUTED; (2) THE PARK BRANCH park/b72-revert prepared = the
+pre-pack tree 688182ac pushed as the branch (the parked execution path: ff main here + re-land
+the drain gate by the cherry-pick of c1c56f5f with the worklog conflict resolved by the
+section order; executed ONLY on the hunt's pack-mechanism verdict); (3) THE HUNT dispatched:
+flight 135 = the five-row default gate, jfr=true, ref f81d68d8 (the PURE breached shape - no
+b73 variables) - the per-leg hotspots.md names the wall per scenario; the profile decides:
+flag-path sites top-N = the pack mechanism plausible -> the park executes (main ff + the
+re-verify battery); non-flag walls (the window-regime reading) = the pack UN-PARKS, the b72
+verdict stands as flight-local window-confounded, addendum 107 records it.
+
+THE B73 SEQUENCING NOTE (honesty): b73 (c1c56f5f) was committed and pushed 18:19 BEFORE f132
+completed 19:53 - the previous session opened the drain-gate lever ahead of the verdict (the
+b73 worklog names the f132 read as pending). The drain gate is mechanically orthogonal to the
+ED pack (the W1 flush path vs the entityData flag path); its flights proceed: flight 133
+(five-row, c1c56f5f, dispatched 18:19:14) IN PROGRESS at this addendum's writing (ETA ~20:42-
+21:01 UTC by the f130/f132 duration prior); flight 134 (mixed-1m jfr=true, c1c56f5f) DIED at
+7 minutes - the maven-central 429 x5 retries exhausted ("mvn package failed after 5 attempts",
+the maven-resources-plugin pom 429), NO bench legs ran, the artifact empty ("No files were
+found") - RE-DISPATCHED on the same sha c1c56f5f. The parity ride on the b73 push = run
+49146029304 GREEN (conclusion success; the parity judges FATAL on any divergence). The
+flight-133 five-row read carries the regime caveat: its ratios are NOT comparable to the f128
+band (the doctrine ban below); its read targets are the drn= belt segment (the b47 existence-
+FATAL discipline), the flush= drop expectation (fewer larger drains - the b73 worklog named
+the shape change so the read does not mistake it for a regression), the mixed-150k liveness
+judge, and the parity-green confirmation.
+
+THE WINDOW DOCTRINE EXTENDED: f132 adds a hard datum - the window regime is PER-SCENARIO-
+CLASS, flight-stable, and day-scale; it moved 1.20-3.31x on the five-row classes between 12-12
+and 12-13 WHILE the 1M-class moved the OPPOSITE direction (the f129->f131 vanilla anchor
+13700.87 -> 7492.52 = -45.3%). Inter-flight five-row ratio comparisons across regime boundaries
+are DOCTRINE-BANNED for verdicts (the same ban the absolutes carry); the paired gate remains
+the only inter-arm instrument; band breaches across regimes are evidence of regime difference
+FIRST and code effect SECOND. The 500-ms bar (and the 5-ms north star) read on paired data
+within a flight, or on absolutes with the SAME-flight vanilla anchor - on ANY window class
+(the campaign bar unchanged).
+
+THE QUEUE: (1) flight 133 read (the b73 five-row: the drn= belt, the flush= drop, the liveness
+judge, the regime-caveated ratios) -> addendum 107; (2) flight 134-retry read (the b73
+mixed-1m: the ON mean vs the f131 1900.60 with the same-day-anchor caveat, the fresh 1M
+re-rank, the W1 flushUpTo thinner expectation); (3) flight 135 (the hunt) profile read -> the
+PARK/UNPARK verdict; (4) the R2 mirror value-pack + the R3 arena seam study on the fresh
+rec.jfr; (5) the ladder to 5 ms unchanged (the b73 architecture-ladder section R1-R7 stands).
