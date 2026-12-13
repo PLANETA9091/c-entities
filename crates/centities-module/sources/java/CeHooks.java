@@ -2528,6 +2528,9 @@ public final class CeHooks {
                 + " fd=" + frozenDirect + " cd=" + convDirect
                 + " conv=" + convCalls + "/" + convGate + "/" + convWrites
                 + " flag=" + flagCalls + "/" + flagGate + "/" + flagWrites
+                // b72: the ED flags pack — the packed serve's witness
+                + " edp=" + edpHits + "/" + edpFills + "/" + edpBelt
+                + "/" + (EDPACK_OFF ? "BAD" : "ok")
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -13897,6 +13900,7 @@ public final class CeHooks {
                 initDataOffsets();
             }
             FLAGR_HANDLES_OK = FLAGR_ACC_ID >= 0 && O_ED >= 0;
+            EDPACK_ON = FLAGR_HANDLES_OK && EDPACK_ON_INIT; // b72: arm with the reader
         } catch (Throwable t) {
             lastError = System.nanoTime();
             lastErrorText = "initFlagRHandles: " + t;
@@ -13908,11 +13912,103 @@ public final class CeHooks {
         FLAGR_ON = on;
     }
 
+    // ==================================================================
+    // b72 — THE ED FLAGS PACK: the value-cache second half of the L18/L26
+    // flag pair. The writer side is ALREADY gated (setSharedFlag$ — the L18
+    // gate filters the equal-value rewrites, the real writes ride ed.set at
+    // exactly the two in-body sites + the vanilla mirror) and the reader
+    // side is ALREADY woven (getSharedFlag$ — the L26 floor reading the
+    // DataItem through the 3-hop entityDataValueIdx chain per serve — the
+    // f129 1M profile: entityDataValueIdx <- getSharedFlag$ <- isSprinting
+    // 27.7% of the residual Unsafe.getObject feeders at 169.7M flagCalls).
+    // The pack caches the FLAGS Byte REFERENCE per entity-id slot: the
+    // vanilla SynchedEntityData.set skips equal values (ObjectUtils
+    // .notEqual — the DataItem.value reference stays stable between the
+    // real rebinds), the writer stamps the slot null at every real rebind,
+    // and the sampled reference-identity judge (1/1024, the L172 doctrine)
+    // latches EDPACK_OFF on any census-miss — every serve then falls to the
+    // exact chain forever (the IGET_OFF/SF_ST_BAD shape).
+    // THE WRITER CENSUS (scripts/census_scan.py on the shipped paper-26.3
+    // build-277 mojang-mapped jar): the DATA_SHARED_FLAGS_ID accessor is
+    // referenced in EXACTLY ONE class (Entity — the ctor's Builder.define
+    // pre-registration at PC 435 + setSharedFlag's three getstatics), and
+    // the setSharedFlag callers (9 classes: ServerPlayer/ConversionType/
+    // LivingEntity/Player/AbstractArrow/CraftEntity/CraftLivingEntity +
+    // Entity's own six setters) ALL route the woven setSharedFlag$ body —
+    // the stamps cover every rebind. centities.edpack=false keeps the pack
+    // inert (the exact chain always).
+    // ==================================================================
+    public static final boolean EDPACK_ON_INIT =
+            !"false".equals(System.getProperty("centities.edpack", "true"));
+    public static volatile boolean EDPACK_ON = false;
+    /** The shared disarm latch: an identity-judge mismatch (a writer the
+     *  census missed — an off-thread or reflective ed.set) routes every
+     *  packed serve to the exact chain forever. */
+    public static volatile boolean EDPACK_OFF = false;
+    public static long edpHits = 0, edpFills = 0, edpBelt = 0, edpBad = 0;
+    // the L182 diet shape: SLOT_CAP = 1 << 20 with the full-id slot
+    // validation (ED_F_ID[s] == eid) as the wrap-collision exactness — the
+    // ARENA_ID discipline; two flat arrays = 16MB static.
+    private static final Object[] ED_F_ST =
+            EDPACK_ON_INIT ? new Object[SLOT_CAP] : null;
+    private static final long[] ED_F_ID =
+            EDPACK_ON_INIT ? new long[SLOT_CAP] : null;
+
+    /** b72: the writer-side invalidation — the slot's cached reference is
+     *  dead the moment the vanilla set rebinds DataItem.value. Both
+     *  setSharedFlag$ ed.set sites + the vanilla mirror stamp through this
+     *  helper (the entId read is the same O_ENT_ID Unsafe load the probes
+     *  already pay). The unassigned-id entities stamp slot 0 harmlessly
+     *  (the mismatch guard declines). */
+    private static void edpInvalidate(Entity e) {
+        if (EDPACK_ON && ED_F_ST != null) {
+            ED_F_ST[entId(e) & (SLOT_CAP - 1)] = null;
+        }
+    }
+
     /** Replacement body of Entity.getSharedFlag(int) — the direct DataItem
      *  read; any shape-check miss routes the byte-exact vanilla chain. */
     public static boolean getSharedFlag$(Entity e, int flag) {
         flagrCalls++;
         if (FLAGR_ON && FLAGR_HANDLES_OK) {
+            // b72: the slot-keyed value pack — the warm serve rides ONE
+            // flat-array read (the full-id guard + the cached ref) vs the
+            // 3-hop entityDataValueIdx chain; the fill and the sampled
+            // judge pay the exact chain (the b71 sfst= discipline).
+            Object[] fst = ED_F_ST;
+            long[] fid = ED_F_ID;
+            if (EDPACK_ON && !EDPACK_OFF && fst != null && fid != null
+                    && IDX_FLAGS >= 0) {
+                int eid = entId(e);
+                int s = eid & (SLOT_CAP - 1);
+                if (fid[s] == eid) {
+                    Object c = fst[s];
+                    if (c instanceof Byte b0) {
+                        if ((edpBelt++ & 1023) == 0) {
+                            Object ex = entityDataValueIdx(e, IDX_FLAGS);
+                            if (ex == c) {
+                                edpHits++;
+                                return ((1 << flag) & b0.byteValue()) != 0;
+                            }
+                            // the judge failed: a writer the census missed
+                            // (off-thread or reflective) — latch and fall
+                            edpBad++;
+                            EDPACK_OFF = true;
+                        } else {
+                            edpHits++;
+                            return ((1 << flag) & b0.byteValue()) != 0;
+                        }
+                    }
+                } else {
+                    Object ex = entityDataValueIdx(e, IDX_FLAGS);
+                    if (ex instanceof Byte b1) {
+                        fid[s] = eid;
+                        fst[s] = b1;
+                        edpFills++;
+                        return ((1 << flag) & b1.byteValue()) != 0;
+                    }
+                }
+            }
             // L29: the frozen-index read first; the accessor walk stays as
             // the structural fallback for a lean miss.
             Object cur = entityDataValueIdx(e, IDX_FLAGS);
@@ -16835,6 +16931,7 @@ public final class CeHooks {
                 }
                 ed.set(id, Byte.valueOf(nw));
                 flagWrites++;
+                edpInvalidate(e); // b72: the rebind killed the cached ref
                 return;
             } catch (Throwable gateFail) {
                 // never swallow the write — fall through to the vanilla mirror
@@ -16854,6 +16951,7 @@ public final class CeHooks {
             byte b = ed.get(id);
             ed.set(id, set ? Byte.valueOf((byte) (b | (1 << flag)))
                            : Byte.valueOf((byte) (b & ~(1 << flag))));
+            edpInvalidate(e); // b72: the mirror-path rebind too
         } catch (Throwable mirrorFail) {
             FLAGG_HANDLES_OK = false;
             lastError = System.nanoTime();
