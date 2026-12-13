@@ -9865,3 +9865,93 @@ THE QUEUE (in order, behind the credential restore):
 
 "Кайф на 1м" (the ON < 500 ms/tick plank at 1M): the f127 mean 1986.66 is the standing number;
 the b71 gate PASS keeps the line alive, the plank read is queued. THE GOAL STANDS.
+
+## addendum 103 — the f128/f129 content read + the first clean 1M profile since f123 + the seam quantified + the b72 decision
+
+THE TOKEN RESTORED: the user re-seeded .git-credentials (09:25 +08); the addendum-102 commit
+pushed (90067d39 — re-created verbatim after the second recycle; the push unblocks the pipeline,
+parity.yml rides the push). The full queue executed below.
+
+FLIGHT 128 (the five-row) — THE EXACT TABLE, ALL FIVE ROWS IMPROVED vs f126, the campaign-best:
+  items-100k      med-off 56.46  med-on 12.17  ratio 0.216  (f126: 0.272) PASS
+  mobs-25k        med-off 723.37 med-on 16.25  ratio 0.022  (f126: 0.034) PASS
+  mixed-150k      med-off 3141.69 med-on 50.86 ratio 0.016  (f126: 0.020) PASS
+  spread-100k     med-off 431.67 med-on 30.67  ratio 0.071  (f126: 0.090) PASS
+  mobs-despawn-10k med-off 74.66 med-on 6.77   ratio 0.091  (f126: 0.115) PASS  pop delta=6 OK
+The mixed-150k ON median 50.86 = -24.8% vs the f126 67.65 — the pack serves the 150k rows too.
+AB-PAIRED-GATE: PASS. (The f128 belt lines live in the 6GB artifact — queued, not blocking.)
+
+FLIGHT 129 (mixed-1m jfr=true) — THE FIRST CLEAN 1M PROFILE SINCE f123: BOTH JFR DUMPS LANDED
+(ON rec.jfr 22.2MB, OFF 60.3MB — the f127 both-legs infra failure pattern is FIXED; the f127 ON
+hotspots.md literally reads "(jfr parse failed)" — no f127 wall map ever existed).
+- ON: p50 2118.23 / mean 2102.76 / p99 3812.32 / max 4219.77, heap 7221/8192, 60 ticks.
+- OFF: p50 13478.66 / mean 13700.87 / max 18573.28 (774,313 JFR samples — the vanilla wall).
+- Gate: med-off 13700.87 med-on 2102.76 ratio 0.153 PASS (f127: 0.187 — the in-pair margin
+  improved, the vanilla leg swung +29% runner-side).
+- The honest mean read: 2102.76 = +5.9% vs the f127 1986.66 — INSIDE the 1M variance band
+  (the same-semantics swings f123 1527 -> f127 1986 were +30%; f123's 1527 was measured on the
+  parity-BROKEN flush — the fair clean-semantics band is 1986..2103). NOT a verdict of regression,
+  NOT an improvement claim: in-band.
+- THE BELT (T658): sfst=290,225,011/0/9,122,454/ok — the packed serve fired 290M hits with ZERO
+  fills (the probeSetItem census stamps covered EVERY rebind — the chain fill never needed, the
+  warm regime exceeded the expectation), beltN growing 5.03M->9.12M, the BAD latch ABSENT (the
+  census complete), iget=280,815,402 serves (the whole volume off the Unsafe chain), dm=41,919,740
+  (the isMergableMirror DESP routing LIVE — the fills doubled vs f127's quiet bump), FATAL 0 in
+  the server log, GC pauses 0.
+- THE CAND ANOMALY (named, not panicked): cand=30,311,001 (T658) vs the f127 92,078 — 329x, with
+  the bigboxPass RATE identical (2.2e-5 vs 2.5e-5) and the SAME population (add=1,000,247 both),
+  the SAME flush volume (62.7M vs 60.6M entries), the SAME spr shape (30.6M vs 28.8M), the SAME
+  merge shrink (742,327->742,327 vs 747,825->747,825 — both no-shrink, the vanilla OFF no-shrink
+  too). In f127 the cand counter SATURATED after the fill (92058->92078 across the whole measure
+  window, +20); in f129 it GROWS (+21.5M during measure). NOT a merge regression (the shrink
+  lines prove it); a REAL behavioral difference in the pending-batch upsert path. Queued: the
+  belt-counter audit (the stats method's cand/l109 accounting across b70/b71 — the low-risk
+  code surface, no flight needed).
+
+THE 1M WALL MAP (ON leg, 58,431 samples, GC 0) — the fresh map for the cuts:
+- W1 the flush complex RESURFACED as the module's #1 wall at 1M: flushUpTo 3847 4.07 + 3802 2.98
+  + 3801 1.00 + 3850 0.53 + 3829 0.43 = 9.01% self + batchUpsert 1.63% = 10.64%; the feeders
+  (stack_above): 91.1% batchUpsert <- probeBox <- Entity.setPosRaw — the 1M movement stream
+  overfills the pending batch (447,881 drains / 60,639,976 entries = 135.4 entries/drain — the
+  small-batch shape again, the drain COUNT is the cost driver now, not the per-drain pass b68
+  killed).
+- W3 the Unsafe family 9.74% (getObject 5.06 — HALVED from the f123 9.10, the b71 pack landed at
+  1M too; getByte 1.82 + getInt 1.46 + getBoolean 0.80); igetMirror itself 1.06%. THE FEEDERS
+  (stack_above, 90% of the residual getObject): standMirror <- itemDispatch 36.3% (the 199,850
+  stands), entityDataValueIdx <- getSharedFlag$ <- isSprinting 27.7%, edGetMirror <- isNoGravity
+  <- getGravity 24.1%, newTrackerTick$ 6.1%, edGetMirror <- getHealth 2.4% — the ED/flag mirror
+  family is the whole residual.
+- W2 the walk 6.12% (12288 5.06 + 12394 0.71 + 12209 0.35), caller EntityTickList.forEach 6.83%.
+- W5 the moonrise collections 4.92% (removeEntity 2.06 + moveEntity 1.23 + indexOf 1.09 +
+  EntityLookup.removeEntity 0.54).
+- ttlCachedPath 1.27%, the vanilla backbone (flushStep 2.68, tickBlockEntities 2.79 caller,
+  PalettedContainer 0.98, the kinematics/setDeltaMovement/setOldPos ~2.2, InsideBlock ~3.5).
+
+THE SEAM QUANTIFIED (the first W6 numbers, the stack_above/NMS study on rec.jfr both legs):
+- jdk.NativeMethodSample on the SERVER thread: ON 3,786 of 59,171 server-thread samples = 6.40%
+  native share; OFF 63 native samples (~0%) — the whole delta is the module's JNI seam (the Rust
+  arena merges + the flush natives; the netty/http threads dominate the raw NMS counts on both
+  legs — noise).
+- the fastMs measure-window delta: 39,726 -> 56,947 = +17.2s across the ~126s measure tick
+  wall-clock = 13.6% UPPER bound (the NMS 6.4% the lower bound — the short upcalls under-sample);
+  the item-flush upcall shape: the last-500 avg 44.75ms at n=131,072 entries/upcall.
+- THE W6 VERDICT: the arena density bound is REAL and now bounded (6.4-13.6% of the tick), the
+  JFR-blind Rust interior needs the Rust-side study (the seam tools) — the b73-class surface.
+
+THE B72 DECISION (by the addendum-102 rule): the mirror reads LEAD the residual Unsafe at BOTH
+scales (1M: the ED/stand family = 90% of the getObject feeders; 150k: tracker/stand) — the W6
+arena density is NOT the 1M-visible #1 (it is JFR-blind and bounded 6.4-13.6%). SO:
+  b72 = THE ED/FLAG MIRROR PACK — the b71 slot-pack discipline applied to the SynchedEntityData
+  mirror reads: a slot-keyed dense cache in front of edGetMirror/entityDataValueIdx serving the
+  hot reads (the shared flags / isSprinting / noGravity / health / the stand fields) with ZERO
+  Unsafe hops on the warm path; the writer census at the SynchedEntityData.set choke points
+  (the probeSetItem shape), the 1/1024 sampled judge + the ED_BAD latch (the IGET_OFF shape);
+  java-only (no Rust wire changes — the ed mirror is the java side; RegisterNatives unchanged).
+  Expected: the W3 residual 9.74% self + the feeder share collapses toward the f123-targeted
+  "the residual non-stack sites" — the ladder toward the 500 plank.
+  The b73 candidate (named, not cut): the drain COUNT lever (the batch-size ladder at 1M) + the
+  W6 Rust seam study.
+
+"Кайф на 1м": 2102.76 vs the 500 plank — the ladder: the ED pack (b72), the drain-count lever
+(b73), the W6 study (b73+). The five-row campaign-best + the 1M in-pair margin 0.153 keep the
+line alive. THE GOAL STANDS.
