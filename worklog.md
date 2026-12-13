@@ -9955,3 +9955,64 @@ arena density is NOT the 1M-visible #1 (it is JFR-blind and bounded 6.4-13.6%). 
 "Кайф на 1м": 2102.76 vs the 500 plank — the ladder: the ED pack (b72), the drain-count lever
 (b73), the W6 study (b73+). The five-row campaign-best + the 1M in-pair margin 0.153 keep the
 line alive. THE GOAL STANDS.
+
+## b72 — THE ED FLAGS PACK (the W3-residual cut, developed and proven offline, flights 130/131 dispatched)
+
+THE CUT (the addendum-103 decision): the value-cache second half of the L18/L26 flag pair — one
+slot-keyed Byte-REFERENCE cache (ED_F_ST + ED_F_ID, SLOT_CAP 1<<20, the full-id validation =
+the ARENA_ID discipline, the L182 diet 16MB statics) serving getSharedFlag$ with ZERO Unsafe
+hops on the warm path. The f129 1M profile: entityDataValueIdx <- getSharedFlag$ <- isSprinting
+= 27.7% of the residual Unsafe.getObject feeders across 169.7M flagCalls (the 3-hop
+e -> entityData -> items[idx] -> value chain per serve). The writer stamps ride the ALREADY-LIVE
+L18 gate (setSharedFlag$'s two ed.set sites + the vanilla mirror via the new edpInvalidate
+helper); the sampled reference-identity judge 1/1024 (the L172 doctrine) latches EDPACK_OFF on
+any census-miss -> the exact chain forever (the IGET_OFF/SF_ST_BAD shape). The license: the
+vanilla SynchedEntityData.set skips equal values (the DataItem.value reference stays stable
+between the real rebinds). centities.edpack=false nulls the pack; the belt gains edp=
+(hits/fills/belt/BAD|ok) next to flag=.
+
+THE WRITER CENSUS (scripts/census_scan.py, the shipped paper-26.3 build-277 mojang-mapped jar):
+the DATA_SHARED_FLAGS_ID accessor is referenced in EXACTLY ONE class (Entity: the ctor's
+Builder.define pre-registration at PC 435 + setSharedFlag's three getstatics); the 9
+setSharedFlag caller classes (ServerPlayer/ConversionType$1/ConversionType/LivingEntity/Player/
+AbstractArrow/CraftEntity/CraftLivingEntity + Entity's own six setters) ALL route the woven
+setSharedFlag$ — the stamps cover every rebind. The judge is the safety net for the
+off-thread/reflective writers the census cannot name.
+
+THE BATTERY (offline):
+- javac EXIT=0 both trees (out71 = the 688182ac git source, out72 = the pack tree; jdk25.0.5.1
+  --release 17 vs the mojang-mapped paper-26.3 build-277 + the paperclip libraries sibling —
+  the jar re-fetched after the recycle, patch-only paperclip boot);
+- the operand-aware per-method javap diff (scripts/permethod_b72.py — the tool recreated after
+  the recycle; the identity first proven b71-vs-b71 = 397/397 0-changed): 392 IDENTICAL, 5
+  changed buckets ALL ACCOUNTED (lambda$static$0 = the clinit lump: exactly the
+  anewarray-1048576-Object + newarray-long + the centities.edpack property + the 6 counter
+  putstatics + the conditional branches; getSharedFlag$ = the pack serve; setSharedFlag$ = the
+  2 stamps; initFlagRHandles = the EDPACK_ON arm; stats = the edp= segment), 1 ADDED
+  (edpInvalidate 12 instr), 0 REMOVED;
+- cargo test -p centities-module --release 26/26 (15 unit + natives_parity 1/1 — the JNI-wire
+  parity guard compiled the CHANGED CeHooks through build.rs and verified the RegisterNatives
+  table: no native declarations changed + patch_entity_repro 1/1 + patch_iget_serve 1/1 +
+  patch_real 8/8);
+- the belt sims 6/6 GREEN (b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0 — the yml
+  untouched);
+- THE HARNESS EQUIVALENCE (named): the pack reuses the f129-flight-proven SF_ST mechanism shape
+  verbatim (the slot + the judge + the latch; sfst= 290,225,011 hits / ZERO fills / ok at 1M)
+  and the identity verification rides the parity flight (the 12-scenario bit-identical snapshot
+  diff = the strongest identity harness in vivo) + the belt edp= witness. A dedicated standalone
+  ED harness is queued infra (the b71 SF_ST_Harness source was lost to the recycle).
+
+DISPATCH: flights 130 (the five-row default gate) + 131 (mixed-1m jfr=true) in the shipped
+all-off recipe (pp=false ct=false pfc=false qs=false wl=false tb=false) on 33421513 +
+parity.yml rides the push. Expectations: the flag reads off the 3-hop chain (the W3 residual
+getObject ~5.06% -> the residual non-flag sites: standMirror's own value loads + noGravity),
+the belt edp= hits >> fills with BAD absent, the five-row in the f128 band, the 1M mean in the
+clean-semantics band (1986..2103) with the W3 slice visibly thinner in the fresh hotspots.
+THE QUEUE (b73 candidates, by the fresh map): (1) the drain-storm lever — the f129 flushUpTo
+feeds 91.1% via batchUpsert <- probeBox <- setPosRaw with 447,881 drains at 135.4 entries/drain
+(the cursor-lag storm: the cap-check passes the STALE drainCursor, the 4096-partition pass
+re-runs per ~135 released — the 30x amortization lever maxPosPending; TIE-SENSITIVE: the
+L119 positional-drain conservatism is parity-preserving, the cut needs a dedicated drain
+harness first); (2) the W6 seam study (the Rust arena interior, 6.4-13.6% bounded); (3) the
+stand/noGravity value-pack (the L176 row cache holds DataItem refs — the values still pay 1
+Unsafe hop each).
