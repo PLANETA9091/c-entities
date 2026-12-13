@@ -9779,3 +9779,89 @@ the iget 284M + the merge-pred volumes with zero Unsafe hops); the belt sfst= hi
 the fresh hotspots (the f127 JFR dump FAILED — the wait-deadline both-legs note) re-rank the
 walls: the W3 getObject slice should COLLAPSE from 9.10% self to the residual non-stack sites,
 leaving the W6 arena density bound as the next named wall.
+
+## addendum 102 — the b71 verification read (the gate-level GREEN + the in-repo baseline read + the credential block)
+
+THE READ ANOMALY: the sandbox recycle wiped the working tree INCLUDING the credential store
+(.git-credentials) — the Bearer token that read every flight since f119 is GONE and unrecoverable
+in-session. The repo is PUBLIC, so the anonymous API still answers the run/job/STEP conclusions
+(the gates live in the step graph), but everything deeper is auth-walled: job logs answer 403
+("Must have admin rights to Repository"), artifact zips answer 401, git push and
+workflow_dispatch are impossible. The read below is therefore the GATE-LEVEL read + the IN-REPO
+read (the baseline.yml results commits) — the exact-ratio/belt/REPORT read of the flights is
+QUEUED behind the credential restore and MUST NOT be invented.
+
+THE THREE GATES (all on 688182ac, the anon-API step graph, run_attempt 1):
+- PARITY run 49023133872 (push): completed success 20:35:14Z -> 20:52:52Z; the step "Parity gate —
+  snapshots must be identical across legs" success, and the step "Upload parity divergence dumps"
+  SKIPPED — the dumps upload is divergence-conditional, so zero dumps = zero divergences: the
+  addendum-99 red stays DEAD on b71, the flush/merge-scan exactness contract survived the pack.
+- FLIGHT 128 (the five-row default gate) run 49023137086 (dispatch): completed success
+  20:35:16Z -> 22:41:02Z; the step "Gate — paired medians, module must not be slower than
+  vanilla" success — the gate exits 1 on ANY row fail (margin 1.05 + the pop-delta tol + the
+  on-init referee), so success = the five rows PASS: items, mobs-25k, mixed-150k, spread,
+  mobs-despawn-10k, no regression vs vanilla in-pair. The f126-band ratio check (items 0.272,
+  mobs 0.034, mixed-150k 0.020, spread 0.090, despawn 0.115) is QUEUED (artifacts).
+- FLIGHT 129 (mixed-1m jfr=true) run 49023148872 (dispatch): completed success
+  20:35:22Z -> 22:30:13Z; the same gate step success = the 1M row PASS (the in-pair
+  never-slower-than-vanilla held at the full million). The mean-vs-f127-1986.66 check, the belt
+  sfst= hits>>fills / beltN growth / no-BAD / cand ~92K-class / bigboxPass-units read, and
+  whether the JFR dumps LANDED this time (f127 lost both) — all QUEUED (artifacts + logs).
+
+THE IN-REPO READ (the independent witness): the push-triggered baseline run 49023133573 checked
+out 688182ac and its publish job committed 3b72445d (21:14:38Z) — the five AB rows of
+reports/baseline/ are FRESH b71-tree measurements, JFR on (~2-5% tax), GC pauses 0:
+- items-100k-mod p50 23.153 / mean 31.700 (the pre-b71 in-repo run: 23.684 / 32.398)
+- mixed-150k-mod p50 56.666 / mean 68.191 (pre: 64.340; the f126 flight ON median 67.65)
+- mobs-25k-native-mod p50 22.659 (pre: 31.365 — the shipped mob path)
+- spread-100k-mod p50 57.318 (pre: 52.724)
+- mobs-25k-mod (the non-native path) 2598.089 (pre: 2488.643)
+The CAVEAT that keeps this honest: the vanilla legs swung -37%..+19% between the two runs
+(mixed-150k 637.345 -> 398.442) — the runner variance dominates between-run absolutes, so the
+deltas above are SOFT evidence; the within-commit paired ratios and the hotspots SHAPES are the
+hard part. THE INFRA BUG NAMED: the push-triggered baseline runs fail the non-AB legs three runs
+in a row now (48964923104, 48997031666, 49023133573 — control/items-25k/mobs-10k/mixed-50k/
+tiles-* produce no reports; only the five AB legs land) — a recurring pattern for the next
+infra pass, the AB legs that feed the gate family are unaffected.
+
+THE FRESH 150K WALL MAP (mixed-150k-mod, 8102 samples, GC 0) — the shapes, noise-robust:
+- W2 the tick-list walk is the #1 cluster: tickListForEach 12363 12.64% + 12394 1.14% +
+  12209 0.23% = 14.01% self, caller EntityTickList.forEach 14.87% (pre-b71: 10.65+1.09+0.19;
+  the share grew as the rest shrank).
+- W3 the Unsafe family totals 14.99% (getObject 9.38 + getByte 2.20 + getBoolean 2.15 +
+  putObject 0.67 + getInt 0.59) BUT the attribution MOVED: the item-stack serve chain
+  (igetMirror's 2-hop getObject walk) is GONE from the top-60 — on the pure-items leg
+  (items-100k-mod) getObject is 1.46% #9 — the pack collapsed its target below visibility;
+  the residual feeds are the TRACKER tick (newTrackerTick$ 19567 9.48% + 19479 0.72% as the
+  caller) and the STAND mirror (standMirror 6869 5.34% + 6872 0.91% + 6875 0.59%) — the next
+  W3 packing/routing surfaces, named.
+- ttlCachedPath cluster 9.11% (19027 7.26 + 19061 1.48 + 19045 0.37) — stable top-3.
+- itemTickFlush family ~5.2%, AABB.intersects 4.32%, tickBlockEntities 6.37% (vanilla).
+- fullStackQuiet 0.94% caller + stackFast 0.72% leaf — the L183 fill fix is LIVE in flight
+  (the quiet term actually runs now; pre-b71 stackFast served null forever).
+- W1 the flush/merge machinery: ABSENT from the top-60 (the b68 cut holds).
+- The 1M-scale verdict is NOT derivable here: the f123 getObject 9.10% was the 1M belt shape
+  (284M serves); the f129 profile is the only re-rank witness for the 1M walls (W6 arena
+  density) — QUEUED behind the credential restore.
+
+THE VERDICT: b71 = the STACK SLOT PACK is FLIGHT-GREEN at gate level — parity intact (dumps
+skipped = no divergence), the five-row gate PASS, the 1M gate PASS, and the in-repo witness
+shows the pack's target (the stack-serve chain) off the hot list with the quiet term live.
+The b70 poison line stays closed. The W3 line CONTINUES with re-named surfaces (the tracker +
+stand mirror reads); the ratio-level confirmation of the f127 1986.66 improvement and the
+sfst= belt shape are queued reads, not verdicts.
+
+THE QUEUE (in order, behind the credential restore):
+1. restore .git-credentials (the user must re-seed the token; nothing in-session can mint one);
+2. pull the f128/f129 artifacts (ab-paired-results 16642677541 ~6.0GB, 16642461662 ~529MB) +
+   the parity-results (16638885436 ~1.7GB) — the exact ratios, the sfst=/dm= belt shape, the
+   cand/bigboxPass class, the REPORT.md p50/mean/max, the hotspots re-rank at 1M, the JFR
+   dump presence (the f127 both-legs failure pattern re-check);
+3. the addendum 103: the ratio-level verdict + the 1M wall re-rank;
+4. cut b72 by the fresh map: if the 1M profile confirms the W6 arena density bound as #1 ->
+   the seam study (stack_above.py on rec.jfr); if the tracker/stand mirror reads lead -> the
+   mirror routing cut. NAMED, NOT CUT — the read-before-cut doctrine holds, and no dispatch
+   (workflow_dispatch needs auth) means no verification path for a blind cut.
+
+"Кайф на 1м" (the ON < 500 ms/tick plank at 1M): the f127 mean 1986.66 is the standing number;
+the b71 gate PASS keeps the line alive, the plank read is queued. THE GOAL STANDS.
