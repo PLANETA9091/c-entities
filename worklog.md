@@ -10016,3 +10016,72 @@ L119 positional-drain conservatism is parity-preserving, the cut needs a dedicat
 harness first); (2) the W6 seam study (the Rust arena interior, 6.4-13.6% bounded); (3) the
 stand/noGravity value-pack (the L176 row cache holds DataItem refs — the values still pay 1
 Unsafe hop each).
+
+## addendum 104 — the b72 verification read, part 1 (the parity GREEN in vivo + the flight 131 mixed-1m: the campaign-best ON mean 1900.60 + the belt + the 1M re-rank; flight 130 in flight)
+
+THE RESTART (the third recycle): this session opened on a wiped sandbox (work/, download/,
+.git-credentials gone); the continuity held in the repo — the fresh clone landed on 0b67269d
+with the queue ALREADY executed through the b72 dispatch (addendum 103 at 9daac350, the pack
+at 33421513, the dispatch record at dfcf6c70); the token re-seeded, the clone verified, the
+stale one-time cron deleted and re-targeted (flight 130 only — the 131/parity reads are THIS
+addendum).
+
+THE PARITY (run 49123011709, push-ridden on 33421513): completed success; 12/12 PARITY-GATE
+lines PASS (bit-identical state), zero only-off / zero only-on / zero type mismatches (the
+common-id counts 16498/13851/9901 = the per-scenario populations); the only "FAIL" string in
+the log is the gate's own echo line (the runner prints the script source) — named here so no
+future read mistakes it for a verdict; the divergence-dump path never opened. THE ED PACK
+IDENTITY PROVEN IN VIVO: the 12-scenario bit-identical snapshot diff is the strongest identity
+witness the line has — the reference-identity judge and the full-id validation held across
+every scenario, on the real server, with the real writers.
+
+THE FLIGHT 131 (run 49123030643, mixed-1m jfr=true, shipped all-off): completed success;
+AB-PAIRED-GATE: PASS — mixed-1m med-off 7492.52 / med-on 1900.60 / ratio 0.254. THE REPORT
+(both legs, 60 measured ticks): OFF p50/p90/p99/max 7310.51/8362.32/9246.88/9779.16, mean
+7492.53; ON p50/p90/p99/max 1813.50/2421.38/3235.37/5225.14, mean 1900.60 = -4.3% vs f127
+(1986.66) BELOW the band's lower edge, -9.6% vs f129 (2102.76) — THE CAMPAIGN BEST on the
+all-off recipe; the ON leg is 3.94x faster than vanilla; TPS est 0.6 vs 0.1. THE JFR: BOTH
+dumps landed (off rec.jfr 56.4MB / on 20.0MB) — the f129 clean pattern held two flights in a
+row (the f127 infra pattern stays fixed). GC pauses 0.
+
+THE BELT (the ON-leg hooks@ measure-open snapshot): edp=409,650,029/1,000,203/409,650,029/ok
+— hits >> fills, the 409:1 warm ratio, the fills = the startup stamps (~1.0002M ≈ the
+1,000,227 adds, one stamp per entity) with ZERO BAD (the judge never latched EDPACK_OFF; the
+census discipline holds in vivo); flag=181,437,021/181,437,021/0 — every serve gated, the
+filter whole, zero raw writes; sfst=274,790,057/0/ok — no regression of the b71 pack;
+cand=1003/1003 — THE F129 30.3M ANOMALY DID NOT REPRODUCE (flight-local; the belt-counter
+audit downgraded to a note); qs/tb/wvl all-zero = the all-off recipe honored; active=true,
+desync=0, badB=0, arenaMiss=0, bigboxPass=0/0 (mixed-1m exercises no bigbox pass — the
+units-belt belongs to the five-row); FATAL 0 (job success = the whole judge-graded belt
+chain passed); mirror=11121/0 bad sectors, fastMs=117 (the seam read stays the addendum-103
+bound).
+
+THE 1M RE-RANK (the f131 ON profile, 56,616 samples): the walls moved again — W1 flush family
+~9.0% self (flushUpTo 3.60+2.72+0.70+0.46 + batchUpsert 1.54; the CALLER table confirms the
+feed: batchUpsert 8.70% #1 caller, tickListForEach 7.20%); W3 residual ~9.9% (getObject 6.66
+#1 leaf + getByte 1.63 + getInt 1.02 + getBoolean 0.63) — the SHARE rose vs f129's 5.06 but
+the ABSOLUTE went 106.4 -> 126.6 ms/tick: the remaining getObject is NOT the flags (edp
+serves those — flag= proves it), the feeders are the flush/arena path (batchUpsert) and the
+mirror value loads (edGetMirror 0.75 caller, entityDataValueIdx 1.18) — exactly the
+stand/noGravity value-pack surface plus the drain lever; W2 walk 6.21% (tickListForEach
+5.67+0.54); the vanilla inside-block family 3.54% (flushStep 2.89+0.65, applyAndClear 3.72
+caller); AABB.intersects 2.60% ON vs 32.59% OFF — the vanilla arena storm is OFF-local, the
+ON arena holds it; newTrackerTick$ 1.97 self / 2.57+2.07 caller family; getSharedFlag(int)
+leaf 0.63% = the cached serve's own frame cost; removeEntity 1.51 (the rm=258,932 churn).
+
+THE VERDICT: b72 flight-green on 2 of 3 gates with the third (five-row 130) still in flight;
+the ED FLAGS PACK landed exactly where aimed — the flag serves are off the Unsafe chain, and
+the 1M mean broke BELOW the f127 reference for the first time in the all-off era. The bar
+500 ms/tick needs another 3.80x (1900.60/500); the map says the next meters are the
+drain-storm lever (W1, the 30x amortization, TIE-SENSITIVE — the dedicated drain harness
+first) and the mirror value-pack (the residual Unsafe feeders), then the W6 seam.
+
+THE QUEUE: (1) flight 130 (run 49123028104, the five-row default gate) — the cron reads it
+on completion, the verdict goes to addendum 105 with the f128 band comparison (items 0.216,
+mobs 0.022, mixed-150k 0.016 / ON 50.86, spread 0.071, despawn 0.091); (2) b73 = the
+drain-storm lever per the dfcf6c70 queue — the dedicated positional-drain harness FIRST (the
+L119 contract: the tick-loop-position upserts + the scanners + the queries + the
+scan-visible-content diff vs vanilla-flow), then the cap-check passes maxPosPending instead
+of the stale drainCursor; (3) the mirror value-pack (the stand/noGravity DataItem value
+loads) rides the same read; (4) the patch continuity regenerates 0059-0079 (the baseline
+machine-commit 0b67269d included as 0078 for the strict range arithmetic).
