@@ -10148,3 +10148,139 @@ dedicated positional-drain harness FIRST (the L119 contract: the tick-loop-posit
 + the scanners + the queries + the scan-visible-content diff vs vanilla-flow), then the
 cap-check passes maxPosPending instead of the stale drainCursor = the 30x amortization;
 TIE-SENSITIVE; then the mirror value-pack, then the W6 seam study.
+
+## THE ARCHITECTURE LADDER TO 5MS — 2026-12-14 (the user's directive: the architecture switch, many new architectures, the player-visible output identical; NO code change in this section)
+
+THE ORDER, restated with the campaign's own instruments: the user names the 20-TPS-at-1M bar (the
+standing 500 ms/tick) reachable ONLY by an architecture change, escalates the north star to a
+5 ms tick, and fixes the one hard constraint — the player-visible output (and the farms, and the
+rest of the production semantics) must stay EXACTLY what it is. This campaign already owns the
+only judge that can enforce that constraint: the 12-scenario bit-identical parity harness (the
+20k-round in-vivo diff), the five-row gate (the farm rows: the spawn/despawn population dynamics,
+the merge semantics, the spread), the paired-medians margin — every rung below rides all three.
+
+THE HONEST MATH (anchors attached per the addendum-105 doctrine): the all-off ON mean is
+1900.60 with the fast-window anchor 7492.52 (f131) and the slow-window reading ~2102.76 (f129,
+anchor 13700.87); the 500 bar needs 3.80x-4.20x MORE; the 5 ms north star needs ~380x. The 5 ms
+at 1M is NOT a session deliverable and this section does not pretend it is — it is the campaign's
+route: each rung is an architecture, each rung has a measured bound, each rung ships parity-green
+or does not ship.
+
+THE RUNGS (grounded in the f131 1M re-rank — W1 flush ~9.0% self with batchUpsert the 8.70% #1
+caller; W3 residual ~9.9% with the getObject feeders split flush/arena-path + mirror value loads;
+W2 walk 6.21%; inside-block 3.54%; AABB.intersects 2.60% ON vs 32.59% OFF; newTrackerTick$ ~1.97
+self / 4.64 caller family; the tail max 5225 vs p50 1813 = the 2.9x GC/churn tail):
+
+- R1 THE SCHEDULING ARCHITECTURE — the amortized drain (b73, THIS CUT): the release-schedule
+  decoupling. The stale-cursor storm (447,881 drains at 135.4 released = the 4096-row partition
+  per ~135 inserts, 30 scan-steps per released entry) dies by the relN lower-bound gate: the cap
+  drain fires only when the releasable are worth the scan. The harness measures x1.2-x107
+  steps/row across the shapes, never worse. BOUND: the W1 flush family's self time — a few
+  percent of the tick, the flight prices it.
+- R2 THE MEMORY ARCHITECTURE — the SoA hot fields + the mirror value-pack: the remaining
+  Unsafe.getObject family (6.66% leaf) splits into the flush/arena path feeders (R1's shadow)
+  and the mirror VALUE loads (edGetMirror/entityDataValueIdx — the L176 row cache holds the
+  DataItem refs, the values still pay 1 Unsafe hop each). The value-pack = the b71/b72 slot
+  discipline generalized to the accessor VALUES (the full-id validation, the sampled judge, the
+  latch). BOUND: 5-10% of the tick.
+- R3 THE SPATIAL ARCHITECTURE — the arena seam (the W6 density bound): the x3.9 superlinearity
+  150k->1M lives in the native arena interior (the fastMs seam 13.6% at 150k, un-re-ranked at
+  1M since the f129 profile). The study: scripts/stack_above.py on the f131 rec.jfr; the cut:
+  the cell densification / the grid bucketing on the Rust side. BOUND: THE BIGGEST 1M LEVER —
+  the superlinearity flattening is what turns the 1M curve from x3.9 to ~linear, worth tens of
+  percent at 1M alone.
+- R4 THE REPLICATION ARCHITECTURE — the tracker dirty-bitset: newTrackerTick$ re-evaluates only
+  the moved/visibility-dirty entities (the bitset is fed by the SAME probe events R1 already
+  amortizes). BOUND: 2-4%.
+- R5 THE WALK ARCHITECTURE — the dense tick walk: W2 tickListForEach 6.21% (the b69 TL mirror
+  cap lineage; the dense array walk over the live cohort). BOUND: 2-5%.
+- R6 THE PARALLEL ARCHITECTURE — the regionized shard tick: the fork-join tick over the
+  deterministic spatial shards with the seam barriers. THE MULTIPLIER = the core count (x4-8 on
+  the CI runners). THE RISK = the parity: the shard assignment must be deterministic, the
+  cross-shard interactions resolve at the barriers, the merge ties keep the (chunkZ, chunkX,
+  sectionY, seq) discipline. Gated behind a flag until parity-proven; THE rung that makes
+  <100 ms plausible.
+- R7 THE ZERO-ALLOC TICK — the tail architecture: max 5225 vs p50 1813 = the 2.9x tail (the GC
+  pauses are 0 at the 60-tick window but the churn allocation is not); the buffer pools + the
+  arena allocation for the tick-loop garbage. BOUND: the p99/max tail, the TPS stability.
+
+THE ROUTE VERDICT: R1 lands this session (b73 below); R2 is the next cut (the value-pack, the
+map already names its feeders); R3's study rides the f131 JFR this week; the 500 bar falls to
+R1+R2+R3 combined IF each delivers its bound (3.80x needed, the bounds sum plausibly); 5 ms
+needs R6+R7+the collision SIMD — the multi-session campaign, every rung of it parity-gated.
+The 20-TPS-at-1M-with-the-same-output is exactly the campaign's existing bar, restated — the
+architecture ladder is HOW, the parity harness is THE JUDGE, the belt is THE WITNESS.
+
+## b73 — THE AMORTIZED DRAIN GATE (the W1 storm cut, developed and proven offline, dispatch pending)
+
+THE CUT (the addendum-105 queue's named lever, the R1 rung): the batchUpsert cap overflow stops
+paying the 4096-row partition per ~135 released. The f129/f131 profiles: flushUpTo fed 91.1%
+from the cap path (batchUpsert <- probeBox <- setPosRaw), 447,881 drains at 135.4 released each
+= 30 scan-steps per released entry. THE MECHANISM: relN — the insert-time LOWER bound of the
+releasable pending rows (a pos-free row drains at any cursor; a stamped row drains once
+drainCursor reaches its pos; the apply loop's direct drainCursor = i write is NOT tracked — an
+undercount only DELAYS the opportunistic cap drain). The cap check runs the partition only when
+the releasable lower bound is worth the scan (relN*2 >= bN) OR one window has grown since the
+last attempt (bN >= drainStride — the escape that keeps the low-release streams at today's
+cadence, never worse); the soft cap stays the memory last resort. THE BOUND IS UNTOUCHED: the
+same flushUpTo(drainCursor), the same keep predicate, the same held set at every scanner and
+query — only the OPPORTUNISTIC timing of the cap drain moves. The correctness points (flush()
+before every query, flushUpTo(i) before every scanner, the boundary flush) are all untouched;
+relN is zeroed by every real release (flush(), the flushUpTo partitions, the flush-merged query
+paths). The belt gains drn= (drPass/drSkip/maxBn/relN — the b47 pricing-counter precedent: the
+existence judged FATAL, the values free) + the mixed-150k liveness judge (drPass+drSkip > 0).
+
+THE HARNESS (the addendum-105 queue's named precondition — the dedicated positional-drain
+harness, the lost SF_ST_Harness discipline recreated): scripts/drain_harness_gen.py generates
+scripts/DrainHarness.java with a DRIFT GUARD — 26 semantic lines (the gate, the keep predicate,
+the gathers, the copy-backs, the relN maintenance, the boundary reset) must appear EXACTLY once
+in the live CeHooks.java and exactly the expected count in the harness machinery — the harness
+cannot silently rot. THREE machines run the SAME seeded op streams: OLD (the pre-L119b
+unconditional flush() at cap — the mixed t=152 poison), OFF (the shipped b72 shape),
+ON (the b73 gate). THE PROOFS 16/16 GREEN: (i) the RELEASE-BOUND ORACLE per scanner call in
+BOTH machines — the rows released by flushUpTo(i) equal exactly the machine's own pending rows
+satisfying the bound; (ii) the pending equality after every full drain (query/boundary) and at
+the end of the stream; (iii) the relN lower bound (relN never overshoots the naive recount);
+(iv) the SENSITIVITY meta-proof — the OLD machine is CAUGHT by the L119 poison detector on
+every seed and every shape (the harness can see the t=152 class), OFF and ON are spared;
+(v) the AMORTIZATION: OFF 0.79-35.95 steps/row vs ON 0.34-0.79 = x1.17-x107 ACROSS the storm /
+trickle / mixed shapes, never worse (the storm = the 1M shape: -1-heavy frees + the stale
+BATCH_POS re-probes; the trickle = held-heavy — the escape stride holds today's cadence).
+THE MODEL HONESTY (named, not hidden): the ARENA CONTENT MAP is release-schedule-dependent BY
+DESIGN in the shipped shape — the full-flush paths (the batchRemove cap flush(), the boundary,
+the soft cap) release held rows on their own schedule (the "removals are position-free" license,
+parity-proven 12/12 in vivo) — so the cross-mode invariant the harness asserts is the per-call
+release BOUND + the full-drain convergence + the relN discipline; the end-to-end identity rides
+the parity flight, as the b72 harness-equivalence doctrine states.
+
+THE BATTERY (offline):
+- javac EXIT=0 BOTH trees (out72 = the HEAD fdcddfa4 source vs the mojang-mapped paper-26.3
+  build-277 full jar (versions/26.3/, re-staged from the f131 artifact after the recycle) +
+  the paperclip libraries sibling; out73 = the pack tree; jdk25.0.5.1 --release 17);
+- the operand-aware per-method javap diff (scripts/permethod_b72.py, out72-vs-out73):
+  391 IDENTICAL, 7 CHANGED ALL ACCOUNTED (flushUpTo = the 2 relN=0 sites; flush = the relN=0;
+  fastQuery = the 2 flush-merged query relN=0 sites; batchUpsert = the relN insert-count +
+  the gate block; batchRemove = the relN++; stats = the drn= segment (the makeConcat signature
+  grew by the 4 counters); lambda$static$0 = the clinit lump: the 5 new statics), 0 ADDED,
+  0 REMOVED;
+- THE JNI-WIRE GUARD SUBSTITUTION (named): cargo is unavailable in the post-recycle sandbox
+  (no root, no dpkg lock) — the natives_parity 1/1 leg substitutes: the native declarations
+  155 = 155 BYTE-IDENTICAL between the trees + the 0 ADDED / 0 REMOVED javap buckets (no new
+  native methods, the RegisterNatives table unchanged) + the CeHooks recompile through javac
+  EXIT=0 both trees (the build.rs compile input);
+- the belt sims 6/6 GREEN on the edited yml (b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0,
+  b53 16/0 — the drn= block is additive, the existing judges untouched);
+- THE NEW B73 BELT SIM 7/0 GREEN (scripts/b73_belt_sim.sh — the block extracted VERBATIM from
+  the yml into the M=on guard: the snapshot present+parsed PASS, missing FATAL, unparsable
+  FATAL, the mixed-150k zero-execution FATAL, both executed branches PASS, the placement
+  load-bearing (the bare block dies on the unset LOG — the b39 lesson));
+
+DISPATCH: flights 133 (the five-row default gate, jfr=false) + 134 (mixed-1m, jfr=true) in the
+shipped all-off recipe on the b73 commit + parity.yml rides the push. EXPECTATIONS: the belt
+flush= DROPS (fewer, larger drains — the belt-visible shape change, named here so the read does
+not mistake it for a regression), drn= present on every ON leg with drPass+drSkip > 0 on the
+churn leg, the W1 flushUpTo self-time visibly thinner in the fresh 1M profile, the five-row
+band read per the f132 calibration (the window-class verdict lands in addendum 106), the 1M
+ON mean vs the b68 band and the f131 anchor 7492.52, parity 12/12 bit-identical. THE QUEUE
+(next): R2 the mirror value-pack (the edGetMirror/entityDataValueIdx feeders), the R3 arena
+seam study on the f131/f134 rec.jfr, the f132 verdict read when it lands.

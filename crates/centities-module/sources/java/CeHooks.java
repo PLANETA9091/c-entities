@@ -2450,6 +2450,7 @@ public final class CeHooks {
                 + " desync=" + mDesync + " disabled=" + mDisabled + ")"
                 + " add=" + probesAdd + " rm=" + probesRemove + " box=" + probesBox
                 + " flush=" + batchesFlushed + "/" + batchEntries
+                + " drn=" + drPass + "/" + drSkip + "/" + maxBn + "/" + relN
                 + " fastMs=" + fastNanos / 1_000_000 + " qMs=" + queryNanos / 1_000_000
                 + " resMs=" + resolveNanos / 1_000_000
                 + " cand=" + candidatesSeen + "/" + candidatesResolved
@@ -3585,6 +3586,21 @@ public final class CeHooks {
      *  position-free (the discard is real-time) and the delta mirror has
      *  no box semantics. */
     private static int drainCursor = -1;
+    // b73 THE AMORTIZED DRAIN GATE (the relN lever): the f129/f131 1M profiles
+    // show flushUpTo fed 91% from the batchUpsert cap path — 447,881 drains at
+    // 135.4 released each = the 4096-row partition pass re-run per ~135 inserts
+    // (30 scan-steps per released entry; the stale-cursor storm). relN is the
+    // INSERT-TIME LOWER bound of the releasable pending rows: a pos-free row
+    // (pos == -1) drains at any cursor; a stamped row drains once drainCursor
+    // reaches its pos. The apply loop's direct drainCursor = i write is NOT
+    // tracked — an undercount only DELAYS the opportunistic cap drain; the
+    // release bound is the keep predicate, never relN. Zeroed by every real
+    // release (flush(), the flushUpTo partitions, the flush-merged query
+    // paths). drPass/drSkip/maxBn/drainStride = the belt witnesses.
+    private static int relN = 0;
+    private static long drPass = 0, drSkip = 0;
+    private static int maxBn = 0;
+    private static int drainStride = DRAIN_CAP;
     /** The soft memory bound: past it the held entries alone would risk
      *  the 65536-entry batch arrays, so a full drain wins over the hold
      *  (the same last-resort trade the original cap made at 4096). */
@@ -3666,6 +3682,14 @@ public final class CeHooks {
         B_BOX[fi] = b.minX; B_BOX[fi + 1] = b.minY; B_BOX[fi + 2] = b.minZ;
         B_BOX[fi + 3] = b.maxX; B_BOX[fi + 4] = b.maxY; B_BOX[fi + 5] = b.maxZ;
         B_IDS[li + 3] = (long) pos;
+        // b73: relN is the insert-time LOWER bound of the releasable rows
+        // (pos-free drains at any cursor; a stamp drains once the cursor
+        // reaches it). The apply loop's direct drainCursor = i write can
+        // raise the true count above relN — an undercount only DELAYS the
+        // opportunistic cap drain; the release bound never moves.
+        if (pos == -1 || pos <= drainCursor) {
+            relN++; // b73: counted at insert (the lower-bound license)
+        }
         // PARITY ORDER (doc 36b): the exact (sectionY, insertion seq) stamps
         // travel with EVERY entry — items merge-scan through the same index
         // and their ties are order-sensitive (vanilla EntityLookup order:
@@ -3694,8 +3718,27 @@ public final class CeHooks {
         // released the held boxes mid-flush and produced the stale-row false
         // overlaps (the mixed t=152 merge). The soft-cap full drain is the
         // memory last resort; the parity scenarios never reach it.
+        // b73 THE AMORTIZED DRAIN GATE: the stale-cursor storm (the f129/f131
+        // 1M profiles: 447,881 drains at 135.4 released = the 4096-row
+        // partition re-run per ~135 inserts, 30 scan-steps per released
+        // entry). The gate runs the partition only when the releasable lower
+        // bound is worth the scan (relN*2 >= bN) or one window has grown
+        // since the last attempt (the low-release streams keep today's
+        // cadence — never worse); the soft cap stays the memory last resort.
+        // The BOUND is untouched: the same flushUpTo(drainCursor), the same
+        // keep predicate, the same held set at every scanner and query —
+        // only the OPPORTUNISTIC timing of the cap drain moves (the
+        // correctness points — flush() before every query, flushUpTo(i)
+        // before every scanner, the boundary flush — are all untouched).
         if (bN >= DRAIN_CAP) {
-            flushUpTo(drainCursor);
+            if (bN > maxBn) maxBn = bN;
+            if (relN + relN >= bN || bN >= drainStride) {
+                drPass++;
+                flushUpTo(drainCursor);
+                drainStride = bN + DRAIN_CAP;
+            } else {
+                drSkip++;
+            }
             if (bN >= DRAIN_SOFT_CAP) {
                 flush();
             }
@@ -3769,6 +3812,7 @@ public final class CeHooks {
         int li = bN * 4;
         B_IDS[li] = (1L << 63) | (id & 0xFFFF_FFFFL); // negative long = remove
         B_IDS[li + 3] = -1L; // removals are position-free (the discard is real-time)
+        relN++; // b73: pos-free row — releasable at any cursor
         bN++;
         if (bN >= DRAIN_CAP) flush();
     }
@@ -3783,6 +3827,7 @@ public final class CeHooks {
             nativeFlush(bN, B_IDS, B_BOX, dbN, DB_IDS, DB_DV);
             bN = 0;
             dbN = 0;
+            relN = 0; // b73: the full release leaves nothing releasable
         }
     }
 
@@ -3813,6 +3858,7 @@ public final class CeHooks {
         if (keep == 0) {
             nativeFlush(drainN, B_IDS, B_BOX, 0, DB_IDS, DB_DV);
             bN = 0;
+            relN = 0; // b73: the full release leaves nothing releasable
             return;
         }
         // stable partition via a full scratch pass: gather the drained
@@ -3862,6 +3908,7 @@ public final class CeHooks {
         System.arraycopy(sIds, drainN * 4, B_IDS, 0, keep * 4);
         System.arraycopy(sBox, drainN * 11, B_BOX, 0, keep * 11);
         bN = keep;
+        relN = 0; // b73: the kept tail is all pos > maxPos — nothing releasable
     }
 
     // ------------------------------------------------------------------
@@ -4650,6 +4697,7 @@ public final class CeHooks {
                     bn, B_IDS, B_BOX);
             if (n >= 0 && bn > 0) {
                 bN = 0;
+                relN = 0; // b73: the flush-merged query consumed the whole batch
                 batchesFlushed++;
                 batchEntries += bn;
             }
@@ -4709,6 +4757,7 @@ public final class CeHooks {
                     ids, bn, B_IDS, B_BOX);
             if (n >= 0 && bn > 0) {
                 bN = 0;
+                relN = 0; // b73: the flush-merged query consumed the whole batch
                 batchesFlushed++;
                 batchEntries += bn;
             }

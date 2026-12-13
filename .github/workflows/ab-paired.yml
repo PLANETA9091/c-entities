@@ -490,6 +490,28 @@ jobs:
                   if [ "$SPRA" != "1" ]; then echo "FATAL: roster NOT armed on the ON leg (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
                   if [ "$SPRD" != "0" ]; then echo "FATAL: roster drift nonzero (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
                   if [ "$SPRW" -le 0 ]; then echo "FATAL: roster walk never served (r$r $SC snap=$SPRSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
+                  # b73 — the amortized drain gate belt: the drn= snapshot
+                  # (drPass/drSkip/maxBn/relN) must exist and parse on EVERY
+                  # ON leg. The gate rides no env — the machinery is always
+                  # live (the relN lever is the W1 storm cut itself), so the
+                  # serving witness is structural: on the mixed-150k leg the
+                  # cap path MUST have executed at least once (drPass+drSkip
+                  # > 0 — a zero sum with 150k entities' box churn would mean
+                  # the belt snapshot is stale or the machinery dead: the
+                  # L185 lesson). The VALUES stay free (the b47 pricing
+                  # precedent): drPass/drSkip's split is the flight's own
+                  # amortization read, the drain_harness proves the release
+                  # bound offline, the release-bound equality rides the
+                  # parity flight.
+                  DRNSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "drn=[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                  case "$DRNSNAP" in
+                    drn=*) : ;;
+                    *) echo "FATAL: drn= snapshot missing or unparsable (r$r $SC snap=$DRNSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  if [ "$SC" = "mixed-150k" ]; then
+                    DRNSUM=$(( $(echo "$DRNSNAP" | cut -d/ -f2 | cut -d= -f2) + $(echo "$DRNSNAP" | cut -d/ -f3) ))
+                    if [ "$DRNSUM" -le 0 ]; then echo "FATAL: drain gate never executed on the churn leg (r$r $SC snap=$DRNSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
+                  fi
                 fi
               done
             done
