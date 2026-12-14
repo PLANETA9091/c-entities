@@ -561,6 +561,37 @@ public final class CeHooks {
     public static volatile int edArm = 0;
     public static void edArm(int v) { edArm = v; }
 
+    // ==================================================================
+    // b74 — THE NG DATAITEM ROW (the R2 mirror value-pack's first slot):
+    // the woven SynchedEntityData.get for the noGravity accessor (the
+    // f134r 1M profile: edGetMirror:580 = 476 + :573 = 25 samples — the
+    // isNoGravity <- getGravity route, per entity per tick) pins the
+    // DataItem REF in a direct-mapped row table keyed by the receiver's
+    // identity hash — the serve rides ONE identity compare + the LIVE
+    // value load; the items[] hop, the bounds and the instanceof leave
+    // the per-tick path. EXACT BY CONSTRUCTION: the DataItem instances
+    // are final per receiver (defineSynchedData allocates them once;
+    // set() swaps the value field INSIDE the same DataItem — the L176
+    // stand-row license) and the value load stays live, so any rebind
+    // (the census: the DATA_NO_GRAVITY accessor is referenced in exactly
+    // ONE class — Entity; the rebind set = the ctor define (pre-fill) +
+    // setNoGravity, whose vanilla callers are the spawn/AI/API routes
+    // absent from the bench tick paths) is reflected on the NEXT serve —
+    // no judge, no census latch, no stale window (the contract class is
+    // STRONGER than the b72 value-ref packs: the cached ref is the
+    // container, not the value). A collided or foreign row fails the
+    // identity guard and refills via the exact chain (never worse). The
+    // row dies with the entity (the probeRemove strong-ref wipe — the
+    // SD_ROWS lifecycle rule). centities.ngrow=false keeps the row inert.
+    // ==================================================================
+    public static final boolean NGROW_ON_INIT =
+            !"false".equals(System.getProperty("centities.ngrow", "true"));
+    public static volatile boolean NGROW_ON = false;
+    public static final int NG_SLOTS = 1 << 20;
+    private static volatile Object[] NG_ROWS;   // [sd, di] per slot
+    public static volatile Object NG_ACC;       // the DATA_NO_GRAVITY accessor
+    public static long ngHits = 0, ngFills = 0;
+
     /** L173: the woven SynchedEntityData.get(accessor) body — the
      *  javap-exact plain-load replay of the two vanilla hops, belt-judged
      *  against the unwoven getItem+getValue chain. */
@@ -568,6 +599,43 @@ public final class CeHooks {
             net.minecraft.network.syncher.EntityDataAccessor<?> acc) {
         if (EDGET_ON && !EDGET_OFF && O_ED_ITEMS >= 0 && O_DI_VALUE >= 0) {
             try {
+                // b74: the NG row — the noGravity accessor's DataItem
+                // pinned per receiver; the value load stays live (exact by
+                // construction — the L176 license). A slot/identity miss
+                // refills from the exact chain and never serves wrong.
+                if (NGROW_ON) {
+                    Object accN = NG_ACC;
+                    Object[] rowsN = NG_ROWS;
+                    if (accN != null && rowsN != null && acc == accN) {
+                        int sn = (System.identityHashCode(sd)
+                                & (NG_SLOTS - 1)) * 2;
+                        Object diN = rowsN[sn + 1];
+                        if (rowsN[sn] == sd && diN instanceof
+                                net.minecraft.network.syncher.SynchedEntityData.DataItem) {
+                            VarHandle vhN = PP_DI_VALUE;
+                            ngHits++;
+                            return vhN != null
+                                    ? vhN.get(diN)
+                                    : U.getObject(diN, O_DI_VALUE);
+                        }
+                        Object[] itemsN = (Object[]) (PP_ED_ITEMS != null
+                                ? PP_ED_ITEMS.get(sd)
+                                : U.getObject(sd, O_ED_ITEMS));
+                        int idN = acc.id();
+                        if (itemsN != null && idN >= 0
+                                && idN < itemsN.length
+                                && itemsN[idN] != null) {
+                            rowsN[sn] = sd;
+                            rowsN[sn + 1] = itemsN[idN];
+                            ngFills++;
+                            VarHandle vhF = PP_DI_VALUE;
+                            return vhF != null
+                                    ? vhF.get(itemsN[idN])
+                                    : U.getObject(itemsN[idN], O_DI_VALUE);
+                        }
+                        // a structural miss: the exact chain below serves
+                    }
+                }
                 VarHandle vhItems = PP_ED_ITEMS;
                 Object[] items = (Object[]) (vhItems != null
                         ? vhItems.get(sd) : U.getObject(sd, O_ED_ITEMS));
@@ -2532,6 +2600,12 @@ public final class CeHooks {
                 // b72: the ED flags pack — the packed serve's witness
                 + " edp=" + edpHits + "/" + edpFills + "/" + edpBelt
                 + "/" + (EDPACK_OFF ? "BAD" : "ok")
+                // b74: the writer-gate ride (the L25 read off the pack) +
+                // the NG DataItem row (the ok rides the shared EDPACK_OFF
+                // latch; the armed bit closes the ng= shape)
+                + " wg=" + wgHits + "/" + wgFills + "/" + wgBelt
+                + "/" + (EDPACK_OFF ? "BAD" : "ok")
+                + " ng=" + ngHits + "/" + ngFills + "/" + (NGROW_ON ? 1 : 0)
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -3259,6 +3333,23 @@ public final class CeHooks {
                     sd0[sk + 1] = null;
                     sd0[sk + 2] = null;
                     sd0[sk + 3] = null;
+                }
+                // b74: the NG row dies with the entity too (the row holds
+                // the STRONG SynchedEntityData + its noGravity DataItem —
+                // the same lifecycle rule; the slot is keyed by the sd's
+                // identity hash, recomputable here from the entity's own
+                // entityData field).
+                Object[] ng0 = NG_ROWS;
+                if (ng0 != null && O_EDATA >= 0 && U != null) {
+                    Object sdn = U.getObject(e, O_EDATA);
+                    if (sdn != null) {
+                        int skn = (System.identityHashCode(sdn)
+                                & (NG_SLOTS - 1)) * 2;
+                        if (ng0[skn] == sdn) {
+                            ng0[skn] = null;
+                            ng0[skn + 1] = null;
+                        }
+                    }
                 }
                 // L73: the AI floor's shadow keys are STRONG — the removed
                 // mob's selector must be dropped explicitly (its goalSelector
@@ -6749,14 +6840,17 @@ public final class CeHooks {
     // boxed objects vanilla unpacks; nothing observable changes. A stale
     // or collided row fails the identity guard (row[0] == as) and falls to
     // the fill probe (the exact L175 port) which refills; probeRemove
-    // clears the row so a dead stand's refs stay collectable. 2^17 rows
-    // keyed by entId & mask (~2MB of refs; the bench's ~100k id span maps
-    // under 2^17 — no collisions, every fill is once-per-stand); a denser
-    // world degrades gracefully to more fills. CE_STAND_CACHE=0 restores
+    // clears the row so a dead stand's refs stay collectable. b74: the
+    // table grew 2^17 -> 2^20 rows keyed by entId & mask (~32MB of refs;
+    // the f134r 1M profile caught the 2^17 shape thrashing at the mixed-1m
+    // id span: 200k stands over 131k rows = ~1.5 tenants/row, the
+    // alternating visits re-fill every time — the fill path out-sampled
+    // the hit path 885:219). A denser world now degrades the same way the
+    // SLOT_CAP mirrors do (the L182 diet shape); CE_STAND_CACHE=0 restores
     // the plain L175 8-load port.
     public static final boolean STAND_CACHE_ON =
             !"0".equals(System.getenv("CE_STAND_CACHE"));
-    public static final int SD_CACHE_SLOTS = 1 << 17;
+    public static final int SD_CACHE_SLOTS = 1 << 20;
     public static final int SD_CACHE_MASK = SD_CACHE_SLOTS - 1;
     private static volatile Object[] SD_ROWS;
     public static long standCacheHit = 0, standCacheFill = 0,
@@ -14015,6 +14109,33 @@ public final class CeHooks {
         }
     }
 
+    // ==================================================================
+    // b74 — THE WRITER-GATE RIDE: setSharedFlag$'s current-byte read (the
+    // L25 gate, the f134r 1M profile: entityDataValueIdx:13561 = 816
+    // samples = 1.36% — the WRITER body re-reads the same FLAGS slot the
+    // b72 reader pack already caches, 114.4M writer calls with 97 real
+    // writes at f134r — the gate decision is the hot part, not the write).
+    // The ride serves the gate decision from the EXISTING ED_F_ST/ED_F_ID
+    // pack (the same slot, the same full-id validation, the same stamps:
+    // every flags rebind routes the two setSharedFlag$ ed.set sites + the
+    // vanilla mirror through edpInvalidate — the b72 census covers the
+    // writer's own reads by construction). The decision-from-cache
+    // inherits the b72 reader contract: an unstamped external rebind
+    // diverges the gate decision only until the sampled judge catches the
+    // changed DataItem.value reference (<=1024 serves — sub-tick at the
+    // 169.7M flagCalls densities) and latches EDPACK_OFF — reader and
+    // writer then ride the exact chain forever. A "no change" decision
+    // returns inside the ride (flagGate++); a "write needed" decision
+    // falls through to the exact chain read + the ed.set stage (the write
+    // stage re-decides from the live byte — the counters stay owned by the
+    // exact route; the writes are ~1e-7 of the calls so the chain re-read
+    // is priced in). centities.wgate=false keeps the ride inert (the exact
+    // chain read always — the pre-b74 shape).
+    // ==================================================================
+    public static final boolean WGATE_ON =
+            !"false".equals(System.getProperty("centities.wgate", "true"));
+    public static long wgHits = 0, wgFills = 0, wgBelt = 0, wgBad = 0;
+
     /** Replacement body of Entity.getSharedFlag(int) — the direct DataItem
      *  read; any shape-check miss routes the byte-exact vanilla chain. */
     public static boolean getSharedFlag$(Entity e, int flag) {
@@ -16944,6 +17065,67 @@ public final class CeHooks {
             // vanilla's SynchedEntityData.set would make (ObjectUtils
             // .notEqual on the boxed byte).
             try {
+                // b74: the writer-gate ride — the warm serve decides from
+                // the cached pack byte (ONE flat-array pair + the entId the
+                // b72 reader already pays); the fills stamp the slot; the
+                // sampled judge is the shared EDPACK_OFF arbiter. A "no
+                // change" decision returns here; everything else (a write
+                // needed, the latch, a structural miss) falls through to
+                // the exact chain read below — the pre-b74 shape.
+                Object[] fstW = ED_F_ST;
+                long[] fidW = ED_F_ID;
+                if (WGATE_ON && !EDPACK_OFF
+                        && fstW != null && fidW != null && IDX_FLAGS >= 0) {
+                    int eidW = entId(e);
+                    int sW = eidW & (SLOT_CAP - 1);
+                    if (fidW[sW] == eidW) {
+                        Object cW = fstW[sW];
+                        if (cW instanceof Byte bw) {
+                            if ((wgBelt++ & 1023) == 0) {
+                                Object exW = entityDataValueIdx(e, IDX_FLAGS);
+                                if (exW == cW) {
+                                    wgHits++;
+                                } else {
+                                    // the judge failed: a writer the census
+                                    // missed — latch the whole pack and fall
+                                    wgBad++;
+                                    EDPACK_OFF = true;
+                                }
+                            } else {
+                                wgHits++;
+                            }
+                            if (!EDPACK_OFF) {
+                                int bitW = 1 << flag;
+                                boolean ncW = set
+                                        ? (bw.byteValue() & bitW) != 0
+                                        : (bw.byteValue() & bitW) == 0;
+                                if (ncW) {
+                                    flagGate++;
+                                    return;
+                                }
+                                // write needed: the exact chain below owns
+                                // the decision + the ed.set stage
+                            }
+                        }
+                        // fst[s] null (the id-0 shape): the exact chain
+                    } else {
+                        Object exW = entityDataValueIdx(e, IDX_FLAGS);
+                        if (exW instanceof Byte bw2) {
+                            fidW[sW] = eidW;
+                            fstW[sW] = bw2;
+                            wgFills++;
+                            int bitW = 1 << flag;
+                            boolean ncW = set
+                                    ? (bw2.byteValue() & bitW) != 0
+                                    : (bw2.byteValue() & bitW) == 0;
+                            if (ncW) {
+                                flagGate++;
+                                return;
+                            }
+                        }
+                        // a non-Byte value: the exact chain below
+                    }
+                }
                 // L29: the frozen-index read first; the accessor walk stays
                 // as the structural fallback for a lean miss.
                 Object cur = entityDataValueIdx(e, IDX_FLAGS);
@@ -18445,10 +18627,23 @@ public final class CeHooks {
                 java.lang.reflect.Field gf = Entity.class
                         .getDeclaredField("DATA_NO_GRAVITY");
                 gf.setAccessible(true);
+                Object nga = gf.get(null);
                 O_ACC_NG_ID = ((net.minecraft.network.syncher.EntityDataAccessor<?>)
-                        gf.get(null)).id();
+                        nga).id();
+                // b74: the NG row arm — the accessor ref + the row table
+                // (the same once-at-init lifetime as the stand rows; a
+                // failed capture keeps NG_ACC null and the row inert).
+                if (NGROW_ON_INIT && O_ACC_NG_ID >= 0
+                        && nga instanceof net.minecraft.network.syncher.EntityDataAccessor<?>) {
+                    NG_ACC = nga;
+                    if (NG_ROWS == null) {
+                        NG_ROWS = new Object[NG_SLOTS * 2];
+                    }
+                    NGROW_ON = true;
+                }
             } catch (Throwable ngFail) {
                 O_ACC_NG_ID = -1;
+                NGROW_ON = false;
             }
             // L175: the health accessor + the protected `dead` field offset
             // (both single-class, the receiver is the ArmorStand). Both are

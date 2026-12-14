@@ -10513,3 +10513,149 @@ at the flattened shape) and the 5-ms north star (440x) the R6/R7 multi-session l
 the despawn-10k leg profile is watchdog-dominated - a short-leg sampling caveat for future
 reads. THE DOCTRINE STANDS: the paired gate within a flight, the absolutes with the
 same-flight anchor, the cross-regime comparisons banned.
+
+================================================================================
+b74 — THE MIRROR VALUE-PACK (R2, first slots): the f134r 1M profile's mirror
+value-load family decomposed line-by-line, the three CLEAN levers shipped, the
+tracker te-read study deferral with the ttlDecl discovery named, the full
+battery green, the flights 136/137 dispatched.
+================================================================================
+
+THE PROFILE DECOMPOSITION (the f134r ON leg, 60201 samples, the line-level
+attribution of the Unsafe family — scripts/line_attr.py, the new tool): the
+family is NOT one wall — it is SIX separate feeders, and only the ones with a
+provable validation contract ship this session: (1) newTrackerTick$:19739 = 1257
+samples (2.09%) — the te read, the BIGGEST line, DEFERRED (see THE TE-READ
+DISCOVERY); (2) entityDataValueIdx:13561 = 816 (1.36%) — the WRITER-gate read
+inside setSharedFlag$ (the jfr_above caller split: setSwimming 827 of the 3882
+getObject samples — the L25 gate re-reads the SAME FLAGS slot the b72 reader
+pack already caches, 114.4M writer calls with 97 real writes at f134r — the
+decision is the hot part, not the write); (3) standMirror's FILL path
+(:6954/6964/6963/6952/6965 = 885) vs the HIT path (:6921/6924/6927 = 219) —
+the L176 row cache THRASHES at the 1M id span; (4) edGetMirror:580 = 476 +
+:573 = 25 — the isNoGravity <- getGravity route per entity per tick; (5)
+trackerDispatch:11498 = 155 — the tracked-players read in the sendChanges
+fast-exit; (6) entId's getInt family (~790, 1.3%) — the O_ENT_ID read under
+everything, NOT cacheable (a single int load; any identity map costs more).
+
+THE TE-READ DISCOVERY (the honest deferral): the ttlFastPath memo declines ALL
+85.28M entries (ttlDeclChunk = trackerChecks = 85,279,803 EXACTLY at T658) —
+the bench bots' VIEW_DISTANCE coverage spans the whole 300x300 spawn area, so
+every chunk's player list is non-empty and the fill route NEVER executes; the
+non-SIT cohort (ttlCachedPath serves ~97% per the ttlc= counter) never pins and
+re-reads te per visit. The B25 warm-gate design assumed the fill would stick;
+at THIS bench it never arms. THREE candidate fixes were designed and one was
+REJECTED by the discipline: the null-verdict stamp (the te==null cohort) has
+NO invalidation gate on the moonrise tracking transition (ChunkMap.addEntity is
+not woven; the probeAdd prefix fires BEFORE the tracked-entity creation — the
+stamp would need a sampled re-probe whose stale window is player-visible
+tracking delay); the TEONLY ref-pin (the fastExit-true cohort) routes the next
+visit through the 18783 pin-decline into ttlFastPath — the per-tick route cost
+is NEUTRAL (the fastExit and ttlFastPath gates read the same fields) and the
+savings would be the single te load only, while the mechanism interaction with
+the memo/l70-mirror ownership was NOT provable from the profile alone. The
+discipline (the b73 flush lesson: act only on understood mechanisms; the f132
+mechanical implausibility reading) says: NAME the discovery, QUEUE the study
+(the probe flight with the ttl arm-state ground truth + the l100 counters),
+ship the understood levers. THE QUEUE holds the te-read study as the R2
+follow-up with the 2.09% prize named.
+
+LEVER A — THE STAND ROW CAPACITY (SD_CACHE_SLOTS 2^17 -> 2^20): the mixed-1m
+composition (ITEMS=0.7, STANDS=0.2 of SCALE=1000000) puts 200k stands over
+131k rows = ~1.5 tenants/row; the alternating visits evict each other and
+every visit re-fills (the fill path out-sampled the hit path 885:219). The
+table grows to the SLOT_CAP discipline (1<<20 rows x 4 refs = 32MB — the
+TT_REF 40MB shape); the identity guard, the live value loads and the
+probeRemove wipe are UNCHANGED — zero semantics delta, pure capacity. The
+javap diff shows exactly two constant updates inside standMirror
+(131071->1048575 the mask, 524288->4194304 the alloc size) — the intended
+shape.
+
+LEVER B — THE WRITER-GATE RIDE (setSharedFlag$'s L25 read rides the b72 pack):
+the gate decision serves from the EXISTING ED_F_ST/ED_F_ID slot (the same
+full-id validation, the same stamps — every flags rebind routes the two
+setSharedFlag$ ed.set sites + the vanilla mirror through edpInvalidate, so
+the writer's own reads are census-covered BY CONSTRUCTION; the ride cannot
+observe a rebind the reader cannot). The decision-from-cache inherits the
+b72 reader contract verbatim: an unstamped external rebind diverges the gate
+decision only until the sampled judge (1/1024, wgBelt) catches the changed
+DataItem.value reference and latches EDPACK_OFF — reader AND writer then ride
+the exact chain forever (the shared latch is the b72 shape; a writer-side
+mismatch means the pack is corrupt — everything disarms). A "no change"
+decision returns inside the ride (flagGate++); a "write needed" decision
+falls through to the exact chain read + the ed.set stage — the counters stay
+owned by the exact route (the writes are ~1e-7 of the calls; the chain re-read
+is priced in). The id-0 shape inherits the b72 structural decline (slot 0
+never fills; the exact chain serves). centities.wgate=false keeps the ride
+inert. THE HARNESS (scripts/NgPackHarness.java, the standalone machine
+replica): A1 ride==oracle on 200k calls x 8 seeds with stamped rebinds
+(zero divergence — the "no change" fast-return is exact); A3 the external
+rebind (no stamp) diverges <=1024 serves then the latch holds with ZERO
+post-latch divergence; A4 the judge-less variant diverges unbounded (the
+sensitivity meta-proof the judge is load-bearing).
+
+LEVER C — THE NG DATAITEM ROW (edGetMirror's noGravity accessor, the R2 title
+slot): the woven SynchedEntityData.get pins the ACCESSOR's DataItem REF in a
+direct-mapped row table keyed by the receiver's identity hash (1<<20 slots x
+2 refs = 16MB) — the serve rides ONE identity compare + the LIVE value load;
+the items[] hop, the bounds and the instanceof leave the per-tick path. THE
+CONTRACT CLASS IS STRONGER THAN THE b72 VALUE-REF PACKS: the cached ref is
+the CONTAINER (the DataItem instance is final per receiver — defineSynchedData
+allocates once; set() swaps the value field INSIDE — the L176 stand-row
+license) and the value load stays live, so ANY rebind is reflected on the
+NEXT serve — no judge, no census latch, no stale window. THE WRITER CENSUS
+(scripts/census_scan.py on the shipped mojang-mapped paper-26.3 jar):
+DATA_NO_GRAVITY referenced in EXACTLY ONE class (Entity — the ctor define +
+setNoGravity + isNoGravity); the setNoGravity caller set = SpawnArmorTrimsCommand
+/ Bucketable / ConversionType / Entity / FlyingMoveControl /
+Bee$1BeeFlyingMoveControl / Vex / BeehiveBlockEntity$Occupant / CraftEntity —
+the flying-mob AI routes re-assert (no rebind — the vanilla set skips equal
+values) and the bench scenarios reach NONE of them (no flying mobs, no
+commands, no conversions, no bucketables); the parity flight exercises ZERO
+rebinds — the row's exactness is structural, not statistical. centities.ngrow
+=false keeps the row inert. The row dies with the entity (the probeRemove
+strong-ref wipe keyed by the sd's identity hash recomputed from O_EDATA —
+the SD_ROWS lifecycle rule). THE HARNESS: B1 the rebind reflects on the next
+serve (zero staleness, asserted across seeds); B2 the foreign receiver
+colliding into the slot declines (the identity guard); B3 the alternating
+wrap stays exact.
+
+THE BATTERY: javac EXIT=0 both trees (out71 = HEAD 2c3d7c25 source vs out74 =
+the b74 tree; jdk-25.0.5.1 --release 17 vs the mojang-mapped paper-26.3 jar
+re-staged from the f134r artifact + the paperclip libraries sibling — the
+staging procedure survived the recycle via scripts/art_range.py ranged reads);
+the operand-aware per-method javap diff (scripts/permethod_b74.py, the
+recreated tool: the pool-index normalization + the ldc/ldc_w unification +
+the branch-target resolution to OP INDICES — the raw-offset comparisons
+false-positived 362 changes, the v2 resolver proves the reencode cascade):
+359 IDENTICAL / 14 CHANGED ALL ACCOUNTED / 0 ADDED / 0 REMOVED — 5 edited
+methods (edGetMirror the NG row, stats the wg=/ng= segments, probeRemove the
+NG wipe, setSharedFlag$ the ride, initTrackerLoopHandles the NG arm) +
+standMirror's two intended constants + the clinit's two property reads +
+7 methods whose ONLY delta is the javac ldc reencode cascade (the pool grew
+past the 255-index boundary; the byte widths shift +-1; the exception-table
+ranges ride the offsets; the op streams are IDENTICAL — the resolver's
+zero-diff reads prove the mechanism). The JNI-wire guard substituted (cargo
+unavailable post-recycle): native declarations 33=33 byte-identical, no new
+native methods. THE HARNESS (NgPackHarness): ALL GREEN (A1/A3/A4 + B1/B2/B3
+as above). THE BELT: the wg=/ng= blocks verbatim in the yml (the b73 drn=
+placement, the M=on guard), the b74_belt_sim.sh 8/0 (the healthy shape PASS
+on the five-row + 1M fixtures, the M=off untouched, the missing-wg FATAL, the
+BAD-latch FATAL — a latched pack must FAIL the flight, the ng-disarmed FATAL,
+the missing-ng FATAL, the truncated-wg FATAL) + the existing sims on the
+EDITED yml: b53 16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0, b73
+7/0 — the edit broke nothing.
+
+THE DISPATCH: flights 136 (five-row) + 137 (mixed-1m jfr=true) in the shipped
+all-off on the new main sha. EXPECTATIONS: the flag= gate reads (114.4M at
+f134r) thin the entityDataValueIdx:13561 line (the writer-gate ride); the
+standMirror fill thrash collapses (the 1<<20 table — the fill:hit split
+flips); the edGetMirror:580 line thins (the NG row); the wg= belt hits >>
+fills with the ok latch; ng= hits >> fills armed; the te-read line (19739,
+2.09%) UNCHANGED (deferred — the honest expectation). THE QUEUE: the te-read
+study (the probe flight + the ttl arm-state ground truth), R3 the walk
+(tickListForEach 5.56%), the 500-bar gate (4.40x needed at the flattened
+shape) and the 5-ms north star (the R6/R7 ladder) stand. THE DOCTRINE STANDS:
+the paired gate within a flight, the absolutes with the same-flight anchor,
+the cross-regime comparisons banned (the f134r 1M anchor 13419.29 reads only
+against the same-flight ON; the five-row ratios read only vs the f133 era).
