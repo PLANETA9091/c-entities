@@ -936,6 +936,12 @@ fn arm_module() {
     // B23/T1: the syncVelocity census precompute (the pre-arm-loaded lazy
     // classes — ApplyEntityImpulse rides the bootstrap enchant registry).
     precompute_sv_probes(loader);
+    // b75 THE CANSEE MIRROR: CraftPlayer loads at boot (the first player
+    // connect — BEFORE the arm on every bench boot); the byte hook stashed
+    // the knockback-probed bytes, this step weaves canSee on top, and the
+    // arm-time retransform below serves (the verifier block owns the
+    // late-load case — the connect after the arm).
+    precompute_craft_cansee(loader);
     // L161a: the dispatch-quiet protocol — arms after the tracker-loop
     // handle init (which allocates DS_QUIET/QUIET_REV regardless of the
     // tracker weave's own gate). CE_QUIET=0 keeps it off Java-side; the
@@ -1004,6 +1010,11 @@ fn arm_module() {
         // PRECOMPUTED bytes (BRIDGE_READY is already stored above).
         ZOMBIE_CLASS,
         ZOMBIE_VILLAGER_CLASS,
+        // b75: the canSee mirror rides the arm-time retransform — the
+        // stashed knockback-probed bytes with the canSee bridge serve (a
+        // not-yet-loaded CraftPlayer retransform failing is benign — the
+        // byte hook owns the post-arm connect).
+        CRAFT_PLAYER_CLASS,
     ] {
         let rc = cplug_sdk::retransform_class(cls);
         cplug_sdk::log::info(&format!("[c-entities] retransform {cls}: rc={rc}"));
@@ -1884,6 +1895,8 @@ static EFF_ARMED: AtomicBool = AtomicBool::new(false);
 static FLAGG_WOVEN: AtomicBool = AtomicBool::new(false);
 static FLAGG_DECLINED: AtomicBool = AtomicBool::new(false);
 static FLAGG_ARMED: AtomicBool = AtomicBool::new(false);
+/// b75: the CraftPlayer.canSee mirror weave is served (the csm= belt).
+static CS_WOVEN: AtomicBool = AtomicBool::new(false);
 /// L20b: the Entity.setDeltaMovement same-value no-op gate weave is prepared.
 static DELTA_WOVEN: AtomicBool = AtomicBool::new(false);
 static DELTA_DECLINED: AtomicBool = AtomicBool::new(false);
@@ -3578,6 +3591,43 @@ fn flag_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
             cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
             cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'I' },
             cplug_sdk::asm::ArgSpec::Local { slot: 2, ty: b'I' },
+        ],
+    }
+}
+
+/// b75 THE CANSEE MIRROR: CraftPlayer.canSee(Entity) — the Bukkit
+/// inverted-visibility probe on the tracker hot path (the f137 1M map:
+/// 98.8% of HashMap.getNode = containsKey <- canSee <- TrackedEntity
+/// .updatePlayer <- moonrise$tick, 4.62% self #3). THE CENSUS (javap on
+/// the real paper-26.3 CraftPlayer from the flight artifact):
+///   canSee == entity.equals(this) || entity.isVisibleByDefault()
+///            ^ invertedVisibilityEntities.containsKey(uuid)
+/// the map is a FINAL field mutated ONLY via Map.put/remove by
+/// addInvertedVisibility / removeInvertedVisibility / unregisterEntity /
+/// setPlayerProfile / onEntityRemove — every mutator rides the live map
+/// object. The third bridge arg is ThisField — the JVM reads the field
+/// FRESH per call, so any mutator flips isEmpty() on the next call and
+/// the empty-map fast path (a probe on an empty map is false:
+/// equals || (visible ^ false) == equals || visible) is EXACT BY
+/// CONSTRUCTION — no cache state, no stamps, no invalidation surface.
+/// The bridge keeps the byte-exact vanilla chain as the fallback and
+/// judges the fast path 1/4096 (a mismatch is impossible unless the
+/// weave misfires — it latches csLatchBad, the belt FATAL witness).
+/// centities.csmirror=false keeps the exact chain inert-by-content.
+fn cansee_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "canSee",
+        method_desc: "(Lorg/bukkit/entity/Entity;)Z",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "canSee$",
+        bridge_desc: "(Ljava/lang/Object;Lorg/bukkit/entity/Entity;Ljava/util/Map;)Z",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::ThisField {
+                name: "invertedVisibilityEntities",
+                desc: "Ljava/util/Map;",
+            },
         ],
     }
 }
@@ -6460,17 +6510,100 @@ fn patch_sv_probe_inner(bytes: &[u8], spec: &SvProbe) -> Option<Vec<u8>> {
 }
 
 /// CraftPlayer.knockback(DDD) — the Bukkit API's second handle-flag writer.
-/// Same stash-or-inline contract as the lazy census classes.
+/// b75: the same load event now also carries THE CANSEE MIRROR — the
+/// stash-or-serve contract (the BasicEntityList shape): at the boot load
+/// the knockback probe applies inline (no env inside the callback) and the
+/// PROBED bytes are stashed for the canSee precompute (the precompute
+/// weaves canSee ON TOP of the probed bytes — the knockback probe must
+/// survive the retransform); at the arm-time retransform / a post-arm load
+/// the PRECOMPUTED bytes serve.
 fn patch_craft_player(bytes: &[u8]) -> Option<Vec<u8>> {
-    let spec = SvProbe {
-        class: CRAFT_PLAYER_CLASS,
-        method: "knockback",
-        desc: "(DDD)V",
-        probe: "probeSyncVelWriteCraft",
-        probe_desc: "(Lorg/bukkit/craftbukkit/entity/CraftEntity;)V",
-        args: &[(0, b'L')],
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        // Boot load: the knockback sv-probe inline + the stash for canSee.
+        let spec = SvProbe {
+            class: CRAFT_PLAYER_CLASS,
+            method: "knockback",
+            desc: "(DDD)V",
+            probe: "probeSyncVelWriteCraft",
+            probe_desc: "(Lorg/bukkit/craftbukkit/entity/CraftEntity;)V",
+            args: &[(0, b'L')],
+        };
+        let probed = patch_sv_probe(bytes, &spec);
+        if let Ok(mut st) = STASH.lock() {
+            match probed {
+                Some(ref p) => {
+                    st.entry(CRAFT_PLAYER_CLASS)
+                        .or_insert_with(|| p.clone());
+                }
+                None => {
+                    st.entry(CRAFT_PLAYER_CLASS)
+                        .or_insert_with(|| bytes.to_vec());
+                }
+            }
+        }
+        return probed;
+    }
+    // Retransform serve: the arm precomputed the canSee weave (or the
+    // refusal keeps the knockback-probed vanilla shape).
+    let pre = PRECOMPUTED.lock().ok()?.get(CRAFT_PLAYER_CLASS).cloned();
+    match pre {
+        Some(b) if !b.is_empty() => {
+            if !CS_WOVEN.swap(true, Ordering::AcqRel) {
+                cplug_sdk::log::info(
+                    "[c-entities] patched CraftPlayer.canSee (the csm mirror)",
+                );
+            }
+            Some(b)
+        }
+        _ => None,
+    }
+}
+
+/// b75: the canSee precompute — weaves the cansee_spec ReplaceBody onto the
+/// knockback-probed CraftPlayer bytes stashed by the boot byte hook. A
+/// refusal keeps vanilla canSee (the stashed probed bytes still serve —
+/// the knockback probe survives either way).
+fn precompute_craft_cansee(loader: jni::jobject) {
+    fn has_ascii(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|mut s| s.remove(CRAFT_PLAYER_CLASS))
+    else {
+        cplug_sdk::log::info(
+            "[c-entities] cansee precompute: CraftPlayer bytes not stashed — the late-load/verifier owns it",
+        );
+        return;
     };
-    patch_sv_probe(bytes, &spec)
+    let res = cplug_sdk::jni_util::with_attached(|env| {
+        cplug_sdk::asm::replace_body(env, loader, &bytes, &cansee_spec())
+    });
+    match res {
+        Some(Some(b)) if !b.is_empty() => {
+            let woven = has_ascii(&b, b"canSee$");
+            if PRECOMPUTED.lock().map(|mut pc| pc.insert(CRAFT_PLAYER_CLASS, b)).is_ok() {
+                if woven {
+                    cplug_sdk::log::info(
+                        "[c-entities] precomputed CraftPlayer.canSee bridge (the csm mirror)",
+                    );
+                } else {
+                    cplug_sdk::log::info(
+                        "[c-entities] canSee precompute landed passthrough — vanilla kept",
+                    );
+                }
+            }
+        }
+        _ => {
+            PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+            cplug_sdk::log::info(
+                "[c-entities] canSee replace refused — vanilla canSee kept (the knockback probe kept)",
+            );
+            if PRECOMPUTED.lock().map(|mut pc| pc.insert(CRAFT_PLAYER_CLASS, bytes)).is_ok() {
+            }
+        }
+    }
 }
 
 /// The arm-time precompute for the census classes that loaded pre-arm

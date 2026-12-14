@@ -535,6 +535,22 @@ jobs:
                     *) echo "FATAL: ng= snapshot missing or unparsable (r$r $SC snap=$NGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   if [ "$(echo "$NGSNAP" | cut -d/ -f3)" = "0" ]; then echo "FATAL: ng= row NOT armed on the ON leg (r$r $SC snap=$NGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; fi
+                  # b75 — the canSee mirror belt: the csm= (fast/slow/judge/bad
+                  # + the latch state) snapshot must exist and parse on EVERY
+                  # ON leg. The values stay free (the b47 pricing precedent):
+                  # the fast/slow split is the flight's own read, and the BAD
+                  # latch is the judge's honest witness (a BAD run must FAIL —
+                  # a latch mid-flight means the weave itself misfired on an
+                  # EMPTY map where a mismatch is algebraically impossible).
+                  # A csm=...off means the pack was disabled by the property —
+                  # the shipped all-off dispatch must not carry it.
+                  CMSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "csm=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
+                  case "$CMSNAP" in
+                    csm=*ok) : ;;
+                    csm=*BAD) echo "FATAL: the b75 canSee judge latched BAD (r$r $SC snap=$CMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    csm=*off) echo "FATAL: csm mirror disarmed on the ON leg (r$r $SC snap=$CMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    *) echo "FATAL: csm= snapshot missing or unparsable (r$r $SC snap=$CMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
                 fi
               done
             done

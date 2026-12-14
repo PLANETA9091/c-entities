@@ -10747,3 +10747,81 @@ the mutator census first: hidePlayer/showPlayer and every Set.touch of the hidde
 walk-shape study on the fresh f137 rec.jfr: the per-entity lambda cost vs the iteration
 scaffold); (3) the te-read study (queued, UNCHANGED at 2.09%); (4) the 500-bar gate (3.98x
 from 1988.90) and the 5-ms north star (the R6/R7 ladder) stand. THE DOCTRINE STANDS.
+
+## b75 — THE CANSEE MIRROR (the R4 tracker cut, developed and proven offline, dispatch pending)
+
+THE TARGET (the f137 1M map, addendum 108): 98.8% of HashMap.getNode (4.62% self, #3) is ONE
+chain — java.util.HashMap.containsKey <- org.bukkit.craftbukkit.entity.CraftPlayer.canSee <-
+ChunkMap$TrackedEntity.updatePlayer <- moonrise$tick — the Bukkit inverted-visibility probe
+paid per (viewer, entity) per tracker pass. THE CENSUS (javap -c -p on the REAL paper-26.3
+CraftPlayer from the flight artifact jar — the mojang-mapped versions/26.3/paper-26.3.jar
+re-staged by ranged art_range reads with the 104-jar libraries sibling for the compile
+classpath):
+  canSee(Entity) == entity.equals(this)
+                || entity.isVisibleByDefault()
+                   ^ invertedVisibilityEntities.containsKey(entity.getUniqueId())
+  canSee(Player) delegates to canSee(Entity); canSeePlayer(UUID) routes through canSee — ONE
+  weave point covers all three.
+  THE MUTATORS: the map is a FINAL field (one putfield = the constructor); the ONLY writers
+  are addInvertedVisibility / removeInvertedVisibility / unregisterEntity /
+  setPlayerProfile / onEntityRemove — every one through Map.put/remove on the LIVE object.
+
+THE DESIGN — THE EMPTY-MAP ALGEBRAIC SHORT-CIRCUIT (the strongest contract class on the
+ladder — deliberately stronger than the b74 NG row): the ReplaceBody weave passes the map
+itself via the ASM ThisField arg (the JVM getfield reads the field FRESH PER CALL — no Unsafe
+offset, no init handles, no handle proof to refuse), and the bridge serves the fast verdict
+ONLY while invMap.isEmpty() — a probe on an empty map is false, so
+equals || (visible ^ false) == equals || visible. ANY mutator that adds an entry flips
+isEmpty() on the very next call and the route falls to the byte-exact vanilla chain: NO cache
+state, NO stamps, NO invalidation surface, NO census risk — the map's own emptiness IS the
+invalidation. THE JUDGE (the b72 discipline kept): the fast path re-derives the full chain
+(including the probe) 1/4096 — a mismatch on an EMPTY map is algebraically impossible, so a
+mismatch names a BROKEN WEAVE: csBad++ + the volatile csLatchBad latches the exact route
+forever (the belt FATAL witness, the wg= BAD-latch shape). centities.csmirror=false keeps the
+exact chain inert-by-content (the wgate discipline).
+
+THE WIRING: lib.rs cansee_spec() (ReplaceBody: method canSee, desc
+(Lorg/bukkit/entity/Entity;)Z, bridge canSee$(Ljava/lang/Object;Lorg/bukkit/entity/Entity;
+Ljava/util/Map;)Z — the self slot typed Object so CeHooks never names CraftPlayer, the map
+via ThisField invertedVisibilityEntities:Ljava/util/Map;) + patch_craft_player converted to
+the stash-or-serve contract (the boot load applies the knockback sv-probe inline AS BEFORE
+and stashes the PROBED bytes; the precompute weaves canSee ON TOP so the knockback probe
+survives the retransform; the retransform/late-load serve checks PRECOMPUTED) +
+precompute_craft_cansee(loader) in arm_module (after precompute_sv_probes; the refusal keeps
+the stashed probed bytes so either way the knockback probe survives) + CRAFT_PLAYER_CLASS in
+the arm-time retransform list (the verifier block owns the post-arm connect).
+
+THE BATTERY (all green):
+- cargo check -p centities-module GREEN (the Rust toolchain re-staged post-recycle via
+  rustup minimal; the build.rs javac gate = jdk-25 --release 17 with the PAPER_JAR +
+  libraries sibling classpath) — javac EXIT=0 both sides;
+- the operand-aware per-method javap diff (permethod_b75.py recreated: the pool-index
+  normalization + the ldc/ldc_w + goto_w unification + the branch targets to OP INDICES +
+  the <clinit> capture — the b74 raw form missed the static initializer): 398 IDENTICAL /
+  2 CHANGED ALL ACCOUNTED (stats() = the csm= belt line; <clinit> = the CSMIRROR_ON property
+  read + the cs statics) / 1 ADDED DECLARED (canSee$) / 0 REMOVED;
+- the JNI-wire guard: native declarations 27=27 byte-identical, no new natives;
+- THE HARNESS (CanSeeHarness — the REAL CeHooks.canSee$ bridge, no replica drift: the
+  bridge is pure Java): C1 the algebra 800k empty-map calls bridge==oracle on every call;
+  C2 the mutation stress (the census shapes put/remove/clear interleaved at random, the
+  route follows the emptiness per call, bridge==oracle on every call — the self-invalidating
+  property); C3 the judge fired in 5000 serves, csBad=0, no latch (the witness armed,
+  silent); C4 the latch: 10k post-latch serves rode the exact chain, fast frozen, zero
+  divergence; the mocks are JDK Proxies over org.bukkit.entity.Entity (the interface only);
+- THE BELT: the csm= block verbatim in the yml (the fast/slow/judge/bad + the ok/BAD/off
+  shape; presence FATAL, BAD FATAL, the disarmed off FATAL on the ON legs — the b47
+  discipline), b75_belt_sim.sh 8/0 (the healthy shape PASS incl. the viewerless zero-fast
+  leg, the BAD latch FATAL, the off FATAL, the missing/unparsable FATAL, the M=off leg
+  untouched, the bare-block placement FATAL) + the existing sims on the EDITED yml: b53
+  16/0, b39 8/0, b42 11/0, b44 14/0, b47 9/0, b49 11/0, b73 7/0 — the edit broke nothing.
+
+THE DISPATCH: flights 138 (five-row) + 139 (mixed-1m jfr=true) in the shipped all-off
+(pfcCache=false explicit) on the new main sha. EXPECTATIONS: the getNode/canSee chain thins
+(the fast path carries the empty-map verdicts — the bench boots never hide players, the
+inverted map stays EMPTY for every viewer for the whole leg, so csFast >> csSlow is the
+armed shape and the 4.62% leaf collapses toward the isVisibleByDefault+equals floor);
+csm= hits >> slow with the ok latch; the tracker-pass stack thins by up to ~4-5% of the ON
+1M share; everything else flat (the honest expectation — no cross-line claim).
+THE QUEUE: R3 THE WALK (tickListForEach 7.05% #1 — the study runs this session), the
+te-read study (QUEUED, UNCHANGED), the 500-bar (3.98x from 1988.90) and the 5-ms north
+star (the R6/R7 ladder) stand. THE DOCTRINE STANDS.

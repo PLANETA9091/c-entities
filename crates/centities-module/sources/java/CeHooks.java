@@ -2606,6 +2606,11 @@ public final class CeHooks {
                 + " wg=" + wgHits + "/" + wgFills + "/" + wgBelt
                 + "/" + (EDPACK_OFF ? "BAD" : "ok")
                 + " ng=" + ngHits + "/" + ngFills + "/" + (NGROW_ON ? 1 : 0)
+                // b75: the canSee mirror (fast/slow/judge/bad + the latch
+                // state; the ok/BAD shape mirrors the wg= witness — a BAD
+                // latch must FAIL the flight)
+                + " csm=" + csFast + "/" + csSlow + "/" + csJudge + "/" + csBad
+                + (csLatchBad ? "/BAD" : (CSMIRROR_ON ? "/ok" : "/off"))
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -14135,6 +14140,68 @@ public final class CeHooks {
     public static final boolean WGATE_ON =
             !"false".equals(System.getProperty("centities.wgate", "true"));
     public static long wgHits = 0, wgFills = 0, wgBelt = 0, wgBad = 0;
+
+    // ==================================================================
+    // b75 — THE CANSEE MIRROR (the R4 tracker-replication cut, first slot).
+    // The f137 1M map: 98.8% of HashMap.getNode (4.62% self, #3) is ONE
+    // chain — java.util.HashMap.containsKey <- CraftPlayer.canSee <-
+    // ChunkMap$TrackedEntity.updatePlayer <- moonrise$tick — the Bukkit
+    // inverted-visibility probe paid per (viewer, entity) per tracker pass.
+    // THE CENSUS (javap on the real paper-26.3 CraftPlayer, the flight
+    // artifact jar): canSee(Entity) == entity.equals(this) ||
+    // entity.isVisibleByDefault() ^ invertedVisibilityEntities
+    // .containsKey(entity.getUniqueId()); the map is a FINAL field written
+    // ONLY through Map.put/remove by addInvertedVisibility /
+    // removeInvertedVisibility / unregisterEntity / setPlayerProfile /
+    // onEntityRemove — every mutator rides the live map object. The weave
+    // passes the map itself via the JVM getfield (ThisField) — the bridge
+    // reads it FRESH per call, so an entry added by any mutator flips
+    // isEmpty() on the very next call: NO cache state, NO stamps, NO
+    // invalidation surface at all. The empty-map fast path is EXACT BY
+    // CONSTRUCTION: a probe on an empty map is false, so
+    // equals || (visible ^ false) == equals || visible. The sampled judge
+    // (1/4096) re-derives the full chain on the same empty map — a mismatch
+    // is impossible unless the weave misfires, and it latches csLatchBad
+    // (the belt FATAL witness) and falls back to the exact chain forever.
+    // centities.csmirror=false keeps the exact vanilla chain in the bridge
+    // (the weave stays inert-by-content — the same discipline as wgate).
+    // ==================================================================
+    public static final boolean CSMIRROR_ON =
+            !"false".equals(System.getProperty("centities.csmirror", "true"));
+    public static long csFast = 0, csSlow = 0, csJudge = 0, csBad = 0;
+    public static volatile boolean csLatchBad = false;
+    private static long csJudgeAcc = 0;
+
+    /** Replacement body of CraftPlayer.canSee(Entity) — the empty-map
+     *  algebraic short-circuit + the byte-exact vanilla chain as the
+     *  fallback; canSee(Player) delegates here in vanilla, so one weave
+     *  covers both overloads and canSeePlayer(UUID). */
+    public static boolean canSee$(Object self, org.bukkit.entity.Entity entity,
+                                  java.util.Map<?, ?> invMap) {
+        if (CSMIRROR_ON && !csLatchBad && invMap != null && invMap.isEmpty()) {
+            boolean fast = entity.equals(self) || entity.isVisibleByDefault();
+            csFast++;
+            // the sampled judge — the misfire witness (a mismatch on an
+            // EMPTY map is algebraically impossible: containsKey==false;
+            // if it fires, the weave itself is broken — latch BAD)
+            if (((csJudgeAcc = (csJudgeAcc + 1) & 4095) == 0) && entity != self) {
+                boolean real = entity.equals(self)
+                        || (entity.isVisibleByDefault()
+                            ^ invMap.containsKey(entity.getUniqueId()));
+                csJudge++;
+                if (real != fast) {
+                    csBad++;
+                    csLatchBad = true;
+                    return real;
+                }
+            }
+            return fast;
+        }
+        csSlow++;
+        return entity.equals(self)
+                || (entity.isVisibleByDefault()
+                    ^ invMap.containsKey(entity.getUniqueId()));
+    }
 
     /** Replacement body of Entity.getSharedFlag(int) — the direct DataItem
      *  read; any shape-check miss routes the byte-exact vanilla chain. */
