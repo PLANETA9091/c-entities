@@ -10659,3 +10659,91 @@ shape) and the 5-ms north star (the R6/R7 ladder) stand. THE DOCTRINE STANDS:
 the paired gate within a flight, the absolutes with the same-flight anchor,
 the cross-regime comparisons banned (the f134r 1M anchor 13419.29 reads only
 against the same-flight ON; the five-row ratios read only vs the f133 era).
+
+## addendum 108 — the flights 136/137 read: THE B74 VERDICT — all four expectations MET, the ON leg breaks 2000, the canSee probe surfaces (2026-12-14)
+
+THE FLYING CONDITIONS: flights 136 (five-row, run 49191856005, 2h53m) + 137 (mixed-1m jfr=true,
+run 49191858229, 1h44m) dispatched on the new main sha d76ee60d in the shipped all-off
+(pfcCache=false explicit); the parity ride on the push GREEN (run 49191822117, success); the
+sandbox recycled mid-session (work/ + scripts/ wiped) — restored by the standing procedure
+(credentials with the --file form, reclone, the scripts from the repo, the JDK-25 re-staged at
+/home/z/my-project/jdk-25: the jfr tool + javac live again); the artifact reads done by
+art_range ranged reads ONLY (the 531.5MB zip entered the box as 6 members: both legs' hotspots +
+REPORTs + both rec.jfr).
+
+THE F136 GATE (the b74 five-row): AB-PAIRED-GATE PASS 5/5. med-off/med-on/ratio:
+items 194.12/87.01/0.448; mobs 908.72/52.93/0.058; mixed 5027.26/226.34/0.045; spread
+544.12/59.10/0.109; despawn 111.28/19.62/0.176 + the pop check off=10014 on=10011 delta=3 OK.
+THE ERA READ (the doctrine: vs the f130/f132/f135 band 0.397-0.402/0.057-0.058/0.045-0.053/
+0.103-0.109/0.135-0.166): mobs and spread IDENTICAL to the era, mixed IMPROVED to the era's
+best 0.045, items (0.448) and despawn (0.176) sit at the band's top edge — the window regime
+moved (the OFF arms up), the in-band read = NO BREACH, no claim, no ban violation. THE BELTS:
+the wg= segment LIVE on the five-row ON legs (the T-sweep wg=6648..42371/0/fills/ok — hits
+grow monotonically with the stands' flag-write cadence, fills ZERO after the first sweep);
+ng= armed and live (ng=2385..33096 hits/21 fills/1); edp= hits>>fills ZERO bad; drn= live on
+the churn legs (drn=6/0/4096/1, drn=2/0/4096/1628 shapes); desync=0 on every snapshot; the
+all-off zeros honored (qs/tb/wvl/pp/ct/pfc); the FATAL count = the script echo only (the run
+success, no real FATAL fired).
+
+THE F137 GATE (the b74 mixed-1m): AB-PAIRED-GATE PASS. med-off 12443.10 / med-on 1988.90 /
+ratio 0.160. THE ANCHOR: 12443.10 sits -7.3% from f134r's 13419.29 (the same-era matched
+anchor; the window moved FASTER). THE VERDICT PAIR: ON -9.5% (2197.58 -> 1988.90 — the first
+sub-2000 mean of the b74 era), ratio -2.4% (0.164 -> 0.160) — the b74 pack's net 1M effect is
+REAL but MODEST; most of the ON drop is the window. The campaign-best ON remains f131's
+1900.60 on its own (fast-window) anchor — cross-regime incommensurable, the doctrine ban.
+THE 500-BAR PROGRESS: 4.40x needed at f134r -> 3.98x needed now (1988.90 -> 500).
+
+THE EXPECTATION LEDGER (the b74 commit named four; ALL FOUR MET):
+1. THE WG RIDE CARRIED THE GATE READ: entityDataValueIdx:13561 (1.36% at f134r) is OUT of the
+   top-60 (<0.31%) at f137; the belt proves the mechanism: wg=181,477,115/199,850/181,477,115/ok
+   — 181.5M rides, 199,850 fills = EXACTLY the stands spawned (0.11% fill rate), the ok latch
+   held for the whole leg, ZERO bad.
+2. THE STAND THRASH IS DEAD: st=67867107/0/67867107/0/11/67667257/199850/0c — 67.67M cache
+   hits, 199,850 fills = EXACTLY ONE FILL PER STAND (the 1<<20-slot table holds all 199,850
+   stands with ZERO evictions; the b73-era 885:219 fill:hit thrash shape gone), bad=0, the "c"
+   suffix = STAND_CACHE_ON. The fill:hit split FLIPPED as named.
+3. THE 580 LINE IS GONE: edGetMirror:580 (0.79% at f134r) — absent at f137; the NG row's
+   live-load lines appear in its place (:612 1.16% + :613 0.69% = 1.85%); the belt:
+   ng=94,982,025/18,418,610/1 — 94.98M hits, 18.42M fills (the receiver-identity-hash re-pins),
+   armed=1. The cost moved from the mirror-map probe + the stale-window machinery to the LIVE
+   value load — EXACT BY CONSTRUCTION, the stronger contract class, the honest ledger: the
+   family's total share moved ~flat (~11% -> ~10%), the STRUCTURE improved (no judge, no
+   census latch, no staleness window on the NG row).
+4. THE TE-READ UNCHANGED (the honest expectation): newTrackerTick$ 2.09% (f134r :19739) ->
+   2.09% (f137 :19934) — byte-for-byte the same share; the ttlFastPath memo still declines
+   ALL entries; the te-read study stays QUEUED.
+
+THE NEW WALL MAP (f137 ON, 60223 samples; the f134r map for comparison): tickListForEach 7.05%
+#1 (was 4.94+0.62 across two lines — the walk's share GREW as the pack thinned the loads);
+Unsafe.getObject 4.63% (was 6.44% #1 — THINNED by the pack); HashMap.getNode 4.62% (was
+2.21%); AABB.intersects 2.53%; flushStep 2.15%; newTrackerTick$ 1.93%; Unsafe.getByte 1.86%;
+Entity.getBoundingBox 1.67%; EntityFluidInteraction.update 1.67%; ChunkEntitySlices.removeEntity
+1.62%; ItemEntity.tick 1.57%; edGetMirror 1.85%; flushUpTo 0.31% at the tail (the b73 gate
+HOLDING). THE PROFILE STAYS FLAT — no wall above 7%.
+
+THE NEW FACT — THE CANSEE PROBE: 98.8% of HashMap.getNode (2774/2809 samples) is ONE chain:
+java.util.HashMap.containsKey <- org.bukkit.craftbukkit.entity.CraftPlayer.canSee <-
+net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayer <- moonrise$tick — the Bukkit
+hidden-players probe on the tracker hot path, 4.62% self #3 + the callers above. THE REGIME
+TEST (the OFF legs run the identical vanilla tracker): f134r OFF getNode 0.63% -> f137 OFF
+0.92% (+46% relative — the window/JIT regime band), ON 2.21 -> 4.62 (+109%) — the growth is
+PARTIALLY regime; per the b73 flush lesson NO regression claim against b74. THE ADDRESSABLE
+FACT STANDS REGARDLESS: the probe is a single dominant call-site with a SINGLE MUTATOR PAIR
+(hidePlayer/showPlayer) — the cleanest R-candidate on the map: THE CANSEE MIRROR (the
+per-observer hidden-set probe cache, event-invalidated; the parity semantics = the probe
+decides send/not-send per player-entity pair, so the cache inherits the packet contract
+verbatim; the b72 slot-keyed discipline applies).
+
+THE PATCH SET: the sandbox recycle wiped download/patches (0059-0083 + README); the set is
+REGENERATED from the git history as a fresh sequential run from the baseline (the README
+documents the regeneration; the numbering restarts — the old numbers are unrecoverable).
+THE INFRA LEDGER: the baseline workflow failed at the push (run 49191822143) and PASSED at the
+manual re-dispatch (run 49195820647) — infra noise, nothing broken; the maven-429 retry
+resilience stays a background task.
+
+THE QUEUE: (1) b75 = THE CANSEE MIRROR (the design + the battery per the b72 discipline;
+the mutator census first: hidePlayer/showPlayer and every Set.touch of the hidden set);
+(2) R3 THE WALK (tickListForEach 7.05% #1 + the EntityTickList.forEach caller 8.40% — the
+walk-shape study on the fresh f137 rec.jfr: the per-entity lambda cost vs the iteration
+scaffold); (3) the te-read study (queued, UNCHANGED at 2.09%); (4) the 500-bar gate (3.98x
+from 1988.90) and the 5-ms north star (the R6/R7 ladder) stand. THE DOCTRINE STANDS.
