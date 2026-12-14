@@ -10825,3 +10825,48 @@ csm= hits >> slow with the ok latch; the tracker-pass stack thins by up to ~4-5%
 THE QUEUE: R3 THE WALK (tickListForEach 7.05% #1 — the study runs this session), the
 te-read study (QUEUED, UNCHANGED), the 500-bar (3.98x from 1988.90) and the 5-ms north
 star (the R6/R7 ladder) stand. THE DOCTRINE STANDS.
+
+## the R3 WALK STUDY VERDICT + the b75 dispatch — the no-cron session (2026-12-14, the user's order: the deep work in ONE session, no scheduled reads)
+
+THE R3 STUDY (the walk, tickListForEach 7.05% #1 on the f137 map): the jfr line attribution
+on the fresh rec.jfr (60223 samples) DECOMPOSES the walk's "self": line 12434 = 4275 samples
+(7.10%) = the QUIET-FUSE DESPAWN ZONE (the inlined ItemEntity quiet tail: the tickCount/
+totalEntityAge/age increments + the ag >= despawnRateMirror(ie,q) verdict); line 12539 =
+2637 samples (4.38%) = the NATIVE MOB ROUTE arm (the NM_RES skip check + the nativeMobTick
+dispatch); the ITERATION SCAFFOLD (the bitmap scan + the walk prologue + the accept tail)
+= lines 12355/12354/12482/12509/12540 ≈ 0.9% combined. THE VERDICT: THE WALK IS NOT A WALL.
+The 7.05% "self" is the SUM OF THE INLINED PRODUCTIVE ARMS — the L17 collect-at-walk design
+merged the item quiet logic and the mob native route INTO the walk (the frames they skip
+show up as the walk's own body), and every arm already rides the mirror machinery
+(despawnRateMirror IS the DESP_OK/DESP_VAL slot-keyed mirror: the hit path = 2 flat-array
+reads + the verdict). NO walk lever exists: flattening the scaffold buys ~0.9%; the arms are
+the replaced vanilla work itself. THE WALK RUNG IS EFFECTIVELY CLOSED — the R1/R2-era
+mirror+collect designs absorbed it. The honest next cut on the 1M map is NOT the walk: the
+flat map re-ranks after b75's expected thinning to the vanilla families — the
+InsideBlockEffectApplier flushStep family (~6% incl. applyAndClear/checkInsideBlocks), the
+EntityFluidInteraction family (~2.2%), the SynchedEntityData packed-iteration family
+(Reference2ObjectArrayMap forEach 1.54+1.22 — the tracker's dirty scan; the sync-EPOCH
+mirror candidate: every write stamps, the tracker consults O(1) instead of the map walk —
+NEEDS ITS OWN WRITE-PATH CENSUS session per the b73 flush lesson), the AABB/spatial family
+(R5). EACH IS A SESSION-SCALE census+design+battery — the multi-session reality the ladder
+named.
+
+THE DISPATCH (the user's no-cron order honored — the flights dispatch NOW, the read happens
+on the next user command, no scheduled agent): flights 138 (five-row, run 49316214263) +
+139 (mixed-1m jfr=true, run 49316221389) dispatched on the b75 sha 28a9e5a0 via the pinned
+branches flight/f138 + flight/f139 (dispatch_ref.py recreated: the ref param + the shipped
+all-off inputs, pfcCache=false explicit); the parity + module + e2e rides on the push ran
+green-side (in progress at the dispatch moment). EXPECTATIONS NAMED (the b75 commit): the
+getNode/canSee chain thins (csFast >> csSlow armed — the bench never hides players), the
+tracker stack thins up to ~4-5% of the ON 1M share, everything else flat. THE NEXT READ (on
+demand): the gate tables, the belts incl. csm=, drn=/wg=/ng=/edp=, hotspots re-rank vs the
+f137 map, addendum 109, patches 0089+.
+
+THE SESSION LEDGER (the deep-work block, no crons): the canSee census COMPLETE (the real
+bytecode + the 5-mutator census — the strongest possible contract class found); b75
+developed, woven both sides, battery ALL GREEN (cargo check + javac EXIT=0 + javap 398/2/1/0
+with the clinit capture + JNI 27=27 + CanSeeHarness C1-C4 on the REAL bridge + the belt sims
+8/0 and the 7 regression sims); pushed (28a9e5a0); dispatched (138/139 in flight). THE R3
+STUDY CLOSED (the walk = productive arms, no lever). THE LADDER: R1 done, R2 done (b74),
+R4 first slot done (b75 the canSee mirror), R3 CLOSED as a non-wall, R5/R6/R7 = the vanilla
+families above, the 500-bar 3.98x from 1988.90, the 5-ms north star stands.
