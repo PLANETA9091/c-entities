@@ -11059,3 +11059,30 @@ rinf= fast >> slow (the bench never rains), the getX + isInRain families thin, t
 parity GREEN on every push, the 1M ON moves down from 1803.74 by ~3.5-5.5%. THE QUEUE: the R6.1
 tracker parallelism (the design recorded), the serve-floor squeezes (micro), the te-read mechanism
 (the chunk-grouped pass), the 500-bar 3.61x, the 5-ms north star stands. THE DOCTRINE STANDS.
+
+## addendum 110 — THE F144/F145 READ: THE B78+B79 RUNGS VERIFIED IN VIVO (2026-12-15)
+
+THE F145 (mixed-1m jfr, run 49598918755, 1h49m) PASS: off p50 15318.7 / on p50 2131.0 / ratio 0.146
+= the campaign's mixed-1m era-best (f139: 0.155, f143: 0.191 — the windows flipped: the off moved
++63.8% f143→f145 while the on moved only +18.2% — the ratio improvement is the in-pair instrument).
+THE P99 COLLAPSE: 3495.1 vs f143's 5038.1 = −31% — THE TRACKER SKIP'S TAIL-LATENCY WIN (the boundary
+churn ticks the skip flattens). THE BELTS ALL GREEN: tsk=22,221,248/88,729,052/0/ok — the tracker
+skip served 22.2M (the skip fraction 20% — the out-of-range cohort SMALLER than the 60-80% estimate:
+the te-read discovery was right, the bot's view coverage spans the spawn area — the expectation
+ledger records the miss honestly); rinf=94,606,560/0/23,097/0/ok — the isInRain family collapsed to
+the flag read (94.6M fast serves, ZERO slow, the judge clean); flm=75.9M/0/18.5k/0/ok (b77 still
+clean); the items PRESERVED (465640 stacks / 699876 mass vs f143 470095/699880 — the merge noise).
+THE F144 (five-row, run 49598912604, 1h51m) PASS 5/5: items 0.340 = THE ERA-BEST TIE (the f138/f139
+band 0.341-0.367), mobs 0.079 (f142: 0.086), mixed 0.076, spread 0.136, despawn 0.173 (f142: 0.192)
+— the item-heavy and the tracker-heavy rows IMPROVED, the pop delta=1 OK. THE WINDOW NOTE: the off
+legs moved −3..−27% f142→f144 (the regime keeps flipping day-scale) — the paired gate + the belts
+remain the robust instruments per the doctrine.
+
+THE LEDGER: b77 done (1803.74, −4.68%); b78 done (22.2M live skip-serves, the p99 −31%); b79 done
+(94.6M live flag-read serves). THE 500-BAR: 4.26x on the f145 window (2131.0), 3.61x on the f143
+window (1803.74) — the bar reads on absolutes with the same-flight anchor; the window regime flips
+between the reads. THE QUEUE NEXT: the R6.1 tracker-phase parallelism (the census complete: the
+per-tracker writes isolated, the RNG untouched, the debug/event tails serial; ~11% of the tick
+post-b78; expected −5-8% with 2-4 workers) — the next architectural rung, implementation opens NOW;
+then the R6 core (the SHARED_RANDOM two-phase design), the serve-floor squeezes, the te-read
+mechanism (the chunk-grouped pass). THE 5-MS NORTH STAR STANDS. THE DOCTRINE STANDS.
