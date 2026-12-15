@@ -147,11 +147,19 @@ jobs:
               # OFF leg's ~25s/tick estimate: fill ~1.5-2h + warmup ~40m
               # + measure ~25m, the 4h leg timeout covers it).
               mixed-1m)    SCALE=1000000; ITEMS=0.7; STANDS=0.2; AREA=300; REPS=1; DESP=0; MOBW=1;;
+              # the 200k directive (the user's amendment 2026-12-16: the 1M
+              # test scale is not required, 200k suffices): the SAME mixed-1m
+              # recipe x0.2 — the AREA=300 spread shape kept (the row prices
+              # the goal-scale wall, NOT the dense mixed-150k shape); single
+              # rep + the 300-tick window (the off leg's ~2-4s/tick keeps
+              # the median honest inside the 150-min leg budget).
+              mixed-200k)  SCALE=200000;  ITEMS=0.7; STANDS=0.2; AREA=300; REPS=1; DESP=0; MOBW=1;;
             esac
             # per-row leg budgets (the 1M row needs the longer legs; the
             # heap stays 8G on every row — the identical argv pairing rule)
             RTO='3000'
             if [ "$SC" = "mixed-1m" ]; then RTO='14400'; fi
+            if [ "$SC" = "mixed-200k" ]; then RTO='4500'; fi
             # the opt-in JFR profile (the b64 1M wall-naming flight): RUN_JFR=1
             # on BOTH legs — the identical argv pairing rule holds, the
             # profiler tax lands on both legs equally; hotspots.md per leg
@@ -167,6 +175,7 @@ jobs:
             # window a ~2.8h measure alone; 60 ticks keep the median
             # honest inside the budget.
             if [ "$SC" = "mixed-1m" ]; then MEAS='60'; fi
+            if [ "$SC" = "mixed-200k" ]; then MEAS='300'; fi
             # the soft band's noAction>600 gate needs >600 live ticks before
             # the 1/800 rolls start firing inside the measure window
             if [ "$SC" = "mobs-despawn-10k" ]; then MEAS='600'; fi
