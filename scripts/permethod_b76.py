@@ -19,9 +19,9 @@ import sys
 import os
 import tempfile
 
-JDK = '/home/z/my-project/jdk-25/bin'
-PAPER = '/home/z/my-project/work/logs/f137_art/paperlib/paper-26.3.jar'
-LIBS = '/home/z/my-project/work/logs/f137_art/paperlib/libraries/*'
+JDK = '/home/z/jdk25/bin'
+PAPER = '/home/z/my-project/work/server/versions/26.3/paper-26.3.jar'
+LIBS = '/home/z/my-project/work/server/libraries/*'
 SRC = '/home/z/my-project/c-entities/crates/centities-module/sources/java/CeHooks.java'
 
 METHOD_RE = re.compile(r'^  (?:public |protected |private |static |final |synchronized |abstract |native |)*'
