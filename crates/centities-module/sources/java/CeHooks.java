@@ -2616,6 +2616,11 @@ public final class CeHooks {
                 // latch must FAIL the flight; off = the property disarmed)
                 + " flm=" + flFast + "/" + flSlow + "/" + flJudge + "/" + flBad
                 + (flLatchBad ? "/BAD" : (FLMIRROR_ON ? "/ok" : "/off"))
+                // b78: the tracker range skip (skip/vanilla/bad + the latch
+                // state; the ok/BAD/off shape mirrors the flm= witness — a
+                // BAD latch must FAIL the flight)
+                + " tsk=" + tskSkip + "/" + tskVanilla + "/" + tskBad
+                + (tskLatchBad ? "/BAD" : (TSK_ON ? "/ok" : "/off"))
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -17528,6 +17533,134 @@ public final class CeHooks {
             return true;
         } catch (Throwable gateFail) {
             return false; // route vanilla — never break tracking
+        }
+    }
+
+    // ==================================================================
+    // b78 — THE TRACKER RANGE SKIP (updatePlayer EarlyReturnGuard).
+    // THE PROFILE (f139 ON 1M, 57823 samples): ChunkMap$TrackedEntity.
+    // updatePlayer = 2742 samples = 4.74% of the tick — 1266 of them sit in
+    // Entity.getX:5100 (+45 getZ) = the call-site/poll overhead of 4 virtual
+    // coordinate getters per call (~3M calls/tick at 750k entities), plus
+    // the getEffectiveRange chain, the 2x chunkPosition() allocations, the
+    // broadcastToPlayer/isChunkTracked/canSee probes and the seenBy set
+    // traffic — for the OUT-OF-RANGE cohort the whole call is a PROVEN
+    // NO-OP. THE ALGEBRA (javap 26.3, updatePlayer transcribed): the
+    // decision `in` starts as d2 <= range2 with range = min(effRange,
+    // viewDist*16) <= viewDist*16, so d2 > (viewDist*16)^2 forces in=false;
+    // every later probe (the trackingRangeY gate — entered only `if (in)`,
+    // broadcastToPlayer, isChunkTracked, canSee) can only NARROW true->false,
+    // never false->true. in=false routes removePlayer(player) whose head
+    // (javap: Set.remove -> ifeq return) is a NO-OP when the player is not
+    // in seenBy — the failed Set.remove mutates nothing, AsyncCatcher.catchOp
+    // is a stateless thread assert on the server thread (the only thread
+    // that runs moonrise$tick/updatePlayers). THE SKIP: when
+    // d2 > bound^2 AND seenBy does NOT contain player.connection, the whole
+    // vanilla body is exchangeable with nothing — EXACT BY CONSTRUCTION
+    // (the b74 NG-row class: every input read LIVE via the same fields the
+    // vanilla getters read — the position Vec3 reference then the x/z double
+    // with the same two-step non-atomic semantics; the same
+    // PlatformHooks.getSendViewDistance call; the same seenBy set). The
+    // bound vd is accepted only in [0, 32768] (the real send-view distance
+    // is clamped far below; outside the band the skip never fires — the
+    // vanilla int-multiply overflow path stays vanilla). NO JUDGE by design:
+    // nothing is cached, there is no stale window to judge; the
+    // tsk= belt counts every decision and the handle proof (initTrackerSkipHandles
+    // + the live-instance verifier probe) owns the offset sanity. A wrong
+    // offset reads garbage -> either the d2 math goes finite-but-wrong
+    // (the parity flight's tracker snapshots catch it) or the offset probe
+    // refuses (the arm declines, vanilla kept). centities.tskip=false keeps
+    // the exact chain inert-by-content.
+    public static final boolean TSK_ON =
+            !"false".equals(System.getProperty("centities.tskip", "true"));
+    public static long tskSkip = 0, tskVanilla = 0, tskBad = 0;
+    public static volatile boolean tskLatchBad = false;
+    private static long O_TE_ENTITY = -1, O_SP_CONN = -1;
+    private static volatile boolean TSK_HANDLES_OK = false;
+
+    /** the b78 handle init — SELF-CONTAINED (re-derives every offset it
+     *  needs; no cross-init ordering dependencies). */
+    public static void initTrackerSkipHandles() {
+        try {
+            Class<?> te = Class.forName("net.minecraft.server.level.ChunkMap$TrackedEntity");
+            RefField teEnt = new RefField(te, "entity");
+            RefField teSeen = new RefField(te, "seenBy");
+            Class<?> sp = Class.forName("net.minecraft.server.level.ServerPlayer");
+            RefField spConn = new RefField(sp, "connection");
+            long oEntPos = offOf(net.minecraft.world.entity.Entity.class, "position");
+            Class<?> v3 = Class.forName("net.minecraft.world.phys.Vec3");
+            long oV3X = offOf(v3, "x");
+            long oV3Z = offOf(v3, "z");
+            if (U == null || teEnt.off < 0 || teSeen.off < 0 || spConn.off < 0
+                    || oEntPos < 0 || oV3X < 0 || oV3Z < 0) {
+                TSK_HANDLES_OK = false;
+                return;
+            }
+            O_TE_ENTITY = teEnt.off;
+            O_SP_CONN = spConn.off;
+            // the seen/position offsets ride the SHARED route statics: the
+            // TT route's O_TE_SEEN and the mob route's O_ENT_POS/O_V3_*.
+            if (O_TE_SEEN <= 0) O_TE_SEEN = teSeen.off;
+            if (O_ENT_POS < 0) O_ENT_POS = oEntPos;
+            if (O_V3_X < 0) O_V3_X = oV3X;
+            if (O_V3_Z < 0) O_V3_Z = oV3Z;
+            TSK_HANDLES_OK = true;
+        } catch (Throwable t) {
+            lastError = System.nanoTime();
+            lastErrorText = "initTrackerSkipHandles: " + t;
+            TSK_HANDLES_OK = false;
+        }
+    }
+
+    /** the verifier's live-instance probe: the offsets must resolve against
+     *  a REAL TrackedEntity — the entity ref non-null, the position Vec3
+     *  carrying finite doubles (a garbage offset fails fast here). */
+    public static boolean tskProve(Object te) {
+        try {
+            if (!TSK_HANDLES_OK) return false;
+            Object e = U.getObject(te, O_TE_ENTITY);
+            if (e == null) return false;
+            Object pe = U.getObject(e, O_ENT_POS);
+            if (pe == null) return false;
+            double x = U.getDouble(pe, O_V3_X);
+            double z = U.getDouble(pe, O_V3_Z);
+            if (!(Math.abs(x) < 1.0E7) || !(Math.abs(z) < 1.0E7)) return false;
+            Object seen = U.getObject(te, O_TE_SEEN);
+            return seen instanceof java.util.Set;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** updatePlayer EarlyReturnGuard: (TrackedEntity this, ServerPlayer p)Z.
+     *  TRUE = the vanilla body is exchangeable with nothing (the proven
+     *  no-op); FALSE = the byte-exact vanilla body runs untouched. */
+    public static boolean updatePlayerSkip(Object te, Object player) {
+        tskVanilla++;
+        if (!TSK_ON || tskLatchBad || !TSK_HANDLES_OK) return false;
+        try {
+            Object e = U.getObject(te, O_TE_ENTITY);
+            if (player == e) return false;
+            Object pe = U.getObject(e, O_ENT_POS);
+            Object pp = U.getObject(player, O_ENT_POS);
+            if (pe == null || pp == null) return false;
+            double dx = U.getDouble(pp, O_V3_X) - U.getDouble(pe, O_V3_X);
+            double dz = U.getDouble(pp, O_V3_Z) - U.getDouble(pe, O_V3_Z);
+            double d2 = dx * dx + dz * dz;
+            int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
+                    .getSendViewDistance((net.minecraft.server.level.ServerPlayer) player);
+            if (vd < 0 || vd > 32768) return false;
+            double bound = (double) vd * 16.0;
+            if (d2 <= bound * bound) return false;
+            Object conn = U.getObject(player, O_SP_CONN);
+            java.util.Set<?> seen = (java.util.Set<?>) U.getObject(te, O_TE_SEEN);
+            if (conn == null || seen == null || seen.contains(conn)) return false;
+            tskSkip++;
+            return true;
+        } catch (Throwable t) {
+            tskBad++;
+            tskLatchBad = true; // the belt FATAL witness — the offset math
+            return false;       // is unproven, the exact chain forever
         }
     }
 

@@ -922,6 +922,10 @@ fn arm_module() {
     precompute_idle_controls(loader);
     precompute_activation(loader);
     precompute_trackedentity(loader);
+    // b78: the updatePlayer range skip rides the TT-guarded bytes — the
+    // arm order is load-bearing (the skip weaves ON TOP of whatever the
+    // TT stage produced, the verifier owns the late-load retry).
+    precompute_tracked_skip(loader);
     precompute_chunkmap(loader);
     precompute_naturalspawner(loader);
     precompute_inventory(loader);
@@ -1459,6 +1463,27 @@ fn arm_module() {
                         ));
                     }
                 }
+                // b78 deferred weave: the skip rides the same class — retry
+                // AFTER the TT retry above (the composition is load-bearing).
+                if !TSK_WOVEN.load(Ordering::Acquire)
+                    && !TSK_DECLINED.load(Ordering::Acquire)
+                    && (STASH
+                        .lock()
+                        .map(|s| s.contains_key(TRACKED_ENTITY_CLASS))
+                        .unwrap_or(false)
+                        || PRECOMPUTED
+                            .lock()
+                            .map(|pc| pc.contains_key(TRACKED_ENTITY_CLASS))
+                            .unwrap_or(false))
+                {
+                    precompute_tracked_skip(loader as jni::jobject);
+                    if TSK_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(TRACKED_ENTITY_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred tracker range skip applied, rc={rc}"
+                        ));
+                    }
+                }
                 // L30 deferred weave: ChunkMap may load post-arm on some
                 // boot orders — same stash/retry protocol as TrackedEntity.
                 if !TTL_WOVEN.load(Ordering::Acquire)
@@ -1909,6 +1934,9 @@ static CONV_ARMED: AtomicBool = AtomicBool::new(false);
 /// L15c: the TrackedEntity.moonrise$tick no-op gate weave is prepared.
 static TT_WOVEN: AtomicBool = AtomicBool::new(false);
 static TT_DECLINED: AtomicBool = AtomicBool::new(false);
+/// b78: the updatePlayer range-skip guard is served (the tsk= belt).
+static TSK_WOVEN: AtomicBool = AtomicBool::new(false);
+static TSK_DECLINED: AtomicBool = AtomicBool::new(false);
 static TT_ARMED: AtomicBool = AtomicBool::new(false);
 /// L30: the ChunkMap.newTrackerTick tracker-loop floor weave state.
 static TTL_WOVEN: AtomicBool = AtomicBool::new(false);
@@ -4327,6 +4355,86 @@ fn precompute_trackedentity(loader: jni::jobject) {
         _ => {
             cplug_sdk::log::info(
                 "[c-entities] FAILED to precompute TrackedEntity gate — vanilla kept",
+            );
+        }
+    }
+}
+
+/// b78: the updatePlayer EarlyReturnGuard spec — the receiver + the player
+/// arg pass to CeHooks.updatePlayerSkip (the Object receiver per the b77
+/// bridge-descriptor lesson: the check desc MUST match the compiled bridge
+/// byte-exactly — bridge_resolve_b77.py enforces it).
+fn tracked_skip_spec() -> cplug_sdk::asm::EarlyReturnGuard2<'static> {
+    cplug_sdk::asm::EarlyReturnGuard2 {
+        method_name: "updatePlayer",
+        method_desc: "(Lnet/minecraft/server/level/ServerPlayer;)V",
+        check_class: HOOKS_CLASS,
+        check_name: "updatePlayerSkip",
+        check_desc: "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+    }
+}
+
+/// b78: the tracker range skip precompute — weaves the updatePlayer guard
+/// ON TOP of the already-precomputed TrackedEntity bytes (the TT
+/// moonrise$tick guard if it landed, else the stashed vanilla bytes — the
+/// ItemEntity stack-the-guards pattern). The guard's skip condition is the
+/// CONSERVATIVE inequality d2 > (viewDist*16)^2 + the seenBy-absent probe:
+/// vanilla computes in=false and its removePlayer tail is a bytecode-proven
+/// no-op when the player is not in seenBy (see CeHooks.updatePlayerSkip).
+/// A refusal keeps the composed bytes as-is (the TT gate still serves).
+fn precompute_tracked_skip(loader: jni::jobject) {
+    if read_java_flag("TSK_ON") != Some(true) {
+        TSK_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] tracker range skip disabled (centities.tskip) — vanilla kept",
+        );
+        return;
+    }
+    if prove_handles("initTrackerSkipHandles", "TSK_HANDLES_OK") != Some(true) {
+        TSK_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] tracker-skip handle probe failed — vanilla kept",
+        );
+        return;
+    }
+    // the source bytes: the TT-guarded PRECOMPUTED entry when present, else
+    // the stashed vanilla bytes (the stash is non-consuming for this class).
+    let composed = {
+        let pre = PRECOMPUTED
+            .lock()
+            .ok()
+            .and_then(|pc| pc.get(TRACKED_ENTITY_CLASS).cloned());
+        match pre {
+            Some(b) if !b.is_empty() => Some(b),
+            _ => STASH
+                .lock()
+                .ok()
+                .and_then(|s| s.get(TRACKED_ENTITY_CLASS).cloned()),
+        }
+    };
+    let Some(bytes) = composed else {
+        cplug_sdk::log::info(
+            "[c-entities] TrackedEntity bytes absent — tracker-skip deferred to the verifier",
+        );
+        return;
+    };
+    let res = cplug_sdk::jni_util::with_attached(|env| {
+        cplug_sdk::asm::insert_early_return_guard2(env, loader, &bytes, &tracked_skip_spec())
+    })
+    .flatten();
+    match res {
+        Some(b) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(TRACKED_ENTITY_CLASS, b);
+            }
+            TSK_WOVEN.store(true, Ordering::Release);
+            cplug_sdk::log::info(
+                "[c-entities] precomputed TrackedEntity.updatePlayer range skip",
+            );
+        }
+        _ => {
+            cplug_sdk::log::info(
+                "[c-entities] tracker-skip guard refused — the TT-gate bytes kept",
             );
         }
     }

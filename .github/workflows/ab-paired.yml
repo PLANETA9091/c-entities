@@ -570,6 +570,24 @@ jobs:
                     flm=*off) echo "FATAL: flm mirror disarmed on the ON leg (r$r $SC snap=$FLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     *) echo "FATAL: flm= snapshot missing or unparsable (r$r $SC snap=$FLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
+                  # b78 — the tracker range skip belt: the tsk= (skip/vanilla/bad
+                  # + the latch state) snapshot must exist and parse on EVERY
+                  # ON leg. The values stay free (the b47 pricing precedent):
+                  # the skip/vanilla split is the flight's own read, the BAD
+                  # latch is the honest witness (a latch means the offset math
+                  # threw — a wrong offset — and the exact chain latched; the
+                  # flight must FAIL and name it). A tsk=...off means the
+                  # skip was disabled by the property — the shipped dispatch
+                  # must not carry it. A MISSING tsk= means the weave never
+                  # landed (the verifier's deferred connect failed) — the
+                  # belt snapshot must prove the surface.
+                  TSKSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tsk=[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
+                  case "$TSKSNAP" in
+                    tsk=*ok) : ;;
+                    tsk=*BAD) echo "FATAL: the b78 tracker skip latched BAD (r$r $SC snap=$TSKSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    tsk=*off) echo "FATAL: tskip disarmed on the ON leg (r$r $SC snap=$TSKSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    *) echo "FATAL: tsk= snapshot missing or unparsable (r$r $SC snap=$TSKSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
                 fi
               done
             done
