@@ -551,25 +551,6 @@ jobs:
                     csm=*off) echo "FATAL: csm mirror disarmed on the ON leg (r$r $SC snap=$CMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     *) echo "FATAL: csm= snapshot missing or unparsable (r$r $SC snap=$CMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
-                  # b76 — the flushStep mirror belt: the flm= (fast/slow/judge/bad
-                  # + the latch state) snapshot must exist and parse on EVERY
-                  # ON leg. The values stay free (the b47 pricing precedent):
-                  # the fast/slow split is the flight's own read, and the BAD
-                  # latch is the judge's honest witness (a BAD run must FAIL —
-                  # a latch mid-flight means the probe served fast on a
-                  # collector whose pending state the judge flipped — a writer
-                  # the census missed). A flm=...off means the mirror was
-                  # disabled by the property — the shipped dispatch must not
-                  # carry it. A MISSING flm= on an ON leg means the weave
-                  # never landed (the verifier's deferred connect failed) —
-                  # the L185 lesson: the belt snapshot must prove the surface.
-                  FLSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "flm=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
-                  case "$FLSNAP" in
-                    flm=*ok) : ;;
-                    flm=*BAD) echo "FATAL: the b76 flushStep judge latched BAD (r$r $SC snap=$FLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                    flm=*off) echo "FATAL: flm mirror disarmed on the ON leg (r$r $SC snap=$FLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                    *) echo "FATAL: flm= snapshot missing or unparsable (r$r $SC snap=$FLSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                  esac
                 fi
               done
             done

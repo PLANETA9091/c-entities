@@ -86,12 +86,6 @@ const HOGLIN_BASE_CLASS: &str = "net/minecraft/world/entity/monster/hoglin/Hogli
 const APPLY_IMPULSE_CLASS: &str =
     "net/minecraft/world/item/enchantment/effects/ApplyEntityImpulse";
 const CRAFT_PLAYER_CLASS: &str = "org/bukkit/craftbukkit/entity/CraftPlayer";
-/// b76: the flushStep mirror target — the per-Entity inside-block-effect
-/// collector (the f139 1M ON map: flushStep self 4.30% + EnumMap.get 1.37%
-/// (100% inside flushStep) + Arrays.copyOf 0.48% (100% flushStep addAll
-/// churn) = 6.15% killable, ALL of it the ItemEntity.tick protocol).
-const STEP_COLLECTOR_CLASS: &str =
-    "net/minecraft/world/entity/InsideBlockEffectApplier$StepBasedCollector";
 const SENSING_CLASS: &str = "net/minecraft/world/entity/ai/sensing/Sensing";
 const TRACKED_ENTITY_CLASS: &str = "net/minecraft/server/level/ChunkMap$TrackedEntity";
 /// L30: the tracker-loop floor target — ChunkMap.newTrackerTick replace_body.
@@ -603,12 +597,6 @@ pub unsafe extern "C" fn cplugin_init(
     cplug_sdk::hooks::register_bytes(CRAFT_PLAYER_CLASS, |_n, b| {
         patch_craft_player(b)
     });
-    // b76: the flushStep mirror — the collector loads with the first Entity
-    // construction (pre-arm on every bench boot: the world spawn precedes
-    // the kernel-ready arm; the verifier block owns a post-arm first load).
-    cplug_sdk::hooks::register_bytes(STEP_COLLECTOR_CLASS, |_n, b| {
-        patch_step_collector(b)
-    });
     // B27: the SIT_N belt-mirror probes — the poison prefixes on the
     // tracker's ONLY two size mutators (the census: addStep + clear).
     cplug_sdk::hooks::register_bytes(SIT_TRACKER_CLASS, |_n, b| {
@@ -954,12 +942,6 @@ fn arm_module() {
     // arm-time retransform below serves (the verifier block owns the
     // late-load case — the connect after the arm).
     precompute_craft_cansee(loader);
-    // b76 THE FLUSH MIRROR: the collector loads with the first Entity
-    // construction (pre-arm on every bench boot); the byte hook stashed the
-    // vanilla bytes, this step weaves flushStep on top, and the arm-time
-    // retransform below serves (the verifier block owns a post-arm first
-    // load — the same discipline as the slices/basic-list family).
-    precompute_flush(loader);
     // L161a: the dispatch-quiet protocol — arms after the tracker-loop
     // handle init (which allocates DS_QUIET/QUIET_REV regardless of the
     // tracker weave's own gate). CE_QUIET=0 keeps it off Java-side; the
@@ -1033,11 +1015,6 @@ fn arm_module() {
         // not-yet-loaded CraftPlayer retransform failing is benign — the
         // byte hook owns the post-arm connect).
         CRAFT_PLAYER_CLASS,
-        // b76: the flushStep mirror rides the same arm-time retransform —
-        // the stashed vanilla collector bytes with the flushStep$ bridge
-        // serve (a not-yet-loaded collector retransform failing is benign —
-        // the byte hook + the verifier block own the post-arm connect).
-        STEP_COLLECTOR_CLASS,
     ] {
         let rc = cplug_sdk::retransform_class(cls);
         cplug_sdk::log::info(&format!("[c-entities] retransform {cls}: rc={rc}"));
@@ -1291,33 +1268,6 @@ fn arm_module() {
                         let rc = cplug_sdk::retransform_class(ENTITY_LIST_CLASS);
                         cplug_sdk::log::info(&format!(
                             "[c-entities] verifier: deferred EntityList roster weave applied, rc={rc}"
-                        ));
-                    }
-                }
-                // b76: the flushStep mirror — the collector loads with the
-                // first Entity construction; if that lands POST-arm (an empty
-                // boot world), the byte hook stashed the bytes but no
-                // precompute ran — this block completes the weave (the same
-                // late-load discipline as the slices/basic-list family).
-                if !FL_WOVEN.load(Ordering::Acquire)
-                    && STASH
-                        .lock()
-                        .map(|s| s.contains_key(STEP_COLLECTOR_CLASS))
-                        .unwrap_or(false)
-                {
-                    precompute_flush(loader as jni::jobject);
-                    if PRECOMPUTED
-                        .lock()
-                        .map(|p| {
-                            p.get(STEP_COLLECTOR_CLASS)
-                                .map(|b| !b.is_empty())
-                                .unwrap_or(false)
-                        })
-                        .unwrap_or(false)
-                    {
-                        let rc = cplug_sdk::retransform_class(STEP_COLLECTOR_CLASS);
-                        cplug_sdk::log::info(&format!(
-                            "[c-entities] verifier: deferred flushStep mirror applied, rc={rc}"
                         ));
                     }
                 }
@@ -1947,8 +1897,6 @@ static FLAGG_DECLINED: AtomicBool = AtomicBool::new(false);
 static FLAGG_ARMED: AtomicBool = AtomicBool::new(false);
 /// b75: the CraftPlayer.canSee mirror weave is served (the csm= belt).
 static CS_WOVEN: AtomicBool = AtomicBool::new(false);
-/// b76: the flushStep mirror weave is served (the flm= belt).
-static FL_WOVEN: AtomicBool = AtomicBool::new(false);
 /// L20b: the Entity.setDeltaMovement same-value no-op gate weave is prepared.
 static DELTA_WOVEN: AtomicBool = AtomicBool::new(false);
 static DELTA_DECLINED: AtomicBool = AtomicBool::new(false);
@@ -3679,64 +3627,6 @@ fn cansee_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
             cplug_sdk::asm::ArgSpec::ThisField {
                 name: "invertedVisibilityEntities",
                 desc: "Ljava/util/Map;",
-            },
-        ],
-    }
-}
-
-/// b76: the flushStep mirror weave — the per-Entity InsideBlockEffectApplier
-/// $StepBasedCollector.flushStep() body replaced by the flushStep$ bridge.
-/// THE CENSUS (javap on the real paper-26.3 collector from the flight
-/// artifact): flushStep unconditionally walks the 5-constant APPLY_ORDER
-/// (FREEZE/CLEAR_FREEZE/FIRE_IGNITE/LAVA_IGNITE/EXTINGUISH) and per type
-/// pays 2x EnumMap.get + 1x EnumMap.remove + 2x List.addAll (each addAll
-/// from the pre-filled EMPTY ArrayList allocates an Object[0] via
-/// ArrayList.toArray = Arrays.copyOf — the f139 map's Arrays.copyOf #37)
-/// + 2x List.clear + 1x instanceof — ALL of it NO-OP work when nothing is
-/// pending. THE WRITERS (the full mutation census): apply() (the ONLY
-/// effectsInStep.put), runBefore()/runAfter() (the ONLY adds into the
-/// pre-filled before/after lists), flushStep itself (the clearer) — the
-/// constructor pre-fills before/after with EMPTY lists via
-/// Util.makeEnumMap and leaves effectsInStep EMPTY. advanceStep writes
-/// only lastStep/currentBlockPos; applyAndClear clears finalEffects and
-/// resets lastStep — NEITHER touches the three probed maps. THE ALGEBRA:
-/// on effectsInStep.isEmpty() AND every before/after list empty, the
-/// vanilla chain mutates NOTHING (EnumMap.remove on absent keys mutates
-/// nothing, addAll from empty appends nothing, clear on empty clears
-/// nothing) — skipping the whole walk is EXACT BY CONSTRUCTION: no cache
-/// state, no stamps, no invalidation surface — the collector's own
-/// emptiness IS the invalidation, re-read FRESH per call via the ThisField
-/// getfields. The bridge keeps the byte-exact vanilla chain as the
-/// fallback (the slow path AND the flmirror=false shape) and judges the
-/// fast path 1/4096 by RUNNING the exact chain (on a truly-empty state it
-/// mutates nothing — if the pending state or finalEffects changes, the
-/// probe mis-served: latch flLatchBad, the belt FATAL witness; even a
-/// misjudge is state-safe — the judge itself performed the exact flush).
-/// centities.flmirror=false keeps the exact chain inert-by-content.
-fn flush_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
-    cplug_sdk::asm::ReplaceBody {
-        method_name: "flushStep",
-        method_desc: "()V",
-        bridge_owner: HOOKS_CLASS,
-        bridge_name: "flushStep$",
-        bridge_desc: "(Lnet/minecraft/world/entity/InsideBlockEffectApplier$StepBasedCollector;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/List;)V",
-        args: &[
-            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
-            cplug_sdk::asm::ArgSpec::ThisField {
-                name: "effectsInStep",
-                desc: "Ljava/util/Map;",
-            },
-            cplug_sdk::asm::ArgSpec::ThisField {
-                name: "beforeEffectsInStep",
-                desc: "Ljava/util/Map;",
-            },
-            cplug_sdk::asm::ArgSpec::ThisField {
-                name: "afterEffectsInStep",
-                desc: "Ljava/util/Map;",
-            },
-            cplug_sdk::asm::ArgSpec::ThisField {
-                name: "finalEffects",
-                desc: "Ljava/util/List;",
             },
         ],
     }
@@ -6711,80 +6601,6 @@ fn precompute_craft_cansee(loader: jni::jobject) {
                 "[c-entities] canSee replace refused — vanilla canSee kept (the knockback probe kept)",
             );
             if PRECOMPUTED.lock().map(|mut pc| pc.insert(CRAFT_PLAYER_CLASS, bytes)).is_ok() {
-            }
-        }
-    }
-}
-
-/// b76: the flushStep byte hook — the collector loads with the first Entity
-/// construction (pre-arm on every bench boot: the world spawn precedes the
-/// kernel-ready arm). Boot load: the vanilla bytes stash (the collector has
-/// no other weave — no probe to inline). Retransform/late-load serve: the
-/// arm precomputed the flush weave (or the refusal keeps vanilla — the
-/// verifier block owns a post-arm first load either way).
-fn patch_step_collector(bytes: &[u8]) -> Option<Vec<u8>> {
-    if !BRIDGE_READY.load(Ordering::Acquire) {
-        if let Ok(mut st) = STASH.lock() {
-            st.entry(STEP_COLLECTOR_CLASS)
-                .or_insert_with(|| bytes.to_vec());
-        }
-        return None;
-    }
-    let pre = PRECOMPUTED.lock().ok()?.get(STEP_COLLECTOR_CLASS).cloned();
-    match pre {
-        Some(b) if !b.is_empty() => {
-            if !FL_WOVEN.swap(true, Ordering::AcqRel) {
-                cplug_sdk::log::info(
-                    "[c-entities] patched StepBasedCollector.flushStep (the flm mirror)",
-                );
-            }
-            Some(b)
-        }
-        _ => None,
-    }
-}
-
-/// b76: the flush precompute — weaves the flush_spec ReplaceBody onto the
-/// vanilla collector bytes stashed by the boot byte hook. A refusal keeps
-/// vanilla flushStep (the stashed bytes still serve — vanilla forever).
-fn precompute_flush(loader: jni::jobject) {
-    fn has_ascii(hay: &[u8], needle: &[u8]) -> bool {
-        hay.windows(needle.len()).any(|w| w == needle)
-    }
-    let Some(bytes) = STASH
-        .lock()
-        .ok()
-        .and_then(|mut s| s.remove(STEP_COLLECTOR_CLASS))
-    else {
-        cplug_sdk::log::info(
-            "[c-entities] flush precompute: collector bytes not stashed — the late-load/verifier owns it",
-        );
-        return;
-    };
-    let res = cplug_sdk::jni_util::with_attached(|env| {
-        cplug_sdk::asm::replace_body(env, loader, &bytes, &flush_spec())
-    });
-    match res {
-        Some(Some(b)) if !b.is_empty() => {
-            let woven = has_ascii(&b, b"flushStep$");
-            if PRECOMPUTED.lock().map(|mut pc| pc.insert(STEP_COLLECTOR_CLASS, b)).is_ok() {
-                if woven {
-                    cplug_sdk::log::info(
-                        "[c-entities] precomputed StepBasedCollector.flushStep bridge (the flm mirror)",
-                    );
-                } else {
-                    cplug_sdk::log::info(
-                        "[c-entities] flushStep precompute landed passthrough — vanilla kept",
-                    );
-                }
-            }
-        }
-        _ => {
-            PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
-            cplug_sdk::log::info(
-                "[c-entities] flushStep replace refused — vanilla flushStep kept",
-            );
-            if PRECOMPUTED.lock().map(|mut pc| pc.insert(STEP_COLLECTOR_CLASS, bytes)).is_ok() {
             }
         }
     }
