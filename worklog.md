@@ -10870,3 +10870,110 @@ with the clinit capture + JNI 27=27 + CanSeeHarness C1-C4 on the REAL bridge + t
 STUDY CLOSED (the walk = productive arms, no lever). THE LADDER: R1 done, R2 done (b74),
 R4 first slot done (b75 the canSee mirror), R3 CLOSED as a non-wall, R5/R6/R7 = the vanilla
 families above, the 500-bar 3.98x from 1988.90, the 5-ms north star stands.
+
+## b76 — THE FLUSH MIRROR (the vanilla-families rung, first slot) + the flights 138/139 verdict — the no-cron session (2026-12-15, the deep work in ONE session)
+
+THE FLIGHTS 138/139 READ (the b75 verdict, run 49316214263 five-row 2h52m PASS + run 49316221389
+mixed-1m 1h35m PASS, both on the b75 sha 28a9e5a0 via flight/f138 + flight/f139, the parity ride
+49316201153 GREEN on the same sha): the five-row PASS 5/5 IN-BAND with era-bests — items
+0.367/0.341 (the f136 era 0.448), mobs 0.056/0.053 (0.058), mixed 0.041 (0.045 era-best again),
+spread 0.094/0.081 (0.109), despawn 0.125/0.125 (0.176) — no breach, the mixed-150k r2 repeat
+absent from the artifact by the workflow's own shape (the slowest row runs once per flight —
+the r1 row + the gate carry the verdict). THE 1M: off 12220.03 / on 1892.29 / ratio 0.155 — THE
+ON LEG BREAKS 1900 (-4.86% vs f137's 1988.90, ratio -3.3%), the 500-bar 3.98x -> 3.78x. THE
+EXPECTATION LEDGER 3/3 MET: the getNode/canSee chain THINNED (HashMap.getNode GONE from the ON
+top-15 — was 4.62% #3; the OFF sight 0.69% unchanged), the tracker stack thinned (the ON leg
+delivered -4.86%), everything else flat (the map re-ranked EXACTLY as the b75 commit predicted:
+the walk's productive self 6.10% #1, the flushStep family next). THE BELT: csm= fast 51.23M /
+0 bad / 12.5k judges / 0 latched ok (csFast >> csSlow armed — the bench never hides players),
+wg= ng= edp= st= all ok. THE B75 VERDICT: REAL, the canSee mirror lives.
+
+THE B76 CENSUS (the honest next cut — the post-b75 flat map's biggest vanilla family). The f139
+ON map (57823 samples): flushStep self 4.30% (#3 killable) + EnumMap.get 1.37% (the stack
+attribution: 100% INSIDE flushStep — 477 the before-get at :70, 314 the after-get at :77) +
+Arrays.copyOf 0.48% (100% the flushStep addAll→toArray Object[0] churn — ArrayList.addAll
+allocates via c.toArray() even from empty) = 6.15% of the ON leg ≈ 116 ms/tick. THE STACK
+CENSUS: ALL of it ONE protocol — ItemEntity.tick (1798 the
+applyEffectsFromBlocksForLastMovements:1433 route at tick:176, 689 the static
+applyEffectsFromBlocks:1429 route at tick:179) → applyAndClear:54 → flushStep — the 700k-item
+population pays the walk every tick. THE BYTECODE CENSUS (javap on the real paper-26.3
+StepBasedCollector): flushStep() walks the 5-constant APPLY_ORDER (FREEZE/CLEAR_FREEZE/
+FIRE_IGNITE/LAVA_IGNITE/EXTINGUISH) UNCONDITIONALLY and per type pays 2x EnumMap.get + 1x
+EnumMap.remove + 2x List.addAll + 2x List.clear + 1x instanceof; the constructor pre-fills
+before/afterEffectsInStep with an EMPTY ArrayList per constant (Util.makeEnumMap + the
+lambda$new$0/1 suppliers) and leaves effectsInStep EMPTY — on the pristine collector the whole
+walk is garbage-only work. THE WRITER CENSUS (the complete mutation surface): apply() the ONLY
+effectsInStep.put, runBefore()/runAfter() the ONLY adds into the pre-filled lists (get+add),
+flushStep itself the clearer (the before/after clears + the per-type removes); advanceStep
+writes ONLY lastStep/currentBlockPos; applyAndClear clears finalEffects + resets lastStep —
+NEITHER touches the three probed structures, so after every applyAndClear the collector returns
+FULLY PRISTINE (the all-empty state is the steady state on the bench: the writers fire only
+when an entityInside block is visited — air never fires). THE CALL CENSUS: flushStep has
+exactly TWO callers (advanceStep on the step transition — never fires on the bench's air walk;
+applyAndClear ALWAYS — the S+1-per-tick protocol); ONE collector instance per Entity
+(protected final insideEffectCollector, constructed in Entity.<init>). THE ALGEBRA: on
+effectsInStep.isEmpty() AND every before/after list empty, the vanilla chain mutates NOTHING
+(EnumMap.remove on absent keys mutates nothing, addAll from empty appends nothing, clear on
+empty clears nothing) — skipping the walk is EXACT BY CONSTRUCTION, the b75 contract class:
+NO cache state, NO stamps, NO invalidation surface — the collector's own emptiness IS the
+invalidation, re-read FRESH per call through the ThisField getfields (no Unsafe offsets, no
+init handles).
+
+THE WEAVE: the flush_spec ReplaceBody on StepBasedCollector.flushStep()V — the body replaced
+by invokestatic CeHooks.flushStep$(self, effectsInStep, beforeEffectsInStep,
+afterEffectsInStep, finalEffects) with FOUR ThisField args (the JVM getfield reads them FRESH
+per call). THE BRIDGE: the fast path (FLMIRROR_ON && !flLatchBad && flushAllEmpty — the
+predicate = effects.isEmpty() + the values() emptiness walk over both pre-filled maps, ~11
+O(1) checks vs the killed ~40-op walk) serves NOTHING and counts flFast; the slow path + the
+judge + the flmirror=false shape serve flushVanilla — the byte-exact port of the 26.3 body
+(the APPLY_ORDER walk, the before-transfer, the remove instanceof-add, the after-transfer);
+APPLY_ORDER resolved once via reflection (the private static final array — the census: the
+ref assigned once in the clinit, no content writer) with the lazy Class.forName init (the
+class is LOADED by construction at the first call — it happens inside a live collector). THE
+JUDGE (1/4096): RUNS the byte-exact chain on the probe-true call — on a truly-empty collector
+it mutates NOTHING (the census proof); if the pending state flips or finalEffects grows, the
+probe mis-served (a writer the census missed) — flBad++ + the volatile flLatchBad latches the
+exact route forever (the belt FATAL witness). EVEN A MISJUDGE IS STATE-SAFE: the judge itself
+performed the exact vanilla flush (the strongest judge shape the campaign has shipped). THE
+WIRING: STEP_COLLECTOR_CLASS registered at boot (the byte hook stashes the vanilla bytes — the
+collector loads with the first Entity construction, pre-arm on every bench boot), the arm
+sequence precompute_flush(loader) (the stash remove → replace_body → PRECOMPUTED) + the
+arm-time retransform (STEP_COLLECTOR_CLASS in the list after CRAFT_PLAYER_CLASS), and the
+VERIFIER BLOCK owns a post-arm first load (an empty boot world) — the same late-load
+discipline as the slices/basic-list family. centities.flmirror=false keeps the exact chain
+inert-by-content. THE BELT: flm= fast/slow/judge/bad + ok/BAD/off verbatim in the M=on guard
+of the yml (presence/BAD/off FATAL on every ON leg — the missing snapshot names a weave that
+never landed, the L185 lesson).
+
+THE BATTERY: cargo check GREEN (PAPER_JAR + JAVA_HOME env, the module crate); javac EXIT=0
+BOTH trees (jdk-25 --release 17 vs the mojang-mapped paper-26.3 + the 104-jar libraries, the
+f137_art/paperlib staging survived the recycle); FlushHarness ALL GREEN (F1 the algebra 800k
+empty-state serves predicate==oracle-entrySet zero state movement; F2 THE TWIN FLUSH — the
+strongest proof in the battery: 3200 random writer scripts across 8 seeds driven IDENTICALLY
+into twin REAL collectors, A flushed by the BRIDGE, B by the REAL PRIVATE flushStep via the
+advanceStep transitions, 27327 route checks — the bridge transfers == the REAL transfers on
+EVERY flush (per-slot: the lambda refs identical, the RecordedEffect shapes identical), the
+post-flush drain exact, the route == the pre-state oracle at every call; F3 the judge armed
+silent flBad=0; F4 the latch 10_000 post-latch serves zero divergence fast frozen) — the F2
+harness bug (the route-vs-POST-state comparison) named and fixed, the bridge was never wrong;
+the operand-aware per-method javap diff (permethod_b76.py): 399 IDENTICAL / 2 CHANGED ALL
+ACCOUNTED (stats() the flm= belt line, <clinit> the FLMIRROR_ON property read + the
+FL_APPLY_ORDER static) / 4 ADDED DECLARED (flushStep$ + flushAllEmpty + flushVanilla +
+flushOrder) / 0 REMOVED; the JNI-wire guard native declarations 27=27 byte-identical no new
+natives. THE BELT: b76_belt_sim.sh 8/0 (the healthy shape PASS incl. the idle zero-fast leg,
+the BAD latch FATAL, the off FATAL, the missing/unparsable FATAL, the M=off leg untouched,
+the bare-block placement FATAL) + the existing sims on the EDITED yml: b53 16/0, b39 8/0,
+b42 11/0, b44 14/0, b47 9/0, b49 11/0, b73 7/0, b74 8/0 — the edit broke nothing.
+
+THE DISPATCH (the no-cron order honored — the flights go out NOW, the read on demand):
+flights 140 (five-row) + 141 (mixed-1m jfr=true) dispatched on this main sha via flight/f140 +
+flight/f141 (the shipped all-off pfcCache=false). EXPECTATIONS: the flushStep family thins
+(the flushStep self 4.30% + EnumMap.get 1.37% + Arrays.copyOf 0.48% collapse toward the probe
+floor — flFast >> flSlow armed, the bench's air entities never write), the 1M ON leg moves
+down from 1892.29 by up to ~5-6% (the killable set minus the probe cost — the honest band),
+everything else flat; flm= hits >> slow with the ok latch; the itemTickFlush/walk arms
+unchanged. THE QUEUE: the sync-EPOCH mirror (the SynchedEntityData packed iteration — its own
+write-path census session per the b73 lesson), the EntityFluidInteraction family (~2.2%), the
+AABB/spatial family (R5 — intersects 2.83% + getBoundingBox 1.67% + getX 2.24%), the te-read
+study (queued), the 500-bar 3.78x from 1892.29, the 5-ms north star (the R6/R7 ladder) stands.
+THE DOCTRINE STANDS.

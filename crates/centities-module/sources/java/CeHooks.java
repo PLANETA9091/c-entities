@@ -2611,6 +2611,11 @@ public final class CeHooks {
                 // latch must FAIL the flight)
                 + " csm=" + csFast + "/" + csSlow + "/" + csJudge + "/" + csBad
                 + (csLatchBad ? "/BAD" : (CSMIRROR_ON ? "/ok" : "/off"))
+                // b76: the flushStep mirror (fast/slow/judge/bad + the latch
+                // state; the ok/BAD shape mirrors the csm= witness — a BAD
+                // latch must FAIL the flight; off = the property disarmed)
+                + " flm=" + flFast + "/" + flSlow + "/" + flJudge + "/" + flBad
+                + (flLatchBad ? "/BAD" : (FLMIRROR_ON ? "/ok" : "/off"))
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -14201,6 +14206,148 @@ public final class CeHooks {
         return entity.equals(self)
                 || (entity.isVisibleByDefault()
                     ^ invMap.containsKey(entity.getUniqueId()));
+    }
+
+    // ==================================================================
+    // b76 — THE FLUSH MIRROR (the InsideBlockEffectApplier cut, first slot
+    // of the vanilla-families rung). The f139 1M ON map: flushStep self
+    // 4.30% (#3 of the killable set) + EnumMap.get 1.37% (the JFR stack
+    // attribution: 100% INSIDE flushStep — 477 the before-get at :70, 314
+    // the after-get at :77) + Arrays.copyOf 0.48% (100% the flushStep
+    // addAll→toArray Object[0] churn) = 6.15% of the ON leg, and the stack
+    // census: ALL of it the ItemEntity.tick protocol (1798 the
+    // applyEffectsFromBlocksForLastMovements route, 689 the static route)
+    // via applyAndClear:54. THE CENSUS (javap on the real paper-26.3
+    // collector): flushStep unconditionally walks the 5-constant
+    // APPLY_ORDER and per type pays 2x EnumMap.get + 1x EnumMap.remove +
+    // 2x List.addAll (each from the PRE-FILLED EMPTY ArrayList —
+    // Util.makeEnumMap fills before/after with an empty list per constant,
+    // effectsInStep starts EMPTY) + 2x List.clear + 1x instanceof — ALL
+    // NO-OP work when nothing is pending. THE WRITERS (the complete
+    // mutation census): apply() the ONLY effectsInStep.put,
+    // runBefore()/runAfter() the ONLY adds into the pre-filled lists,
+    // flushStep itself the clearer; advanceStep writes only
+    // lastStep/currentBlockPos, applyAndClear clears finalEffects and
+    // resets lastStep — NEITHER touches the three probed structures, so
+    // after every applyAndClear the collector returns FULLY PRISTINE. THE
+    // ALGEBRA: on effectsInStep.isEmpty() AND every before/after list
+    // empty, the vanilla chain mutates NOTHING (EnumMap.remove on absent
+    // keys mutates nothing, addAll from empty appends nothing, clear on
+    // empty clears nothing) — the whole walk is garbage-only work and
+    // skipping it is EXACT BY CONSTRUCTION: no cache state, no stamps, no
+    // invalidation surface — the collector's own emptiness IS the
+    // invalidation, re-read FRESH per call through the ThisField
+    // getfields (the JVM getfield, exactly the b75 contract). The judge
+    // (1/4096) RUNS the byte-exact vanilla chain on the probe-true call —
+    // on a truly-empty state it mutates nothing; if the pending state or
+    // finalEffects changes, the probe mis-served (a writer the census
+    // missed) — latch flLatchBad, the belt FATAL witness. Even a misjudge
+    // is state-safe: the judge itself performed the exact vanilla flush.
+    // centities.flmirror=false keeps the exact chain inert-by-content.
+    // ==================================================================
+    public static final boolean FLMIRROR_ON =
+            !"false".equals(System.getProperty("centities.flmirror", "true"));
+    public static long flFast = 0, flSlow = 0, flJudge = 0, flBad = 0;
+    public static volatile boolean flLatchBad = false;
+    private static long flJudgeAcc = 0;
+    /** the APPLY_ORDER ref — a private static final InsideBlockEffectType[]
+     *  array; the REF is assigned exactly once in the clinit (the census:
+     *  no re-assignment, no content writer), so the cached ref is exact;
+     *  the judge re-reads it fresh and latches BAD on a drift. */
+    private static volatile Object[] FL_APPLY_ORDER = null;
+
+    /** One-time resolve of the APPLY_ORDER static (the class is LOADED by
+     *  construction — the first call happens inside a live collector). */
+    private static Object[] flushOrder() {
+        Object[] o = FL_APPLY_ORDER;
+        if (o != null) return o;
+        try {
+            Class<?> col = Class.forName(
+                    "net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector");
+            java.lang.reflect.Field f = col.getDeclaredField("APPLY_ORDER");
+            f.setAccessible(true);
+            Object[] fresh = (Object[]) f.get(null);
+            FL_APPLY_ORDER = fresh;
+            return fresh;
+        } catch (Throwable t) {
+            flLatchBad = true;
+            lastError = System.nanoTime();
+            lastErrorText = "flushOrder: " + t;
+            throw new IllegalStateException("flushOrder resolve failed", t);
+        }
+    }
+
+    /** THE PREDICATE — the pending-work emptiness of the collector: no
+     *  effectsInStep key (the ONLY writer is apply()) and every pre-filled
+     *  before/after list empty (the ONLY writers are runBefore/runAfter).
+     *  Any nonempty structure routes the exact vanilla chain. */
+    public static boolean flushAllEmpty(java.util.Map<?, ?> effects,
+                                        java.util.Map<?, ?> before,
+                                        java.util.Map<?, ?> after) {
+        if (!effects.isEmpty()) return false;
+        for (Object v : before.values()) {
+            if (!((java.util.List<?>) v).isEmpty()) return false;
+        }
+        for (Object v : after.values()) {
+            if (!((java.util.List<?>) v).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /** The byte-exact port of the 26.3 StepBasedCollector.flushStep body
+     *  (the javap census read, per-instruction): the APPLY_ORDER walk with
+     *  the before-transfer, the effectsInStep.remove instanceof-add, the
+     *  after-transfer. Serves the slow path, the judge, and the
+     *  flmirror=false shape. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static void flushVanilla(java.util.Map effects, java.util.Map before,
+                             java.util.Map after, java.util.List finalEffects) {
+        Object[] order = flushOrder();
+        for (int i = 0; i < order.length; i++) {
+            Object t = order[i];
+            java.util.List bef = (java.util.List) before.get(t);
+            finalEffects.addAll(bef);
+            bef.clear();
+            Object c = effects.remove(t);
+            if (c instanceof java.util.function.Consumer) {
+                finalEffects.add(c);
+            }
+            java.util.List aft = (java.util.List) after.get(t);
+            finalEffects.addAll(aft);
+            aft.clear();
+        }
+    }
+
+    /** Replacement body of StepBasedCollector.flushStep() — the empty-state
+     *  algebraic short-circuit + the byte-exact vanilla chain as the
+     *  fallback. The four ThisField args carry the LIVE structures (the
+     *  JVM getfield reads them FRESH per call — no offsets, no handles). */
+    public static void flushStep$(Object self, java.util.Map<?, ?> effects,
+                                  java.util.Map<?, ?> before,
+                                  java.util.Map<?, ?> after,
+                                  java.util.List<?> finalEffects) {
+        if (FLMIRROR_ON && !flLatchBad
+                && flushAllEmpty(effects, before, after)) {
+            flFast++;
+            if (((flJudgeAcc = (flJudgeAcc + 1) & 4095) == 0)) {
+                flJudge++;
+                // THE EXACTNESS JUDGE: run the byte-exact vanilla chain —
+                // on a truly-empty collector it mutates NOTHING (the census
+                // proof). Any pending-state flip or finalEffects growth
+                // names a probe the census missed: latch BAD (the state
+                // stays vanilla-correct — the judge itself flushed).
+                int before0 = finalEffects.size();
+                flushVanilla(effects, before, after, finalEffects);
+                if (!flushAllEmpty(effects, before, after)
+                        || finalEffects.size() != before0) {
+                    flBad++;
+                    flLatchBad = true;
+                }
+            }
+            return;
+        }
+        flSlow++;
+        flushVanilla(effects, before, after, finalEffects);
     }
 
     /** Replacement body of Entity.getSharedFlag(int) — the direct DataItem
