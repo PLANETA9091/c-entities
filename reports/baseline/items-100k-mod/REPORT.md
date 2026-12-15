@@ -6,31 +6,31 @@ Server: `26.3-277-1f0289c (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 100000 (items 100000 / stands 0 / zombies 0) (merge shrink: 62988 -> 62988) |
+| entities spawned | 100000 (items 100000 / stands 0 / zombies 0) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 54.206 / 76.127 / 232.013 / 279.152 |
-| MSPT mean, ms | 65.239 |
-| TPS estimate (1000/p50) | 18.4 |
-| heap used / max, MB | 1599.6 / 4096.0 |
+| MSPT p50 / p90 / p99 / max, ms | 1.987 / 2.689 / 175.938 / 418.024 |
+| MSPT mean, ms | 5.475 |
+| TPS estimate (1000/p50) | 20.0 |
+| heap used / max, MB | 1711.0 / 4096.0 |
 | measured ticks | 1200 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 10.98% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 20114` |
-| 2 | 10.95% | `net.minecraft.world.entity.Entity.getX() line: 5100` |
-| 3 | 9.87% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 4 | 8.77% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
-| 5 | 3.79% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 12514` |
-| 6 | 2.86% | `net.minecraft.world.level.ChunkPos.z() line: 20` |
-| 7 | 2.40% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 10958` |
-| 8 | 2.34% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 9 | 2.12% | `it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet.remove(Object) line: 430` |
-| 10 | 1.42% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 10647` |
-| 11 | 1.25% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 7781` |
-| 12 | 1.15% | `net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayer(ServerPlayer) line: 1430` |
-| 13 | 1.11% | `dev.planeta9091.centities.CeHooks.trackerDispatch(ServerEntity) line: 11647` |
-| 14 | 0.97% | `dev.planeta9091.centities.CeHooks.stackFast(ItemEntity) line: 1878` |
-| 15 | 0.95% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1296` |
+| 1 | 4.58% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.CRC.updateCRC(int) line: 119` |
+| 2 | 2.87% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 742` |
+| 3 | 1.02% | `io.papermc.paperclip.Util.readFully(InputStream) line: 46` |
+| 4 | 0.96% | `net.minecraft.world.level.chunk.ChunkAccess.getPos() line: 279` |
+| 5 | 0.89% | `com.sun.crypto.provider.GHASH.processBlocks(byte[], int, int, long[], long[]) line: 284` |
+| 6 | 0.89% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 758` |
+| 7 | 0.89% | `java.util.HashMap.getNode(Object) line: 586` |
+| 8 | 0.82% | `io.papermc.paperclip.Util.readFully(InputStream) line: 49` |
+| 9 | 0.82% | `sun.security.provider.DigestBase.implCompressMultiBlock0(byte[], int, int) line: 148` |
+| 10 | 0.68% | `java.util.Arrays.copyOf(byte[], int) line: 3537` |
+| 11 | 0.55% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 764` |
+| 12 | 0.48% | `java.util.Arrays.copyOf(Object[], int) line: 3478` |
+| 13 | 0.48% | `java.lang.invoke.DirectMethodHandle.allocateInstance(Object) line: 500` |
+| 14 | 0.48% | `java.math.BigInteger.oddModPow(BigInteger, BigInteger) line: 3263` |
+| 15 | 0.41% | `java.lang.String.valueOf(Object) line: 4530` |
 
