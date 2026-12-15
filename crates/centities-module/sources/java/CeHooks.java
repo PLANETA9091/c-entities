@@ -2621,6 +2621,10 @@ public final class CeHooks {
                 // BAD latch must FAIL the flight)
                 + " tsk=" + tskSkip + "/" + tskVanilla + "/" + tskBad
                 + (tskLatchBad ? "/BAD" : (TSK_ON ? "/ok" : "/off"))
+                // b79: the isInRain floor (fast/slow/judge/bad + the latch
+                // state; the ok/BAD/off shape mirrors the flm= witness)
+                + " rinf=" + rinfFast + "/" + rinfSlow + "/" + rinfJudge + "/" + rinfBad
+                + (rinfLatchBad ? "/BAD" : (RINFLOOR_ON ? "/ok" : "/off"))
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -14211,6 +14215,76 @@ public final class CeHooks {
         return entity.equals(self)
                 || (entity.isVisibleByDefault()
                     ^ invMap.containsKey(entity.getUniqueId()));
+    }
+
+    // ==================================================================
+    // b79 — THE IS-IN-RAIN FLOOR (the R5 cut, isInRain family). The f139
+    // ON 1M leaf census: Entity.isInRain() = 542 samples (0.94%) + the
+    // getBoundingBox-under-isInRain 476 (0.82%) — ALL of it the
+    // ItemEntity.tick protocol (the applyEffectsFromBlocks routes). THE
+    // JAVAP CENSUS: isInRain() = blockPosition() + TWO isRainingAt calls
+    // (the feet pos + the bb-top pos) + getBoundingBox().maxY; and
+    // isRainingAt(pos) = precipitationAt(pos) == RAIN where
+    // precipitationAt's FIRST branch is the world-rain gate:
+    // `if (!level.isRaining()) return NONE`. THE ALGEBRA: when the world
+    // is NOT raining, BOTH isRainingAt calls deterministically return
+    // false REGARDLESS of the position — isInRain() == false EXACTLY, the
+    // rest of the chain (blockPosition's allocs, getBoundingBox, the
+    // canSeeSky/heightmap/biome queries) never runs. THE FLOOR: the
+    // ReplaceBody serves `!level().isRaining() -> false` (the SAME
+    // isRaining read the vanilla chain makes — LIVE per call, NO cache NO
+    // epoch NO invalidation NO writer census needed) and the byte-exact
+    // vanilla port otherwise. THE JUDGE 1/4096: a fast call re-runs the
+    // FULL port and compares — a non-false verdict names a Paper change
+    // in the gate order (the harness pins the gate FIRST in the bytecode;
+    // a mismatch = rinfLatchBad the belt FATAL witness, the state stays
+    // vanilla-correct — the judge itself computed the real answer).
+    // centities.rinfloor=false keeps the exact chain inert-by-content.
+    public static final boolean RINFLOOR_ON =
+            !"false".equals(System.getProperty("centities.rinfloor", "true"));
+    public static long rinfFast = 0, rinfSlow = 0, rinfJudge = 0, rinfBad = 0;
+    public static volatile boolean rinfLatchBad = false;
+    private static long rinfJudgeAcc = 0;
+
+    /** the byte-exact vanilla port of isInRain() (javap 26.3, transcribed
+     *  1:1): blockPosition feet + the bb-top pos, the two isRainingAt
+     *  calls, the OR. */
+    private static boolean isInRainVanilla(net.minecraft.world.entity.Entity self) {
+        net.minecraft.core.BlockPos bp = self.blockPosition();
+        net.minecraft.world.level.Level w = self.level();
+        if (w.isRainingAt(bp)) {
+            return true;
+        }
+        return w.isRainingAt(net.minecraft.core.BlockPos.containing(
+                bp.getX(), self.getBoundingBox().maxY, bp.getZ()));
+    }
+
+    /** Replacement body of Entity.isInRain() — the world-rain floor +
+     *  the byte-exact port as the fallback. */
+    public static boolean isInRain$(Object self) {
+        net.minecraft.world.entity.Entity e = (net.minecraft.world.entity.Entity) self;
+        if (RINFLOOR_ON && !rinfLatchBad && !e.level().isRaining()) {
+            rinfFast++;
+            if (((rinfJudgeAcc = (rinfJudgeAcc + 1) & 4095) == 0)) {
+                rinfJudge++;
+                if (isInRainVanilla(e)) {
+                    // the port's re-read says raining-at-pos while the fast
+                    // gate read the world not-raining: either the gate order
+                    // changed (a Paper change — the harness pins it) or the
+                    // world flipped mid-judge (a benign race the belt will
+                    // name). Either way the CALL was made at the instant the
+                    // vanilla chain itself read isRaining()==false — the
+                    // vanilla answer for THIS call instant is false: serve
+                    // it and latch the witness (the exact chain forever).
+                    rinfBad++;
+                    rinfLatchBad = true;
+                }
+                return false;
+            }
+            return false;
+        }
+        rinfSlow++;
+        return isInRainVanilla(e);
     }
 
     // ==================================================================

@@ -1977,6 +1977,9 @@ static FLAGG_ARMED: AtomicBool = AtomicBool::new(false);
 static CS_WOVEN: AtomicBool = AtomicBool::new(false);
 /// b76: the flushStep mirror weave is served (the flm= belt).
 static FL_WOVEN: AtomicBool = AtomicBool::new(false);
+/// b79: the isInRain floor weave is served (the rinf= belt).
+static RINF_WOVEN: AtomicBool = AtomicBool::new(false);
+static RINF_DECLINED: AtomicBool = AtomicBool::new(false);
 /// L20b: the Entity.setDeltaMovement same-value no-op gate weave is prepared.
 static DELTA_WOVEN: AtomicBool = AtomicBool::new(false);
 static DELTA_DECLINED: AtomicBool = AtomicBool::new(false);
@@ -4005,6 +4008,24 @@ fn precompute_goalselector(loader: jni::jobject) {
 /// The Entity.setTicksFrozen gate rides the SAME precomputed Entity bytes as
 /// the probe surgery: replace_body first (JNI helper), then the rust probe
 /// prefixes on top. `bytes` = the stashed ORIGINAL Entity class file.
+/// b79: the isInRain floor — the world-rain gate read LIVE per call (the
+/// vanilla precipitationAt's FIRST branch — the javap-pinned order, the
+/// harness enforces it against the real jar): when the world is not
+/// raining BOTH isRainingAt calls deterministically return false, so the
+/// whole chain collapses to the flag read. NO cache NO epoch NO invalidation
+/// (the flag is re-read at every call — the exactness needs NO writer
+/// census). centities.rinfloor=false keeps the exact chain inert-by-content.
+fn rinfloor_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "isInRain",
+        method_desc: "()Z",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "isInRain$",
+        bridge_desc: "(Ljava/lang/Object;)Z",
+        args: &[cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' }],
+    }
+}
+
 fn apply_entity_frozen_and_probes(loader: jni::jobject, bytes: &[u8]) -> Option<Vec<u8>> {
     let gated = if read_java_flag("FROZEN_FLAG_ON") == Some(true)
         && prove_handles("initFrozenHandles", "FROZEN_HANDLES_OK") == Some(true)
@@ -4167,6 +4188,33 @@ fn apply_entity_frozen_and_probes(loader: jni::jobject, bytes: &[u8]) -> Option<
         FLAGR_DECLINED.store(true, Ordering::Release);
         cplug_sdk::log::info(
             "[c-entities] flag-read floor disabled/refused (centities.flagRead) — vanilla kept",
+        );
+        gated
+    };
+    // b79: the isInRain world-rain floor chains onto the same Entity bytes
+    // (a different method — the order vs the flag-read floor is free; the
+    // floor must land BEFORE the probe prefixes touch other methods).
+    let gated = if read_java_flag("RINFLOOR_ON") == Some(true) {
+        match cplug_sdk::jni_util::with_attached(|env| {
+            cplug_sdk::asm::replace_body(env, loader, &gated, &rinfloor_spec())
+        }) {
+            Some(Some(b)) if !b.is_empty() => {
+                RINF_WOVEN.store(true, Ordering::Release);
+                cplug_sdk::log::info("[c-entities] precomputed isInRain world-rain floor");
+                b
+            }
+            _ => {
+                RINF_DECLINED.store(true, Ordering::Release);
+                cplug_sdk::log::info(
+                    "[c-entities] isInRain replace refused — vanilla rain checks kept",
+                );
+                gated
+            }
+        }
+    } else {
+        RINF_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] isInRain floor disabled (centities.rinfloor) — vanilla kept",
         );
         gated
     };
