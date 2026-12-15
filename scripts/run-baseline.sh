@@ -308,6 +308,12 @@ if [ "${MODULE:-off}" = "on" ]; then
 fi
 python3 "$ROOT/scripts/jfr_top.py" "$R/rec.jfr" > "$R/hotspots.md" 2>/dev/null \
   || echo "(jfr parse failed)" > "$R/hotspots.md"
+# the b80b log-echo: the hotspots TOP-60 lands in the JOB LOG too — the
+# profile read stays a cheap API-log read instead of the 300-500MB
+# artifact download (the artifact keeps the full md + rec.jfr).
+echo "--- hotspots (top-60, $R) ---"
+head -60 "$R/hotspots.md" || true
+echo "--- hotspots end ---"
 python3 "$ROOT/scripts/make-report.py" "$R" || true
 [ -f "${GITHUB_STEP_SUMMARY:-}" ] && cat "$R/REPORT.md" >> "$GITHUB_STEP_SUMMARY" || true
 echo "OK: results in $R"
