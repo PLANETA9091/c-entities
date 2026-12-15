@@ -35,18 +35,24 @@ items 0.367/0.341 | mobs 0.056/0.053 | mixed 0.041 | spread 0.094/0.081 | despaw
 | EntityFluidInteraction | ~2.2% | |
 | te-read (ttl-путь) | 2.09% | исследование отложено, риск неверной гипотезы |
 | canSee/getNode | устранено b75 | csm= 51M fast / 0 bad |
+| Unsafe.getObject (наши serve-ы: edGetMirror 2.45% + ttl-fuse/standMirror/igetMirror ~2.2%) | 4.68% | пол serve-ов, сжатие = микро-оптимизация |
+| itemNative=0 | — | реликвия счётчика (маршрут снят ранее), НЕ аномалия |
+
+Перепись R5 (f139, deep): (a) getEntities-фильтр = moonrise-запрос native merge serve (970 intersects + 460 getBoundingBox + 487 mirror + 976 truncated ≈ 5.0%) — порядок кандидатов ЧУВСТВИТЕЛЕН для результата merge → индекс обязан сохранять section-порядок (глубокий ранг, отложен); (b) ActivationRange 1.15% + self 1.0% — побочный цикл writes activatedTick, множество кандидатов обязано быть exact → остаток честный (ранг закрыт как не-стена без нового входа); (c) isInRain 0.82% — короткое замыкание по world-rain epoch, нужна перепись писателей дождя; (d) tracker — закрыт b78.
 
 ## 3. Список архитектурных изменений (порядок — по цифрам профиля)
 
 | # | Изменение | Ожидаемый выигрыш | Статус | Сырой замер до → после |
 |---|---|---|---|---|
 | 1 | b76 flush-зеркало (skip пустого flushStep) | −5-6% ON 1M | **отброшено** | до: on p50 1892.29 (f139) → «после»: недействителен — см. причину ниже, одной строкой |
-| 2 | b77 flush-зеркало повторно (та же алгебра, фикс дескриптора моста: `Object` вместо `StepBasedCollector` в bridge_desc flush_spec) | −5-6% ON 1M (collapse flushStep-семьи к probe-полу) | in progress | до: on p50 1892.29 (f139); после: полёты 142/143 |
-| 3 | sync-EPOCH зеркало (SynchedEntityData packed iteration 2.76%) | −2-3% ON 1M | todo | после переписи write-пути |
-| 4 | EntityFluidInteraction семья (~2.2%) | −2% ON 1M | todo | |
-| 5 | R5 AABB/spatial (intersects+getBoundingBox+getX ~6.7%) | −5-7% ON 1M | todo | |
-| 6 | te-read исследование (2.09%, отложено по b73-уроку) | −2% при подтверждении | todo | |
-| 7 | R6/R7 параллелизм/zero-alloc к 5 мс | лестница, мульти-сессия | todo | |
+| 2 | b77 flush-зеркало повторно (та же алгебра, фикс дескриптора моста: `Object` вместо `StepBasedCollector` в bridge_desc flush_spec) | −5-6% ON 1M (collapse flushStep-семьи к probe-полу) | **done (ин-виvo гейт: parity 49573139591 GREEN, полёты 142/143 читаются)** | до: on p50 1892.29 (f139); после: полёты 142 (five-row run 49573158779) + 143 (mixed-1m run 49573165657) — reading |
+| 3 | b78 tracker range skip (EarlyReturnGuard2 на updatePlayer: консервативное неравенство d2 > (viewDist·16)² + seenBy-absent → skip; removePlayer-no-op доказан байткодом) | −2.5-4% ON 1M (tracker updatePlayer 4.74%, getX-call overhead 2.19%) | **in progress (battery GREEN, пуш выполнен e532976, parity на пушe, полёты ждут чтения 142/143)** | до: on p50 1892.29 (f139, updatePlayer 2742 сэмплов/4.74%, getX 1266/2.19%); после: полёты 144/145 |
+| 4 | b79 isInRain floor (ReplaceBody на Entity.isInRain: !isRaining() → false, LIVE-чтение флага, байт-точный порт иначе; javap-перепись закреплена механически IsInRainHarness) | −1.2-1.5% ON 1M (isInRain 0.94% + getBoundingBox-under 0.82%) | **in progress (battery GREEN, закоммичен локально 14fb5a4, пуш после b78-parity)** | до: on p50 1892.29 (f139); после: полёты 146/147 |
+| 5 | sync-EPOCH зеркало (SynchedEntityData packed iteration; уточнено: ядро = edGetMirror serve 2.45%, наш b74 NG-row) | −1-2% ON 1M | todo | пол serve-ов — сжатие микро |
+| 6 | EntityFluidInteraction семья (~2.2%, из них forEach:697 1.04%) | −1-2% ON 1M | todo | |
+| 7 | R5 AABB/spatial: (a) getEntities-фильтр merge-serve 5.0% (порядок кандидатов чувствителен → глубокий ранг, отложен), (b) ActivationRange 2.05% — ранг закрыт как не-стена (побочный цикл, exact-множество), (c) isInRain — закрыт b79 | — | todo/partial | |
+| 8 | te-read исследование (2.09%, отложено по b73-уроку) | −2% при подтверждении | todo | |
+| 9 | R6/R7 параллелизм/zero-alloc к 5 мс | лестница, мульти-сессия | todo | |
 
 ## 4. Причина «отброшено» п.1 — одна строка
 
