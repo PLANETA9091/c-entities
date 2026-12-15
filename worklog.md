@@ -10977,3 +10977,85 @@ write-path census session per the b73 lesson), the EntityFluidInteraction family
 AABB/spatial family (R5 — intersects 2.83% + getBoundingBox 1.67% + getX 2.24%), the te-read
 study (queued), the 500-bar 3.78x from 1892.29, the 5-ms north star (the R6/R7 ladder) stands.
 THE DOCTRINE STANDS.
+
+## addendum 109 — THE OUTPUT-BREAK REVERT + THE B77 RE-LAND + THE B78/B79 RUNGS (2026-12-15, the no-cron session)
+
+THE B76 VERDICT — REVERTED (517cc86): the flights 140/141 read on the b76 tree: the parity-mixed-on
+leg DIED (core dump, only-off snapshots 2509 / only-on 0) and EVERY ON leg lost ALL items
+(mixed-1m on entities 277048 items 0 mass 0 vs the f139 healthy 749248/472036/699879; items-100k on
+entities 0; spread-100k on items 0) — the flight mspt numbers INVALID (an empty world: on p50 187.94).
+THE MECHANISM (the 1.66GB ON-leg server.log, the NoSuchMethodError flood 149935+ per 3M lines):
+flush_spec bridge_desc named the receiver Lnet/minecraft/world/entity/InsideBlockEffectApplier
+$StepBasedCollector while the compiled CeHooks declares flushStep$(Object self, ...) — the
+canSee$ convention b75 shipped — NoSuchMethodError inside the woven flushStep on EVERY call →
+ItemEntity.tick threw → the tick wrapper DISCARDED the entity → 700k items removed
+(probesRemove 723424, belt item=699920/0/0/tn0, flm=0/0/0/0 the bridge never resolved). The battery
+could not see it (the javap diff validates the bytecode, not the RESOLUTION — the b77 lesson).
+
+THE B77 RE-LAND (6266925): the b76 algebra byte-identical, the bridge_desc receiver fixed to
+Ljava/lang/Object; + THE PERMANENT PROBE scripts/bridge_resolve_b77.py: every bridge_name/check_name
++ desc pair from lib.rs (44→45→46 bridges) must match the compiled CeHooks byte-exactly; TEETH
+PROVEN (the b76 bug form FAILs the probe). Battery: cargo check GREEN; permethod 399 IDENTICAL /
+2 CHANGED / 4 ADDED / 0 REMOVED; FlushHarness ALL GREEN; the belt sims 11 scripts GREEN.
+THE INVIVO VERDICT: parity 49573139591 GREEN; the flight 143 (mixed-1m, run 49573165657) PASS:
+on p50 1803.74 (−4.68% vs f139's 1892.29, in the honest 5-6% band), off p50 9459.50 (the fast
+window — the anchor attached), ratio 0.191; the items PRESERVED (470095/699880 vs f139
+472036/699879); the flushStep family GONE from the ON top-15 (was 6.15%); belt
+flm=69.5M fast / 0 slow / judge 16964 / 0 bad / ok. The flight 142 (five-row, run 49573158779)
+PASS 5/5 (items 0.369 in the f138/f139 band; the other rows' ratios elevated with the OFF legs
+−22..−39% = the day-scale window regime shift, the paired gate is the robust instrument per the
+doctrine). THE 500-BAR: 3.61x from 1803.74. THE B77 RUNG: done.
+
+THE B78 RUNG — THE TRACKER RANGE SKIP (e532976, parity 49577497275 GREEN): the f139 leaf census
+(updatePlayer 4.74%, the getX call-overhead 2.19%) + the javap algebra (d2 > (viewDist*16)^2 FORCES
+in=false; the later probes narrow only; the removePlayer head bytecode-proven a no-op on an absent
+player) + the EarlyReturnGuard2 on updatePlayer → CeHooks.updatePlayerSkip (the LIVE position reads,
+the same PlatformHooks.getSendViewDistance call, the vd band [0,32768]; NO cache NO judge — the
+construction closed, the b74 NG-row contract class). TrackerSkipHarness ALL GREEN (A1 800k oracle:
+the bridge fired 516277x, vanilla in=false on EVERY fire; A2 the set no-op; A3 the band; A4 the real
+offsets). Belt tsk= (skip/vanilla/bad + ok/BAD/off) FATAL in the M=on guard; b78_belt_sim 8/0.
+
+THE B79 RUNG — THE IS-IN-RAIN FLOOR (14fb5a4, parity 49580716389 GREEN): the isInRain family ~1.5%
+(the 0.94% + the getBoundingBox-under 0.82%) — the javap census: precipitationAt's FIRST branch is
+the world-rain gate BEFORE any position work → when not raining BOTH isRainingAt calls are
+deterministically false → the ReplaceBody serves !isRaining() → false (the flag read LIVE per call,
+NO cache NO epoch NO writer census) + the byte-exact port otherwise; the judge 1/4096 latches on a
+true port re-read (the CALL-INSTANT answer served). IsInRainHarness ALL GREEN (the gate-order pin
+MECHANIZED: the harness javaps the REAL jar and fails if precipitationAt ever does position work
+before the gate). Belt rinf=; b79_belt_sim 8/0.
+
+THE CENSUS SET (the f139/f143 profiles):
+- the R5 decomposition: (a) the getEntities filter = the native merge serve's moonrise query (~5.0%)
+  — the merge candidate ORDER is output-relevant (the b-era merge doc: the order leniency accepted,
+  per-pile totals conserved) → the deeper index is a deep rung, deferred; (b) the ActivationRange
+  2.05% — the side-effect loop, the exact candidate set required → closed as a non-wall; (c) the
+  isInRain ~1.5% — CUT by b79; (d) the tracker — CUT by b78.
+- the walk 6.17% #1 — re-confirmed productive (the inlined despawn zone + the mob arm), closed.
+- the Unsafe.getObject 4.79% + getByte 1.81% = OUR serve floors (edGetMirror 1.94% the b74 NG row,
+  the ttl fuse reads, standMirror) — the micro-squeeze zone.
+- the te-read study MECHANISM NAMED: the ttl memo declines 100% because the tracker list is NOT
+  chunk-sorted (the consecutive entities are different chunks) — the memo never hits; the rung
+  shape = the chunk-grouped pass or the memo drop; deferred behind R6.1.
+- the EntityFluidInteraction verdict: the update = the garbage-only overhead (the removeIf + the
+  empty forEach ~1%) + the PRODUCTIVE block scan (the fluid discovery = the farm contract) — no
+  clean cut; the family deprioritized.
+- THE R6 CENSUS: Entity.SHARED_RANDOM = ONE locked RandomRandomSource (a unique seed, setSeed
+  ignores) shared by ALL entities — the tick ORDER determines the RNG draws → the naive parallel
+  tick changes the farm-visible streams → FORBIDDEN by the output contract. THE R6.1 DESIGN (the
+  next architectural rung): the TRACKER PHASE parallelism (~11% of the tick post-b78) — the phase
+  reads the entity state read-only, writes the per-tracker state + the packet queues (the
+  thread-safe sends) + the debug synchronizers (the sleeping-gated no-ops; the serial tail when
+  active) + the events (the listeners-gated); updateDataBeforeSync is EMPTY in 26.3; the RNG not
+  touched. Expected −5-8% with a 2-4 worker pool; the packet ORDER per tick = the client-side
+  nuance (not the world snapshot contract).
+- the itemNative=0 = a vestigial counter (the route removed in an earlier rung), not an anomaly;
+  the L2 rest-skip stays FORBIDDEN (the owner directive: "мы оптимизируем, ускоряем на Rust", not
+  "не тикать").
+
+THE DISPATCH: flights 144 (five-row, run 49598912604) + 145 (mixed-1m jfr=true, run 49598918755)
+dispatched on the b79 tree (52eae99 — the b78+b79 rungs, the b77 verdict carried by 142/143); the
+read on the next poll. EXPECTATIONS: tsk= skip >> vanilla (the out-of-range cohort ~60-80%),
+rinf= fast >> slow (the bench never rains), the getX + isInRain families thin, the items PRESERVED,
+parity GREEN on every push, the 1M ON moves down from 1803.74 by ~3.5-5.5%. THE QUEUE: the R6.1
+tracker parallelism (the design recorded), the serve-floor squeezes (micro), the te-read mechanism
+(the chunk-grouped pass), the 500-bar 3.61x, the 5-ms north star stands. THE DOCTRINE STANDS.
