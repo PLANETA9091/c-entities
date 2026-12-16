@@ -11180,3 +11180,36 @@ replay, err=0; A3 the capture truth table; A4 the env matrix; A5 NEW the entry-g
 ACCOUNTED) / 1 ADDED (tparAsyncGuard) / 0 REMOVED, JNI 27=27; the belt sims: b81 10/0 on the
 edited yml. DISPATCH: the consult flight (mixed-200k, tpar=true) next — the verdict reads
 tpar=.../ok + the p50 delta vs f146.
+
+## addendum 113 — THE B81C GATE READ: THE PHASE-1 FORK REJECTED (2026-12-16)
+
+THE CONSULT (mixed-200k, tpar=true, run 49849813043, ~57 min): THE GATE FAIL — mixed-200k
+off 897.57 / on mean 1351.60 / p50 1211.62 / p90 1445.23 / p95 1654.66 / p99 3717.27, ratio
+1.506 — THE ON LEG WORSE THAN VANILLA BY 50%. THE BELT tpar=27702500/27702500/19547713/0/0/ok:
+enq==ran, drop=0, err=0 — and REPLAY=19,547,713 = 70.6% OF THE TAIL REPLAYED. THE MECHANISM
+(the b81b tperr= echo named the guard; the b81c numbers named the loop): (1) the spigot
+AsyncCatcher entry-guards updatePlayer AND removePlayer (bc 0-2, the A5 javap pin — zero
+effects before the throw); (2) the far chunks' trackers never call updatePlayer (the chunk
+nearby-player list null/empty) — the ~30% far cohort IS clean parallel; (3) the bot view-area
+in-range trackers route the vanilla updatePlayer → the guard throws → the b81c replay re-runs
+them on the tick thread → the replay's updatePlayer MUTATES seenBy (add) + pairs → the churn
+cohort's dirty trackers re-enter the guard class every tick → the replay cohort snowballs
+(1/tick at b81b → 24k/tick at b81c) → the serial cost rebuilt WITH INTEREST (the pairing storm,
+tskVanilla 27.7M→47.4M). THE VERDICT: the tracker phase is NOT parallelizable in this Paper
+build without a native reimplementation of the updatePlayer mutation path (the seenBy
+add/remove + the pairing sends) — the R6.1 phase-2 = the multi-session design (the mutation
+path served natively per-tracker with the packet-order nuance, or the AsyncCatcher-exempt
+path via the moonrise threaded-tracker config — FORBIDDEN by the config-freeze discipline
+unless the output contract is proven). THE LEDGER: row 12 REJECTED with the numbers (the
+"до/после" record: 100.9 → 1211.62 — invalid for the goal, the rung reverted to
+inert-by-content); row 9 closed by the row-12 verdict; row 13 DONE (the p95 field, the first
+read 1654.66 on the rejected leg). THE SHIPPED STATE: CE_TPAR unset = the exact pre-b81 shape
+(the battery-pinned: permethod 412 IDENTICAL / the 5 tpar methods inert-by-content, parity
+12/12 GREEN twice on the default shape — runs 49828063185 / 49837430489), the b81 fork stays
+in the tree as the input-gated consult surface (the b24 PFC precedent — the flight-graded
+opt-in). THE WORLD INTEGRITY held on every forked leg (desync=0, the items preserved, the
+belts flm/tsk/rinf/csm ok) — the fork was OUTPUT-SAFE but COST-NEGATIVE. THE QUEUE NEXT (by
+the f147 200k profile, the tracker family now closed as parallel-hostile): the serve-floor
+squeezes (the Unsafe pool 18.67% — needs the per-caller sub-read), the te-read memo drop
+(ttlCachedPath <=3.35%), the standMirror squeeze (<=3.25%), the R6 core (the SHARED_RANDOM
+two-phase design — the multi-session ladder to the 5-ms north star). THE DOCTRINE STANDS.
