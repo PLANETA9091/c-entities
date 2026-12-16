@@ -674,6 +674,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
         j.append("  \"mspt\": {\"mean\": ").append(String.format(Locale.ROOT, "%.3f", mean))
                 .append(", \"p50\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.50)))
                 .append(", \"p90\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.90)))
+                .append(", \"p95\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.95)))
                 .append(", \"p99\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.99)))
                 .append(", \"max\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 1.0)))
                 .append(", \"n\": ").append(ds.length).append("},\n");

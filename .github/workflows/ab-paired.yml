@@ -32,6 +32,10 @@ on:
         description: "true = the b42 wave15.1 slice-3 native tracker batch arms on BOTH legs: CE_TBATCH=1 via the EXTRA_ENV slot (the L174 pass's quiet bumps + the bulk arm leave the server thread; the sv dirty-true slots and the SIT arm stay Java; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the shipped serial tracker pass"
         required: false
         default: 'false'
+      tpar:
+        description: "true = the b81 R6.1 phase-1 tracker-tail fork arms on BOTH legs: CE_TPAR=3 via the EXTRA_ENV slot (the vanilla tail moonrise$tick + sendChanges + recapture drains on 3 workers at the pass exits; the serve machine stays serial on the tick thread; the drop/err counters must stay zero — the tpar= belt is FATAL otherwise; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the exact pre-b81 serial shape (tpar=...off)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -93,6 +97,7 @@ jobs:
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
+          CE_TPAR_INPUT: ${{ github.event.inputs.tpar || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -219,6 +224,12 @@ jobs:
             # directions (true = the batch armed, false = the exact pre-b42
             # shape: tb=.../0, tbR=0/0/0/0/0/0/0).
             if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; else TBENV="CE_TBATCH=0"; fi
+            # b81 (R6.1 phase-1) — the tracker-tail fork. CE_TPAR=3 rides
+            # the EXTRA_ENV slot on BOTH legs (the pairing rule; the OFF
+            # leg never loads the module, the var is inert there). Default:
+            # unset (the exact pre-b81 serial shape, tpar=...off).
+            TPENV=""
+            if [ "${CE_TPAR_INPUT:-false}" = "true" ]; then TPENV="CE_TPAR=3"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -264,7 +275,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -615,6 +626,22 @@ jobs:
                     rinf=*off) echo "FATAL: rinfloor disarmed on the ON leg (r$r $SC snap=$RIFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     *) echo "FATAL: rinf= snapshot missing or unparsable (r$r $SC snap=$RIFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
+                  # b81 — the R6.1 tracker-tail fork belt: the tpar= witness
+                  # when the input arms it. Armed: a missing/unparsable/BAD/
+                  # off snapshot FATAL (BAD = a worker-side chain throw or a
+                  # mid-walk abort drop — either is the honest witness that
+                  # the fork assumptions broke; the flight must FAIL and
+                  # name it). Disarmed: the check is skipped (the exact
+                  # pre-b81 shape reads tpar=...off on every leg).
+                  if [ "${CE_TPAR_INPUT:-false}" = "true" ]; then
+                    TPSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tpar=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
+                    case "$TPSNAP" in
+                      tpar=*ok) : ;;
+                      tpar=*BAD) echo "FATAL: the b81 tpar fork latched BAD (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      tpar=*off) echo "FATAL: tpar disarmed on the ON leg (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: tpar= snapshot missing or unparsable (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  fi
                 fi
               done
             done

@@ -11086,3 +11086,58 @@ per-tracker writes isolated, the RNG untouched, the debug/event tails serial; ~1
 post-b78; expected −5-8% with 2-4 workers) — the next architectural rung, implementation opens NOW;
 then the R6 core (the SHARED_RANDOM two-phase design), the serve-floor squeezes, the te-read
 mechanism (the chunk-grouped pass). THE 5-MS NORTH STAR STANDS. THE DOCTRINE STANDS.
+
+## addendum 111 — THE F146/F147 READ (THE 200K GOAL-SCALE LANDED) + THE B81 R6.1 PHASE-1 FORK (2026-12-16, the no-cron session)
+
+THE SCALE AMENDMENT LANDED (b80, 865fc39): the mixed-200k row (the mixed-1m recipe x0.2:
+SCALE=200000, ITEMS=0.7, STANDS=0.2, AREA=300, MOBW=1) rides the paired gate; the finish line
+= mixed-200k ON >=20 TPS (the tick median <=50ms) AND p95 <=5ms. THE F146 READ (run 49627539360,
+15 min — the 200k flights are ~7x cheaper than the 1M ones): mixed-200k PASS, off 791.35 /
+on 115.88, ratio 0.146 = the era-best family read; ON p50 100.9 (TPS ~9.9 vs vanilla ~1.3),
+p90 143.2 / p99 327.7; the items PRESERVED (555636 stacks), the belts all ok, desync=0. THE GOAL
+MATH: p50 100.9 -> 50 = 2.02x to the 20-TPS bar; the p95<=5ms north star needs the tail collapse.
+
+THE F147 READ (run 49627545303, 17 min, jfr=true): ON 8882 / OFF 61204 samples, GC 0. THE 200K
+FAMILIES (docs/targets.md 2a): the Unsafe-serve pool 18.67% (the substrate spread over the
+serves), the walk 11.90% (productive, R3-closed), THE TRACKER FAMILY 11.76% callers = the
+BIGGEST NON-PRODUCTIVE BLOCK (the vanilla tail ~7.7% inside), itemTickFlush 5.77 (our flush
+prefix under tickBlockEntities 6.69 — the routing, NOT a new hot system), AABB 4.53,
+standMirror <=3.25, ttlCachedPath <=3.35, the startup noise 3.80 (bzip2/readFully/digest, not
+tick). OFF (the vanilla reference): AABB.intersects 20.04 dominates, SynchedEntityData 4.15,
+flushStep 2.09. THE RUNG CHOICE BY THE 200K NUMBERS: R6.1 phase-1.
+
+THE B81 RUNG — THE R6.1 PHASE-1 TRACKER-TAIL FORK: the design (addendum 109) forked the WHOLE
+phase; phase-1 forks ONLY the vanilla tail (moonrise$tick + sendChanges + the L70 recapture,
+~6-7% of the tick) — the serve machine (the quiet bitmap, the cached path, the fills, the fast
+exits, the native batch) stays serial: every single-thread assumption (the L182 tmTick
+snapshot, the per-pass memo, the reconcile block) untouched. THE SHAPE: the three site chains
+(arena sid / raw cacheArm m / raw plain none) wrapped in TPAR_N==0 (the verbatim inline body)
+/ else tparEnq (round-robin, zero contention, no allocation, the chunkStatus bit captured at
+the ENQUEUE instant — the chain never mutates chunk status, value-identical); the pass exits
+drain (the arena return + the raw loop end, BEFORE the finally's setIterating); the workers
+(driven by CE_TPAR env, 2..4, default unset = the exact pre-b81 shape) run the byte-exact
+chain transcription (tparChain) per item; the join merges the counters. A walk that THROWS
+mid-way never drains: the buffered tail = the serial-abort drop (the items after the throwing
+one) — counted tpDrop, the stale refs overwritten at the next pass head. THE BELT: tpar=enq/
+ran/drop/err + ok/BAD/off, BAD FATAL (the rinf= lesson). THE BATTERY: javac EXIT 0 (JDK 25
+--release 17, the recycled sandbox needed the Temurin 25 re-provision); TrackerParHarness ALL
+GREEN (A1 the exact-once oracle 250k x W{2,3,4} with the per-worker FIFO witness; A2 the drop
+path clean + the next pass fresh; A3 the capture truth table; A4 the env matrix 9 cases via
+the REAL compiled CeHooks.TPAR_CFG); bridge_resolve_b77 46/46 PASS; permethod_b76 407
+IDENTICAL / 3 CHANGED (stats() the tpar= line, newTrackerTick$ the site wraps + the drains,
+<clinit> the env parse — ALL ACCOUNTED) / 6 ADDED (the tpar machinery) / 0 REMOVED, JNI 27=27;
+the belt sims on the edited yml: b81 10/0 (NEW: the armed ok/BAD/off/missing matrix + the
+disarmed-skip + the placement proof) + b79 8/0 + b78 8/0 + b76 8/0 + b75 8/0 + b73 7/0 +
+b53 16/0 + b49 11/0 + b47 9/0 + b44 14/0 + b42 11/0 + b39 8/0; the BaselinePlugin p95 field
+compiles (row 13: the "p95" json field = the harness addition, the goal-gate read, the runtime
+untouched); YAML parse OK; cargo check skipped locally (no toolchain in the recycled sandbox —
+the Rust diff is EMPTY, the bridge probe carries the lib.rs consistency). THE DISPATCH: the
+push + parity fire; flights f148 (five-row, tpar=true) + f149 (mixed-200k, tpar=true, jfr=true)
+next on this main — the rung verdict reads p50/p95 + the belts + the items. EXPECTATIONS:
+tpar enq==ran on every ON leg (the active cohort drains), drop/err=0, the items PRESERVED,
+parity 12/12, the mixed-200k ON p50 moves down from 100.9 by ~4-6%; the five-row ratios stay
+in-band (the tracker fork touches the mobs/despawn rows' legs — the paired gate is the
+instrument). THE QUEUE NEXT: the 200k sub-caller profile read (the Unsafe-pool serve-floor
+squeezes), the te-read memo drop, R6.1 phase-2 (the serve fork) if the belts stay green,
+R6 core (the SHARED_RANDOM two-phase design — the multi-session ladder to 5 ms). THE DOCTRINE
+STANDS.

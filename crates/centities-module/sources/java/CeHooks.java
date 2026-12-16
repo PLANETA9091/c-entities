@@ -2625,6 +2625,11 @@ public final class CeHooks {
                 // state; the ok/BAD/off shape mirrors the flm= witness)
                 + " rinf=" + rinfFast + "/" + rinfSlow + "/" + rinfJudge + "/" + rinfBad
                 + (rinfLatchBad ? "/BAD" : (RINFLOOR_ON ? "/ok" : "/off"))
+                // b81: the R6.1 tracker-tail fork (enq/ran/drop/err + the
+                // state; BAD = a worker-side chain throw or a mid-walk abort
+                // drop — either must FAIL the flight, the rinf= lesson)
+                + " tpar=" + tpEnq + "/" + tpRan + "/" + tpDrop + "/" + tpErr
+                + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -19951,6 +19956,195 @@ public final class CeHooks {
         return sitDone;
     }
 
+    // ==================================================================
+    // b81 — R6.1 PHASE-1: the tracker-phase parallel vanilla tail.
+    // The 200k profile (f147, docs/targets.md 2a) prices the tracker
+    // family at 11.76% of the tick; the vanilla per-tracker tail inside
+    // it (moonrise$tick + sendChanges + the L70 recapture) is ~6-7%.
+    // THE DESIGN (addendum 109): the phase reads entity state read-only,
+    // writes the per-tracker state + the packet queues (the thread-safe
+    // sends) + the per-slot mirror counters; the RNG not touched; the
+    // packet ORDER per tick is the client-side nuance (not the world
+    // snapshot contract). Phase-1 forks ONLY the vanilla tail: the serve
+    // machine (the quiet bitmap, the cached path, the fills, the fast
+    // exits, the native batch) stays serial on the tick thread — every
+    // single-thread assumption (the L182 tmTick snapshot, the per-pass
+    // memo, the reconcile block) is untouched. The enqueue happens
+    // mid-walk (round-robin, zero contention, no allocation); the drain
+    // runs at the pass exits (the arena return and the raw loop end)
+    // BEFORE the finally's setIterating(false). A pass that THROWS
+    // mid-walk never drains: the buffered tail items are exactly the
+    // items serial would NOT have served (they sit after the throwing
+    // one) — the drop is the serial-abort semantics, counted in the
+    // belt; the stale refs are overwritten at the next pass head. The
+    // worker chain body is the byte-exact transcription of the three
+    // site chains (arena sid / raw cacheArm m / raw plain none)
+    // including the identity-guarded recapture. The chunkStatus bit is
+    // captured at the ENQUEUE instant — the serial body reads it after
+    // moonrise$tick, but nothing in the chain mutates chunk status, the
+    // same value. Gate: CE_TPAR env (unset/0 = the exact old shape,
+    // inert-by-content; 2..4 workers when set). The belt witness:
+    // tpar=enq/ran/drop/err + ok/BAD/off, FATAL on err/drop (a tail
+    // throw or a mid-walk abort must FAIL the flight, the rinf= lesson).
+    // ==================================================================
+
+    public static final int TPAR_CFG;
+    public static int TPAR_N = 0;                   // 0 = off, the exact old shape
+    private static final Object TPAR_LOCK = new Object[0];
+    private static Object[][] TPAR_BUF;             // per worker, stride 3: te, ent, chunk
+    private static int[][] TPAR_SID;                // per worker, stride 2: sid (-1 = no recapture), et bit
+    private static int[] TPAR_CNT;                  // per worker, the enqueue count of the CURRENT pass
+    private static Thread[] TPAR_W;                 // workers
+    private static Thread TPAR_TICK;                // the releasing (tick) thread
+    private static java.util.concurrent.atomic.AtomicInteger TPAR_DONE;
+    private static volatile Throwable TPAR_WORKER_ERR;
+    private static volatile boolean TPAR_SHUTDOWN;
+    private static int tparEnqCount;                // the current pass enqueue total
+
+    // cumulative belt counters (merged at every drain; drop = the
+    // serial-abort passes, err = the worker-side chain throws)
+    public static long tpEnq, tpRan, tpDrop, tpErr;
+
+    static {
+        int n = 0;
+        try {
+            String s = System.getenv("CE_TPAR");
+            if (s != null) {
+                n = Integer.parseInt(s.trim());
+                if (n < 0 || n > 4) n = 0;
+            }
+        } catch (Throwable t) {
+            n = 0;
+        }
+        TPAR_CFG = n;
+        TPAR_N = n;
+    }
+
+    private static void tparEnsure() {
+        if (TPAR_BUF != null) return;
+        synchronized (TPAR_LOCK) {
+            if (TPAR_BUF != null) return;
+            int n = TPAR_N;
+            if (n <= 0) return;
+            Object[][] bufs = new Object[n][];
+            int[][] sids = new int[n][];
+            int[] cnts = new int[n];
+            Thread[] ws = new Thread[n];
+            TPAR_DONE = new java.util.concurrent.atomic.AtomicInteger(0);
+            TPAR_TICK = Thread.currentThread();
+            for (int w = 0; w < n; w++) {
+                final int ww = w;
+                final int cap = 65536; // items per worker, grown on demand
+                bufs[w] = new Object[cap * 3];
+                sids[w] = new int[cap * 2];
+                ws[w] = new Thread(() -> tparWorkerLoop(ww), "ce-tpar-w" + w);
+                ws[w].setDaemon(true);
+                ws[w].start();
+            }
+            TPAR_BUF = bufs;
+            TPAR_SID = sids;
+            TPAR_CNT = cnts;
+            TPAR_W = ws;
+        }
+    }
+
+    private static void tparWorkerLoop(int w) {
+        while (!TPAR_SHUTDOWN) {
+            java.util.concurrent.locks.LockSupport.park();
+            if (TPAR_SHUTDOWN) return;
+            Object[] b = TPAR_BUF[w];
+            int[] si = TPAR_SID[w];
+            int n = TPAR_CNT[w];
+            Throwable err = null;
+            for (int i = 0; i < n; i++) {
+                try {
+                    tparChain(b[i * 3],
+                            (net.minecraft.world.entity.Entity) b[i * 3 + 1],
+                            b[i * 3 + 2], si[i * 2], si[i * 2 + 1] != 0);
+                } catch (Throwable t) {
+                    if (err == null) err = t; // the first throw is the witness
+                }
+            }
+            if (err != null && TPAR_WORKER_ERR == null) TPAR_WORKER_ERR = err;
+            if (TPAR_DONE.incrementAndGet() == TPAR_W.length
+                    && TPAR_TICK != null) {
+                java.util.concurrent.locks.LockSupport.unpark(TPAR_TICK);
+            }
+        }
+    }
+
+    /** The byte-exact vanilla-tail chain, worker-side: moonrise$tick,
+     *  the sendChanges iff hasPlayers() OR entity-ticking chunk — NO
+     *  negation (the first weave shipped inverted and was fixed), then
+     *  the L70 recapture when the site owns a slot (sid >= 0). */
+    private static void tparChain(Object te, net.minecraft.world.entity.Entity ent,
+                                  Object chunk, int sid, boolean et) {
+        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+        if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                .moonrise$hasPlayers() || et) {
+            ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                    .sendChanges();
+        }
+        if (sid >= 0) {
+            long[] flc = TT_FLAT;
+            Object[] rfc = TT_REF;
+            if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                Object se2 = U.getObject(te, O_TE_SE);
+                if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                    flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                }
+            }
+        }
+    }
+
+    /** The mid-walk enqueue (tick thread only, the sites guard TPAR_N). */
+    private static void tparEnq(Object te, net.minecraft.world.entity.Entity ent,
+                                Object chunk, int sid, boolean et) {
+        tparEnsure();
+        int w = tparEnqCount % TPAR_N;
+        int i = TPAR_CNT[w];
+        if ((i + 1) * 3 > TPAR_BUF[w].length) {
+            Object[] nb = new Object[TPAR_BUF[w].length * 2];
+            System.arraycopy(TPAR_BUF[w], 0, nb, 0, TPAR_BUF[w].length);
+            TPAR_BUF[w] = nb;
+            int[] ns = new int[TPAR_SID[w].length * 2];
+            System.arraycopy(TPAR_SID[w], 0, ns, 0, TPAR_SID[w].length);
+            TPAR_SID[w] = ns;
+        }
+        TPAR_BUF[w][i * 3] = te;
+        TPAR_BUF[w][i * 3 + 1] = ent;
+        TPAR_BUF[w][i * 3 + 2] = chunk;
+        TPAR_SID[w][i * 2] = sid;
+        TPAR_SID[w][i * 2 + 1] = et ? 1 : 0;
+        TPAR_CNT[w] = i + 1;
+        tparEnqCount++;
+    }
+
+    /** The pass-exit drain: release, join, merge the counters, reset.
+     *  Runs on the tick thread; the workers only run between the release
+     *  and the join (no overlap — the next pass enqueues after the join
+     *  on the same thread). */
+    private static void tparDrain() {
+        if (tparEnqCount == 0) return;
+        int n = TPAR_N;
+        tpEnq += tparEnqCount;
+        TPAR_DONE.set(0);
+        TPAR_WORKER_ERR = null;
+        for (int w = 0; w < n; w++) {
+            java.util.concurrent.locks.LockSupport.unpark(TPAR_W[w]);
+        }
+        while (TPAR_DONE.get() < n) {
+            java.util.concurrent.locks.LockSupport.parkNanos(TPAR_TICK, 200_000L);
+        }
+        for (int w = 0; w < n; w++) {
+            tpRan += TPAR_CNT[w];
+            TPAR_CNT[w] = 0;
+        }
+        if (TPAR_WORKER_ERR != null) tpErr++;
+        tparEnqCount = 0;
+    }
+
     /** Replacement body of ChunkMap.newTrackerTick() — the byte-exact
      *  vanilla loop (javap-anchored) with the L30 fused fast path and the
      *  L63b cached fast path (fill = the L30 probe; hit = the cache). */
@@ -20465,32 +20659,45 @@ public final class CeHooks {
                         }
                         continue;
                     }
-                    ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                            .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
-                    // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
-                    // entity's chunk is entity-ticking — NO negation.
-                    if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                            .moonrise$hasPlayers()
-                            || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                                    .moonrise$getChunkStatus()
-                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
-                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
-                                .sendChanges();
-                    }
-                    // L70: the decline tick ran the REAL sendChanges (its own
-                    // tickCount++ inside) — re-capture so the mirror never
-                    // forks from the real counter while armed.
-                    long[] flc = TT_FLAT;
-                    Object[] rfc = TT_REF;
-                    if (flc != null && rfc != null && rfc[sid * 5] == te) {
-                        Object se2 = U.getObject(te, O_TE_SE);
-                        if (se2 instanceof net.minecraft.server.level.ServerEntity) {
-                            flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                    if (TPAR_N == 0) {
+                        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                        // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
+                        // entity's chunk is entity-ticking — NO negation.
+                        if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                .moonrise$hasPlayers()
+                                || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                        .moonrise$getChunkStatus()
+                                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                            ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                    .sendChanges();
                         }
+                        // L70: the decline tick ran the REAL sendChanges (its own
+                        // tickCount++ inside) — re-capture so the mirror never
+                        // forks from the real counter while armed.
+                        long[] flc = TT_FLAT;
+                        Object[] rfc = TT_REF;
+                        if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                            Object se2 = U.getObject(te, O_TE_SE);
+                            if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                                flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                            }
+                        }
+                    } else {
+                        // b81: the fork — the chain runs at the drain (the
+                        // chunkStatus bit is captured at the ENQUEUE instant:
+                        // the serial body reads it after moonrise$tick, but
+                        // nothing in the chain mutates chunk status, the
+                        // same value); the recapture rides sid in the worker.
+                        tparEnq(te, ent, chunk, sid,
+                                ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                        .moonrise$getChunkStatus()
+                                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
                     }
                         } // s
                     } while (wb != 0);
                 }
+                if (TPAR_N != 0) tparDrain(); // b81: the arena-exit drain
                 ttlArena++;
                 return; // the arena pass replaced the raw loop (finally runs)
             }
@@ -20711,34 +20918,42 @@ public final class CeHooks {
                         }
                         continue;
                     }
-                    ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                            .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
-                    // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
-                    // entity's chunk is entity-ticking — NO negation (the
-                    // first weave shipped with an inverted !hasPlayers();
-                    // players tracking an entity in a non-entity-ticking
-                    // chunk would have missed every update).
-                    if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                            .moonrise$hasPlayers()
-                            || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                                    .moonrise$getChunkStatus()
-                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
-                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
-                                .sendChanges();
-                    }
-                    // L70: the decline tick ran the REAL sendChanges (its own
-                    // tickCount++ inside — the L26 fast exit or the vanilla
-                    // body) — re-capture so the mirror never forks from the
-                    // real counter while armed. Skipped when disarmed (the
-                    // real field is the truth there; the re-arm transition
-                    // walk re-captures everything).
-                    long[] flc = TT_FLAT;
-                    Object[] rfc = TT_REF;
-                    if (flc != null && rfc != null && rfc[m * 5] == te) {
-                        Object se2 = U.getObject(te, O_TE_SE);
-                        if (se2 instanceof net.minecraft.server.level.ServerEntity) {
-                            flc[m * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                    if (TPAR_N == 0) {
+                        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                        // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
+                        // entity's chunk is entity-ticking — NO negation (the
+                        // first weave shipped with an inverted !hasPlayers();
+                        // players tracking an entity in a non-entity-ticking
+                        // chunk would have missed every update).
+                        if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                .moonrise$hasPlayers()
+                                || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                        .moonrise$getChunkStatus()
+                                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                            ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                    .sendChanges();
                         }
+                        // L70: the decline tick ran the REAL sendChanges (its own
+                        // tickCount++ inside — the L26 fast exit or the vanilla
+                        // body) — re-capture so the mirror never forks from the
+                        // real counter while armed. Skipped when disarmed (the
+                        // real field is the truth there; the re-arm transition
+                        // walk re-captures everything).
+                        long[] flc = TT_FLAT;
+                        Object[] rfc = TT_REF;
+                        if (flc != null && rfc != null && rfc[m * 5] == te) {
+                            Object se2 = U.getObject(te, O_TE_SE);
+                            if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                                flc[m * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                            }
+                        }
+                    } else {
+                        // b81: the fork — the recapture rides m in the worker.
+                        tparEnq(te, ent, chunk, m,
+                                ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                        .moonrise$getChunkStatus()
+                                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
                     }
                     continue;
                 }
@@ -20748,23 +20963,42 @@ public final class CeHooks {
                     ttlFuse++;
                     continue;
                 }
-                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                        .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
-                // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
-                // entity's chunk is entity-ticking — NO negation (the first
-                // weave shipped with an inverted !hasPlayers(); players
-                // tracking an entity in a non-entity-ticking chunk would
-                // have missed every update).
-                if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                        .moonrise$hasPlayers()
-                        || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                                .moonrise$getChunkStatus()
-                                .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
-                    ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
-                            .sendChanges();
+                if (TPAR_N == 0) {
+                    ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                            .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                    // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
+                    // entity's chunk is entity-ticking — NO negation (the first
+                    // weave shipped with an inverted !hasPlayers(); players
+                    // tracking an entity in a non-entity-ticking chunk would
+                    // have missed every update).
+                    if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                            .moonrise$hasPlayers()
+                            || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                    .moonrise$getChunkStatus()
+                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                .sendChanges();
+                    }
+                } else {
+                    // b81: the fork — the raw plain site owns no recapture.
+                    tparEnq(te, ent, chunk, -1,
+                            ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                    .moonrise$getChunkStatus()
+                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
                 }
             }
+            if (TPAR_N != 0) tparDrain(); // b81: the raw-exit drain
         } finally {
+            if (TPAR_N > 0 && TPAR_CNT != null && tparEnqCount > 0) {
+                // b81: the pass aborted mid-walk (an exception propagates):
+                // the buffered tail items are the serial-abort drop — the
+                // items serial would NOT have served (they sit after the
+                // throwing one). Count and drop; the workers were never
+                // released; the stale refs are overwritten at the next pass.
+                tpDrop += tparEnqCount;
+                for (int w = 0; w < TPAR_N; w++) TPAR_CNT[w] = 0;
+                tparEnqCount = 0;
+            }
             setIterating(cmObj, false);
         }
     }
