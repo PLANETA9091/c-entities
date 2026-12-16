@@ -8052,11 +8052,21 @@ public final class CeHooks {
             return null;
         }
         int wid = WV_WALK_WID;
+        // b87 THE LIST DIET: when the quiet body is NOT the walk's (the quiet
+        // pass owns it — the sweep arm or its quietPass fallback), the kind-3
+        // (quiet) rows OMIT from the dense list: the walk never visits them,
+        // the served sequence stays slot-ordered, the output is bit-identical
+        // (the omitted bodies run in the quiet pass in slot order). The fuse
+        // shape (CE_QUIET_FUSE on) keeps the visits — the walk's fused arm IS
+        // the quiet body there. The TLO dump ticks (the parity probes) run
+        // the FULL list: the dual-hash witness hashes the exact pre-b87
+        // sequence against the raw walk.
+        final int diet = (phDumpTickNow() || CE_QUIET_FUSE) ? 0 : 1;
         int rc = nativeWalkPrep(wid, TL_MIRROR_ALIVE, TL_MIRROR_IDS, verd,
                 WV_BELT[wid], WV_BELT_N[wid],
                 WORLD_REV, MODE_EPOCH,
                 WV_STAMP_REV[wid], WV_STAMP_EPOCH[wid], WV_QUIET_REV[wid],
-                WV_OVF[wid], WV_LIST, WV_PREP_OUT);
+                WV_OVF[wid], WV_LIST, WV_PREP_OUT, diet);
         if (rc == 0) {
             WV_BELT_N[wid] = 0;
             WV_OVF[wid] = 0;
@@ -8070,11 +8080,14 @@ public final class CeHooks {
 
     /** B21 native: the walk-verdict precompute (see itemcore::n_prep).
      *  b37 phase B: + list/out — the compact walk list + the out word
-     *  (out[0] = the list length, -1 = vetoed), the SAME crossing. */
+     *  (out[0] = the list length, -1 = vetoed), the SAME crossing.
+     *  b87: + diet — 0 emits every live slot (the exact pre-b87 shape),
+     *  1 omits the kind-3 (quiet) rows from the list (the quiet pass owns
+     *  their bodies; the served sequence stays slot-ordered). */
     private static native int nativeWalkPrep(
             int wid, long[] alive, int[] ids, int[] verd, int[] belt, int beltN,
             int curRev, int curEpoch, int stampRev, int stampEpoch,
-            int quietRev, int ovf, int[] list, int[] out);
+            int quietRev, int ovf, int[] list, int[] out, int diet);
 
     // Per-section revision stamps: the flush drain stamps every invalidated
     // section with the post-bump WORLD_REV. A rest item whose environment

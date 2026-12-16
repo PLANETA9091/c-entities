@@ -2342,11 +2342,12 @@ pub extern "system" fn n_prep(
     ovf: i32,
     list: jni::jintArray,
     out: jni::jintArray,
+    diet: i32,
 ) -> i32 {
     let _site_guard = centities_core::SiteGuard::enter(21);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors the
     // vtable pattern proven in lib.rs.
-    unsafe { n_prep_impl(env, wid, alive, ids, verd, belt, belt_n, cur_rev, cur_epoch, stamp_rev, stamp_epoch, quiet_rev, ovf, list, out) }
+    unsafe { n_prep_impl(env, wid, alive, ids, verd, belt, belt_n, cur_rev, cur_epoch, stamp_rev, stamp_epoch, quiet_rev, ovf, list, out, diet) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2366,6 +2367,7 @@ unsafe fn n_prep_impl(
     ovf: i32,
     list: jni::jintArray,
     out: jni::jintArray,
+    diet: i32,
 ) -> i32 {
     if wid < 0 || wid >= 8 || alive.is_null() || ids.is_null() || verd.is_null()
         || list.is_null() || out.is_null()
@@ -2547,7 +2549,7 @@ unsafe fn n_prep_impl(
         let mut out0: i32 = -1;
         {
             lbuf.clear();
-            wlist_build_into(&wbuf, &vbuf, &mut lbuf);
+            wlist_build_into(&wbuf, &vbuf, &mut lbuf, diet != 0);
             let list_n = lbuf.len();
             let llen = ((*vt).GetArrayLength)(raw, list) as usize;
             if llen >= list_n {
@@ -2578,7 +2580,15 @@ unsafe fn n_prep_impl(
 /// scratch (no per-walk allocation). Slots at/after `verd.len()` never
 /// emit (the production invariant: the alive tail beyond the mirror bound
 /// is zero; the guard makes the builder robust to junk words anyway).
-pub fn wlist_build_into(words: &[i64], verd: &[i32], dst: &mut Vec<i32>) {
+pub fn wlist_build_into(words: &[i64], verd: &[i32], dst: &mut Vec<i32>, diet: bool) {
+    // b87 THE LIST DIET: when diet is set (Java passes !CE_QUIET_FUSE — the
+    // quiet body is owned by the quiet pass, so the walk's quiet visit is a
+    // pure skip), the kind-3 (quiet) rows OMIT from the list: the walk never
+    // visits them. The omitted rows' bodies run in the quiet pass (the sweep
+    // off-thread in slot order, or its quietPass fallback at the flush) — the
+    // served (kind 0/1/2) sequence stays slot-ordered, so the tick-order
+    // output is bit-identical. diet=false (the fuse shape, the TLO dump
+    // ticks) emits EVERY live slot — the exact pre-b87 shape.
     dst.clear();
     'outer: for (wi, &w0) in words.iter().enumerate() {
         let mut word = w0 as u64;
@@ -2589,7 +2599,11 @@ pub fn wlist_build_into(words: &[i64], verd: &[i32], dst: &mut Vec<i32>) {
             if p >= verd.len() {
                 break 'outer;
             }
-            dst.push(((p as i32) << 2) | (verd[p] & 3));
+            let k = verd[p] & 3;
+            if diet && k == 3 {
+                continue;
+            }
+            dst.push(((p as i32) << 2) | k);
         }
     }
 }
@@ -4115,7 +4129,10 @@ mod b37_tests {
     /// 20000 randomized vectors (the b32 twin shape): the builder and the
     /// transcription must produce the IDENTICAL packed list on every
     /// vector — empty words, full words, dead slots, unaligned bounds,
-    /// junk words beyond the bound, all four kinds.
+    /// junk words beyond the bound, all four kinds. BOTH diet shapes: the
+    /// full shape agrees with the reference verbatim; the diet shape
+    /// agrees with the reference MINUS the kind-3 rows (the b87 diet —
+    /// the omitted rows' bodies ride the quiet pass).
     #[test]
     fn b37_wlist_twin_20000_vectors() {
         let mut s: u64 = 0x243F6A8885A308D3;
@@ -4149,9 +4166,20 @@ mod b37_tests {
             }
             let verd: Vec<i32> = (0..bound).map(|_| (nxt() & 3) as i32).collect();
             let mut a = Vec::new();
-            wlist_build_into(&words, &verd, &mut a);
+            wlist_build_into(&words, &verd, &mut a, false);
             let b = wlist_reference(&words, &verd);
             assert_eq!(a, b, "wlist twin (bound={bound}, junk={junk})");
+            // the b87 diet: the same vector through the diet shape — the
+            // served sequence == the reference minus the kind-3 rows, in
+            // slot order
+            let mut a_diet = Vec::new();
+            wlist_build_into(&words, &verd, &mut a_diet, true);
+            let b_diet: Vec<i32> = b
+                .iter()
+                .copied()
+                .filter(|packed| packed & 3 != 3)
+                .collect();
+            assert_eq!(a_diet, b_diet, "wlist diet twin (bound={bound}, junk={junk})");
         }
     }
 
@@ -4162,23 +4190,34 @@ mod b37_tests {
     fn b37_wlist_edges() {
         let mut dst = Vec::new();
         // the empty roster: no live slots -> the empty list
-        wlist_build_into(&[0, 0, 0], &[0; 192], &mut dst);
+        wlist_build_into(&[0, 0, 0], &[0; 192], &mut dst, false);
         assert!(dst.is_empty());
-        // one live slot at 5 with kind 3: the packed word 5<<2|3 = 23
-        wlist_build_into(&[1 << 5], &[0, 3, 1, 2, 0, 3], &mut dst);
+        wlist_build_into(&[0, 0, 0], &[0; 192], &mut dst, true);
+        assert!(dst.is_empty());
+        // one live slot at 5 with kind 3: the packed word 5<<2|3 = 23;
+        // the diet omits it (the quiet row), the full shape keeps it
+        wlist_build_into(&[1 << 5], &[0, 3, 1, 2, 0, 3], &mut dst, false);
         assert_eq!(dst, vec![23]);
+        wlist_build_into(&[1 << 5], &[0, 3, 1, 2, 0, 3], &mut dst, true);
+        assert!(dst.is_empty());
+        // the diet keeps the served rows verbatim (kind 0/1/2)
+        wlist_build_into(&[1 << 5], &[0, 0, 1, 2, 0, 1], &mut dst, true);
+        assert_eq!(dst, vec![20]);
         // the word-aligned bound (64): the tail mask must not fire
         let words = [!0i64, 0];
         let verd: Vec<i32> = (0..128).map(|i| (i & 3) as i32).collect();
-        wlist_build_into(&words, &verd, &mut dst);
+        wlist_build_into(&words, &verd, &mut dst, false);
         assert_eq!(dst.len(), 64);
         assert_eq!(dst[0], (0 << 2) | 0);
         assert_eq!(dst[63], (63 << 2) | 3);
+        wlist_build_into(&words, &verd, &mut dst, true);
+        assert_eq!(dst.len(), 48);
+        assert_eq!(dst[0], (0 << 2) | 0);
         // the junk word beyond the bound never emits
-        wlist_build_into(&[1, 1], &[0; 64], &mut dst);
+        wlist_build_into(&[1, 1], &[0; 64], &mut dst, false);
         assert_eq!(dst, vec![0]);
         // the density: the dead slots between the live ones skip
-        wlist_build_into(&[(1 << 1) | (1 << 40)], &[0; 64], &mut dst);
+        wlist_build_into(&[(1 << 1) | (1 << 40)], &[0; 64], &mut dst, false);
         assert_eq!(dst, vec![(1 << 2), (40 << 2)]);
     }
 }
