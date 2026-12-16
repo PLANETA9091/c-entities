@@ -11213,3 +11213,55 @@ the f147 200k profile, the tracker family now closed as parallel-hostile): the s
 squeezes (the Unsafe pool 18.67% — needs the per-caller sub-read), the te-read memo drop
 (ttlCachedPath <=3.35%), the standMirror squeeze (<=3.25%), the R6 core (the SHARED_RANDOM
 two-phase design — the multi-session ladder to the 5-ms north star). THE DOCTRINE STANDS.
+
+## addendum 114 — THE 2026-12-17 SESSION: THE WINDOW PROFILE, THE GOAL AMENDMENT, b83+b87 LANDED, THE ERA-BEST RATIO (the no-cron session, 5 consults)
+
+THE WINDOW PROFILE (the methodology fix, targets.md 2c): the f147 shares were FILL-PHASE-BIASED —
+the jfr recorded the whole flight (startup + fill 400 ticks with the spawn/merge storms + the
+measure window); the honest steady-state read = the LAST-40s slice (2727/8882 samples): tracker
+phase 31.54 (newTrackerTick$ 19.88 self 39%+getObject 26%+the vanilla tail ~10%, updatePlayerSkip
+7.92 getDouble 78% over ~44.5k calls/tick, trackerDispatch 3.74), walk 19.73 (self-leaf 94%), stand
+Mirror 6.67, ttlCachedPath 5.39, AABB 3.96, NBT-autosave-class 1.50, itemTickFlush 0.55 (the 2a 8.67
+was fill-biased). THE RUNG LIST RE-RANKED by the window (targets.md 2c: b82 the dense walk consult,
+b83 the guard cache, b84 the stand memo, b85 the ttl memo, b86 the tracker quiet-map).
+
+THE GOAL AMENDMENT (the user, 2026-12-17): "9тпс не играбельно, надо 20тпс и норм мспт (супер
+комфортный)" — the finish = mixed-200k ON >=20 TPS (p50 <=50ms) AND p95 <=50ms (the tail inside
+the 20-TPS budget); the p95<=5ms north star stays DOCUMENTED (the vanilla floor ~19ms > 5ms per
+the addendum-66 verdict). targets.md section 0a.
+
+THE CONSULT WHOLE (5 flights, mixed-200k, the paired gate margin 1.05):
+- b82a wvList-only (49872949426): PASS, on p50 104.04 vs 100.9 = +3.1% — the dense list WITHOUT the
+  sweep is a REGRESSION at 200k (the list emits ~125.8k rows/pass — the build+JNI copy costs more
+  than the scan saves; wl= counts only ~31.1k SERVED rows). отброшено-with-the-number.
+- b82b the full shipped stack qSweep+wvList+tbBatch (49873720164): PASS, on p50 102.97 (noise-band),
+  the TAIL COLLAPSED: p90 129.75 (-9.4% from 143.2), p99 275.09 (-16% from 327.7), max 334.85; the
+  sweep ran (qs=15.56M); the items PRESERVED. The shipped stack = the tail win at the neutral median.
+- b83 the player-position cache in updatePlayerSkip (49875724042): PASS, on p50 108.2 — the regime
+  shifted (off 635.6 -> 742.4, +14.4% between flights; the noise band ±5ms eats the -1.5-2.5ms
+  rung); parity 12/12 GREEN on the b83 head; TskCacheHarness ALL GREEN (A1 the 250k exactness
+  oracle, 0 drift; A2 the move license — the javap pins: Vec3 fields final, setPosRaw replaces the
+  Vec3 object bc 104-115; A3 the eviction; A4 the TPAR gate). kept-in-noise (the shipped jar, the
+  zero-cost surface: permethod 415 IDENTICAL / 2 CHANGED accounted / 0 ADDED / 0 REMOVED).
+- b87 THE LIST DIET (49881472107 cancelled + 49883353771 the thrashed read + 49890727758 the clean
+  re-flight): the FIRST PARITY RED NAMED THE WIRE-GAP — the Java native declaration grew the diet
+  arg but the RegisterNatives descriptor string in lib.rs did NOT: 'register_natives failed rc=-1 /
+  arm: bridge setup failed - staying vanilla' — the whole bridge disarmed (THE LESSON: the native
+  signature moves BOTH halves — the Java declaration AND the lib.rs descriptor string — in the same
+  commit; the permethod JNI-WIRE guard watches only the Java half). THE FIX (17be15a) + parity 12/12
+  GREEN. THE CLEAN READ: off 799.59 / on 107.60 / RATIO 0.135 = THE ERA-BEST (the band 0.146-0.177),
+  ON p50 101.7 / p90 132.6 / p95 168.1 / p99 302.5; the diet witness: wvl=125.8k -> 82.5k rows/pass
+  (~43k quiet rows omit; the omitted bodies ride the sweep/quietPass in slot order — bit-identical,
+  the TLO dump ticks run the full list); desync=0, the items PRESERVED (99673 stacks / 140120 mass).
+- THE WORLD INTEGRITY held on every leg of every flight (desync=0, the belts flm/tsk/rinf/csm ok).
+
+THE HONEST MATH AT THE GOAL SCALE: the ON p50 stands ~100-105ms (TPS ~9.5-10) across 6 flights of
+three shapes — the single-threaded ladder (b82-b87) moved the paired RATIO to the era-best and the
+tail (p99 -16%, p95 265->168), but the MEDIAN walls stand: the tracker pass ~20ms (163k trackers/
+tick, the b86 quiet-map = the next rung, -6-8ms), the walk serve bodies ~15ms (productive), the
+guard ~6ms (post-b83), the vanilla floor ~19ms (the addendum-66 wall), the misc hooks ~10ms. THE
+MODULE-SIDE SINGLE-THREAD ENDPOINT ~80-85ms (~12 TPS). THE 20-TPS BAR NEEDS THE R6 CORE (the
+multi-session two-phase parallel tick — the SHARED_RANDOM census design, the ladder to the north
+star): a multi-session build, the harness-first discipline. THE QUEUE: b86 (the tracker quiet-map,
+-6-8ms), b85 (the ttlCachedPath getByte micro-census, -2-3ms), b84 (the standMirror micro, -1-2ms),
+then the R6 core ladder. THE DOCTRINE STANDS.
