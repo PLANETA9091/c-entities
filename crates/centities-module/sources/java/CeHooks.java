@@ -17719,6 +17719,49 @@ public final class CeHooks {
     /** updatePlayer EarlyReturnGuard: (TrackedEntity this, ServerPlayer p)Z.
      *  TRUE = the vanilla body is exchangeable with nothing (the proven
      *  no-op); FALSE = the byte-exact vanilla body runs untouched. */
+    // ==================================================================
+    // b83 — THE PLAYER-POSITION CACHE in the guard. The guard reads the
+    // player's position Vec3 + x/z PER CALL (~44.5k calls/tick at the 200k
+    // goal scale; the f147 window census: updatePlayerSkip 7.92% of the
+    // window, the getDouble leaves 78% of the site). The player set per
+    // tick is tiny (the bench bot = 1, vanilla servers ~ the nearby-player
+    // roster), so the player x/z ride an identity-keyed cache instead of
+    // two Unsafe getDouble reads per call.
+    //
+    // THE EXACTNESS LICENSE (javap-pinned against the REAL paper-26.3
+    // jar, the b81 A5 precedent):
+    //   * net/minecraft/world/phys/Vec3: `public final double x, y, z` —
+    //     the fields are FINAL, the object is immutable;
+    //   * Entity.setPosRaw(DDDZ): the same-value early-out (bc 59-92) keeps
+    //     the OLD Vec3 object ONLY when x/y/z all compare equal; any real
+    //     move allocates a FRESH Vec3 (bc 104-115: `new Vec3(DDD)` +
+    //     `putfield position`) — the position field is REPLACED, never
+    //     mutated in place.
+    //   Therefore reference equality (the cached posRef == the live field
+    //   read THIS call) implies value equality: a moved player always
+    //   yields a new Vec3 and a cache refresh. No epochs, no stamps — the
+    //   license is structural. The entity side (pe) is read live per call
+    //   (every tracker has its own entity; a per-entity cache is an
+    //   allocation explosion).
+    //
+    // THE THREAD LICENSE: the cache is tick-thread-only state. The guard
+    // runs on the server thread in the shipped shape; the b81 tpar fork
+    // (CE_TPAR, input-gated, default inert) would route worker-thread
+    // calls through the same body — the cache consult is gated on
+    // TPAR_N == 0 (the live field, order-safe vs the <clinit> assignment),
+    // so an ARMED fork takes the exact pre-b83 full-read shape (the A4
+    // env-matrix precedent) and the cache arrays are never touched cross-
+    // thread. A live-field gate costs one static int read per call.
+    // ==================================================================
+    private static final int TSK_PC_N = 16;          // power of two
+    private static final int TSK_PC_MASK = TSK_PC_N - 1;
+    private static final Object[] TSK_PC_P = new Object[TSK_PC_N];
+    private static final Object[] TSK_PC_REF = new Object[TSK_PC_N];
+    private static final double[] TSK_PC_X = new double[TSK_PC_N];
+    private static final double[] TSK_PC_Z = new double[TSK_PC_N];
+    private static int TSK_PC_ROBIN = 0;
+    static long tskCacheHit = 0, tskCacheFill = 0;   // the harness witnesses
+
     public static boolean updatePlayerSkip(Object te, Object player) {
         tskVanilla++;
         if (!TSK_ON || tskLatchBad || !TSK_HANDLES_OK) return false;
@@ -17728,8 +17771,40 @@ public final class CeHooks {
             Object pe = U.getObject(e, O_ENT_POS);
             Object pp = U.getObject(player, O_ENT_POS);
             if (pe == null || pp == null) return false;
-            double dx = U.getDouble(pp, O_V3_X) - U.getDouble(pe, O_V3_X);
-            double dz = U.getDouble(pp, O_V3_Z) - U.getDouble(pe, O_V3_Z);
+            double px, pz;
+            if (TPAR_N == 0) {
+                // b83: the identity-keyed player cache (the exactness
+                // license above). A player-identity hit with the LIVE
+                // posRef matching uses the cached x/z; a ref mismatch
+                // (the player moved: a fresh Vec3 per the setPosRaw pin)
+                // refreshes the SAME slot; an unknown player takes the
+                // next robin slot. The pe/x/z reads stay live per call.
+                int hit = -1;
+                for (int ci = 0; ci < TSK_PC_N; ci++) {
+                    if (TSK_PC_P[ci] == player) { hit = ci; break; }
+                }
+                if (hit >= 0 && TSK_PC_REF[hit] == pp) {
+                    px = TSK_PC_X[hit];
+                    pz = TSK_PC_Z[hit];
+                    tskCacheHit++;
+                } else {
+                    px = U.getDouble(pp, O_V3_X);
+                    pz = U.getDouble(pp, O_V3_Z);
+                    if (hit < 0) {
+                        hit = (TSK_PC_ROBIN++) & TSK_PC_MASK;
+                        TSK_PC_P[hit] = player;
+                    }
+                    TSK_PC_REF[hit] = pp;
+                    TSK_PC_X[hit] = px;
+                    TSK_PC_Z[hit] = pz;
+                    tskCacheFill++;
+                }
+            } else {
+                px = U.getDouble(pp, O_V3_X);
+                pz = U.getDouble(pp, O_V3_Z);
+            }
+            double dx = px - U.getDouble(pe, O_V3_X);
+            double dz = pz - U.getDouble(pe, O_V3_Z);
             double d2 = dx * dx + dz * dz;
             int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
                     .getSendViewDistance((net.minecraft.server.level.ServerPlayer) player);
