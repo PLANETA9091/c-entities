@@ -2630,6 +2630,7 @@ public final class CeHooks {
                 // drop — either must FAIL the flight, the rinf= lesson)
                 + " tpar=" + tpEnq + "/" + tpRan + "/" + tpDrop + "/" + tpErr
                 + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
+                + " tperr=" + (tpErrText.isEmpty() ? "-" : tpErrText)
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
                 + " ttl=" + ttlCalls + "/" + ttlFuse + "/" + ttlFuseChecks + "/" + (TTL_ON ? 1 : 0)
@@ -20005,6 +20006,12 @@ public final class CeHooks {
     // serial-abort passes, err = the worker-side chain throws)
     public static long tpEnq, tpRan, tpDrop, tpErr;
 
+    // b81b: the FIRST worker-chain throwable, rendered single-line
+    // (class + message + the top 4 frames) — the log-echo diagnostic
+    // (the b80b lesson: the read must be a cheap log read, not an
+    // artifact download). Empty = no throw.
+    public static volatile String tpErrText = "";
+
     static {
         int n = 0;
         try {
@@ -20062,7 +20069,29 @@ public final class CeHooks {
                             (net.minecraft.world.entity.Entity) b[i * 3 + 1],
                             b[i * 3 + 2], si[i * 2], si[i * 2 + 1] != 0);
                 } catch (Throwable t) {
-                    if (err == null) err = t; // the first throw is the witness
+                    if (err == null) { // the first throw is the witness
+                        err = t;
+                        if (tpErrText.isEmpty()) {
+                            StackTraceElement[] st = t.getStackTrace();
+                            StringBuilder sb = new StringBuilder(256);
+                            sb.append(t.getClass().getName());
+                            String msg = t.getMessage();
+                            if (msg != null) {
+                                sb.append("(").append(
+                                        msg.replace(' ', '_'));
+                            }
+                            sb.append(":");
+                            for (int k = 0; k < st.length && k < 4; k++) {
+                                sb.append(k == 0 ? " " : "|")
+                                        .append(st[k].getClassName())
+                                        .append('.')
+                                        .append(st[k].getMethodName())
+                                        .append(':')
+                                        .append(st[k].getLineNumber());
+                            }
+                            tpErrText = sb.toString();
+                        }
+                    }
                 }
             }
             if (err != null && TPAR_WORKER_ERR == null) TPAR_WORKER_ERR = err;
