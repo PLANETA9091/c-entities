@@ -5431,9 +5431,11 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
         itemcore::n_item_tick as *const c_void
     );
     // B21: the kernel verdict walk — the walk-verdict precompute (doc 66).
+    // b87: + the trailing I — the diet flag (0 = every live slot, the exact
+    // pre-b87 shape; 1 = the kind-3 quiet rows omit from the list).
     push!(
         "nativeWalkPrep",
-        "(I[J[I[I[IIIIIIII[I[I)I",
+        "(I[J[I[I[IIIIIIII[I[II)I",
         itemcore::n_prep as *const c_void
     );
     // WAVE15.1 (b32): the native quiet sweep — quietPass's body off the
