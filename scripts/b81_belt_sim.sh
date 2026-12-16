@@ -55,15 +55,15 @@ mklog() { # $1 = the hooks@ tail line; $2 = fixture tag; echoes the path
   echo "$WORK/log_$2"
 }
 
-L_OK=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok flm=9100/8/2/0/ok tsk=512000/240000/0/ok rinf=850000/100/207/0/ok tpar=163000/163000/0/0/ok' a)
-L_BADERR=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=163000/162997/0/3/BAD' b)
-L_BADDROP=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=163000/150000/12997/0/BAD' d)
-L_OFF=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=0/0/0/0/off' c)
+L_OK=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok flm=9100/8/2/0/ok tsk=512000/240000/0/ok rinf=850000/100/207/0/ok tpar=163000/163000/900/0/0/ok' a)
+L_BADERR=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=163000/162997/0/0/3/BAD' b)
+L_BADDROP=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=163000/150000/0/12997/0/BAD' d)
+L_OFF=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=0/0/0/0/0/off' c)
 L_MISS=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok' m)
 L_JUNK=$(mklog 'hooks@ t=900 active=true desync=0 csm=8500/12/2/0/ok tsk=1/2/0/ok rinf=1/2/0/0/ok tpar=abc' j)
 
 run_case "tpar= armed ok PASS"                    on items-100k      "$L_OK"     PASS true
-run_case "tpar= armed zero-enq ok PASS"           on mobs-despawn-10k "$L_OK"    PASS true
+run_case "tpar= armed replay>0 ok PASS"          on mobs-despawn-10k "$L_OK"    PASS true
 run_case "tpar= armed worker-err BAD -> FATAL"    on items-100k      "$L_BADERR" DIE  true
 run_case "tpar= armed abort-drop BAD -> FATAL"    on items-100k      "$L_BADDROP" DIE true
 run_case "tpar= armed disarmed(off) -> FATAL"     on items-100k      "$L_OFF"    DIE  true

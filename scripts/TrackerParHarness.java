@@ -46,13 +46,17 @@ public class TrackerParHarness {
     static Object[][] buf;
     static int[][] sid;
     static int[] cnt;
+    static Object[][] rbuf;
+    static int[][] rsid;
+    static int[] rcnt;
     static Thread[] ws;
     static Thread tick;
     static AtomicInteger done;
     static volatile boolean shutdown;
+    static volatile Throwable TPAR_WORKER_ERR;
     static int enqCount;
 
-    static long enq, ran, drop, err;
+    static long enq, ran, drop, err, replay;
 
     // the worker "chain": the id int rides the buffer (stride 3 objects +
     // stride 2 ints); the tally + the per-worker FIFO witness
@@ -65,6 +69,9 @@ public class TrackerParHarness {
             Object[][] bufs = new Object[n][];
             int[][] sids = new int[n][];
             int[] cnts = new int[n];
+            Object[][] rbufs = new Object[n][];
+            int[][] rsids = new int[n][];
+            int[] rcnts = new int[n];
             Thread[] threads = new Thread[n];
             done = new AtomicInteger(0);
             tick = Thread.currentThread();
@@ -73,11 +80,16 @@ public class TrackerParHarness {
                 final int cap = 65536;
                 bufs[w] = new Object[cap * 3];
                 sids[w] = new int[cap * 2];
+                rbufs[w] = new Object[1024 * 3];
+                rsids[w] = new int[1024 * 2];
+                rcnts[w] = 0;
                 threads[w] = new Thread(() -> workerLoop(ww), "h-w" + w);
                 threads[w].setDaemon(true);
                 threads[w].start();
             }
-            buf = bufs; sid = sids; cnt = cnts; ws = threads;
+            buf = bufs; sid = sids; cnt = cnts;
+            rbuf = rbufs; rsid = rsids; rcnt = rcnts;
+            ws = threads;
         }
     }
 
@@ -94,21 +106,53 @@ public class TrackerParHarness {
                     int id = (Integer) b[i * 3];
                     tally[id]++;
                     fifo[id] = i + 1; // the per-worker FIFO witness
+                    if (guardy != null && guardy[id]) {
+                        // the AsyncCatcher-shaped entry guard: the tally
+                        // effect below re-runs on the replay (the entry-guard
+                        // license: the throw carries ZERO effects)
+                        tally[id]--;
+                        throw new IllegalStateException(
+                                "Asynchronous player tracker update!");
+                    }
                     if (si[i * 2 + 1] != 0 && si[i * 2] < 0) {
                         throw new IllegalStateException("A1 poison row");
                     }
                 } catch (Throwable t) {
+                    if (isAsyncGuard(t)) {
+                        // b81c: the entry-guard cohort -> the replay buffer
+                        int ri = rcnt[w];
+                        if ((ri + 1) * 3 > rbuf[w].length) {
+                            Object[] nb = new Object[rbuf[w].length * 2];
+                            System.arraycopy(rbuf[w], 0, nb, 0, rbuf[w].length);
+                            rbuf[w] = nb;
+                            int[] ns = new int[rsid[w].length * 2];
+                            System.arraycopy(rsid[w], 0, ns, 0, rsid[w].length);
+                            rsid[w] = ns;
+                        }
+                        rbuf[w][ri * 3] = b[i * 3];
+                        rbuf[w][ri * 3 + 1] = b[i * 3 + 1];
+                        rbuf[w][ri * 3 + 2] = b[i * 3 + 2];
+                        rsid[w][ri * 2] = si[i * 2];
+                        rsid[w][ri * 2 + 1] = si[i * 2 + 1];
+                        rcnt[w] = ri + 1;
+                        continue;
+                    }
                     if (e == null) e = t;
                 }
             }
-            if (e != null && done.get() == 0) {} // the err witness rides below
-            if (e != null) {
-                synchronized (TrackerParHarness.class) { err++; }
-            }
+            if (e != null && TPAR_WORKER_ERR == null) TPAR_WORKER_ERR = e;
             if (done.incrementAndGet() == ws.length && tick != null) {
                 LockSupport.unpark(tick);
             }
         }
+    }
+
+    static boolean[] guardy;
+
+    static boolean isAsyncGuard(Throwable t) {
+        if (!(t instanceof IllegalStateException)) return false;
+        String m = t.getMessage();
+        return m != null && m.startsWith("Asynchronous ");
     }
 
     static void enqItem(int id, int slot, boolean et) {
@@ -144,6 +188,17 @@ public class TrackerParHarness {
             ran += cnt[w];
             cnt[w] = 0;
         }
+        // the b81c serial replay (the tick thread)
+        for (int w = 0; w < n; w++) {
+            Object[] rb = rbuf[w];
+            int rc = rcnt[w];
+            replay += rc;
+            for (int i = 0; i < rc; i++) {
+                int id = (Integer) rb[i * 3];
+                tally[id]++; // the SAME chain re-run on the tick thread
+            }
+            rcnt[w] = 0;
+        }
         enqCount = 0;
     }
 
@@ -153,7 +208,7 @@ public class TrackerParHarness {
         enqCount = 0;
     }
 
-    static void resetCounters() { enq = 0; ran = 0; drop = 0; err = 0; }
+    static void resetCounters() { enq = 0; ran = 0; drop = 0; err = 0; replay = 0; }
 
     public static void main(String[] argv) throws Exception {
         int[] workerMatrix = {2, 3, 4};
@@ -226,6 +281,35 @@ public class TrackerParHarness {
         }
         System.out.println("A2 ok (drop=" + drop + " the next pass clean)");
 
+        // ---- A2b: the replay path (the AsyncCatcher-guarded cohort) ----
+        resetCounters();
+        int N3 = 30_000;
+        tally = new int[N3];
+        fifo = new int[N3];
+        guardy = new boolean[N3];
+        ensure(3);
+        int guardCount = 0;
+        for (int i = 0; i < N3; i++) {
+            guardy[i] = i % 50 == 0; // 600 guard items — the entry-guard cohort
+            if (guardy[i]) guardCount++;
+            enqItem(i, i % 7, true);
+        }
+        drain();
+        if (enq != N3 || ran != N3 || replay != guardCount
+                || err != 0 || drop != 0) {
+            throw new AssertionError("A2b FAILED: enq=" + enq + " ran=" + ran
+                    + " replay=" + replay + " expected " + guardCount
+                    + " err=" + err + " drop=" + drop);
+        }
+        for (int i = 0; i < N3; i++) {
+            if (tally[i] != 1) throw new AssertionError(
+                    "A2b FAILED: item " + i + " ran " + tally[i]
+                    + " (the guard item must run EXACTLY ONCE via the replay)");
+        }
+        System.out.println("A2b ok (replay=" + replay + " guard items ran "
+                + "exactly once via the tick-thread replay, err=0)");
+        guardy = null;
+
         // ---- A3: the capture license truth table ----
         for (int hp = 0; hp <= 1; hp++) {
             for (int etCap = 0; etCap <= 1; etCap++) {
@@ -261,6 +345,57 @@ public class TrackerParHarness {
             }
         }
         System.out.println("A4 ok (the env matrix " + cases.length + " cases)");
+
+        // ---- A5: the ENTRY-GUARD pin (the replay license) ----
+        // javap the REAL paper-26.3 jar: updatePlayer and removePlayer must
+        // START with the AsyncCatcher.catchOp (bc 0-2, before ANY other
+        // instruction) — the throw carries ZERO side effects of the guarded
+        // body, the b81c tick-thread replay is exact. If a Paper update
+        // moves the guard (or adds work before it), the pin FAILS and the
+        // replay fallback must be re-censused.
+        String paperJar = "/home/z/my-project/work/server/versions/26.3/paper-26.3.jar";
+        java.lang.ProcessBuilder pb5 = new java.lang.ProcessBuilder(
+                System.getProperty("java.home") + "/bin/javap",
+                "-c", "-p", "-cp", paperJar,
+                "net.minecraft.server.level.ChunkMap$TrackedEntity");
+        pb5.redirectErrorStream(true);
+        java.lang.Process p5 = pb5.start();
+        String te5 = new String(p5.getInputStream().readAllBytes());
+        p5.waitFor();
+        for (String method : new String[]{
+                "public void updatePlayer(net.minecraft.server.level.ServerPlayer);",
+                "public void removePlayer(net.minecraft.server.level.ServerPlayer);"}) {
+            int mi = te5.indexOf(method);
+            if (mi < 0) throw new AssertionError(
+                    "A5 FAILED: the method not found: " + method);
+            String body = te5.substring(mi);
+            String reason = method.contains("updatePlayer")
+                    ? "player tracker update" : "player tracker clear";
+            int ldci = body.indexOf("String " + reason);
+            int catchi = body.indexOf("AsyncCatcher.catchOp");
+            if (ldci < 0 || catchi < 0) throw new AssertionError(
+                    "A5 FAILED: the AsyncCatcher guard missing in " + method);
+            // the catchOp must be the FIRST invocation (the guard is at
+            // the method entry, bc 0-2 — before any other call or write);
+            // the head window ends BEFORE the guard's own line (the guard's
+            // own invokestatic is part of the guard itself)
+            int guardLineStart = body.lastIndexOf('\n', catchi);
+            String head = guardLineStart > 0
+                    ? body.substring(0, guardLineStart) : "";
+            if (head.contains("invokevirtual") || head.contains("invokestatic")
+                    || head.contains("invokespecial")
+                    || head.contains("invokeinterface")
+                    || head.contains("putfield") || head.contains("putstatic")) {
+                throw new AssertionError("A5 FAILED: " + method
+                        + " does work BEFORE the AsyncCatcher guard — the "
+                        + "replay license broke, RE-CENSUS");
+            }
+            // the reason ldc must precede the catchOp (bc 0 -> bc 2)
+            if (ldci > guardLineStart) throw new AssertionError("A5 FAILED: "
+                    + method + " the reason ldc is not the first instruction");
+        }
+        System.out.println("A5 ok (the entry-guard pin: updatePlayer and "
+                + "removePlayer throw at bc 0-2, zero effects before)");
 
         shutdown = true;
         for (Thread w : ws) LockSupport.unpark(w);

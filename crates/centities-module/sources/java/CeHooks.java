@@ -2625,10 +2625,14 @@ public final class CeHooks {
                 // state; the ok/BAD/off shape mirrors the flm= witness)
                 + " rinf=" + rinfFast + "/" + rinfSlow + "/" + rinfJudge + "/" + rinfBad
                 + (rinfLatchBad ? "/BAD" : (RINFLOOR_ON ? "/ok" : "/off"))
-                // b81: the R6.1 tracker-tail fork (enq/ran/drop/err + the
-                // state; BAD = a worker-side chain throw or a mid-walk abort
-                // drop — either must FAIL the flight, the rinf= lesson)
-                + " tpar=" + tpEnq + "/" + tpRan + "/" + tpDrop + "/" + tpErr
+                // b81: the R6.1 tracker-tail fork (enq/ran/replay/drop/err +
+                // the state; replay = the AsyncCatcher-guarded items re-run
+                // serially on the tick thread (the exact vanilla placement,
+                // the b81c fallback — fine by design); BAD = a REAL worker
+                // chain throw or a mid-walk abort drop — either must FAIL
+                // the flight, the rinf= lesson)
+                + " tpar=" + tpEnq + "/" + tpRan + "/" + tpReplay + "/" + tpDrop
+                + "/" + tpErr
                 + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
                 + " tperr=" + (tpErrText.isEmpty() ? "-" : tpErrText)
                 + " delta=" + deltaCalls + "/" + deltaGate
@@ -19995,6 +19999,10 @@ public final class CeHooks {
     private static Object[][] TPAR_BUF;             // per worker, stride 3: te, ent, chunk
     private static int[][] TPAR_SID;                // per worker, stride 2: sid (-1 = no recapture), et bit
     private static int[] TPAR_CNT;                  // per worker, the enqueue count of the CURRENT pass
+    private static Object[][] TPAR_RBUF;            // b81c: per worker, the replay items (the
+                                                    // AsyncCatcher-guarded cohort)
+    private static int[][] TPAR_RSID;
+    private static int[] TPAR_RCNT;
     private static Thread[] TPAR_W;                 // workers
     private static Thread TPAR_TICK;                // the releasing (tick) thread
     private static java.util.concurrent.atomic.AtomicInteger TPAR_DONE;
@@ -20003,8 +20011,9 @@ public final class CeHooks {
     private static int tparEnqCount;                // the current pass enqueue total
 
     // cumulative belt counters (merged at every drain; drop = the
-    // serial-abort passes, err = the worker-side chain throws)
-    public static long tpEnq, tpRan, tpDrop, tpErr;
+    // serial-abort passes, err = the worker-side chain throws, replay =
+    // the AsyncCatcher-guarded items re-run serially on the tick thread)
+    public static long tpEnq, tpRan, tpDrop, tpErr, tpReplay;
 
     // b81b: the FIRST worker-chain throwable, rendered single-line
     // (class + message + the top 4 frames) — the log-echo diagnostic
@@ -20036,6 +20045,9 @@ public final class CeHooks {
             Object[][] bufs = new Object[n][];
             int[][] sids = new int[n][];
             int[] cnts = new int[n];
+            Object[][] rbufs = new Object[n][];
+            int[][] rsids = new int[n][];
+            int[] rcnts = new int[n];
             Thread[] ws = new Thread[n];
             TPAR_DONE = new java.util.concurrent.atomic.AtomicInteger(0);
             TPAR_TICK = Thread.currentThread();
@@ -20044,6 +20056,9 @@ public final class CeHooks {
                 final int cap = 65536; // items per worker, grown on demand
                 bufs[w] = new Object[cap * 3];
                 sids[w] = new int[cap * 2];
+                rbufs[w] = new Object[1024 * 3];
+                rsids[w] = new int[1024 * 2];
+                rcnts[w] = 0;
                 ws[w] = new Thread(() -> tparWorkerLoop(ww), "ce-tpar-w" + w);
                 ws[w].setDaemon(true);
                 ws[w].start();
@@ -20051,8 +20066,23 @@ public final class CeHooks {
             TPAR_BUF = bufs;
             TPAR_SID = sids;
             TPAR_CNT = cnts;
+            TPAR_RBUF = rbufs;
+            TPAR_RSID = rsids;
+            TPAR_RCNT = rcnts;
             TPAR_W = ws;
         }
+    }
+
+    /** The AsyncCatcher guard shape: Paper's catchOp throws
+     *  IllegalStateException("Asynchronous <reason>!") as the FIRST
+     *  instruction of the guarded method (updatePlayer bc 0-2 and
+     *  removePlayer bc 0-2, javap-26.3-pinned by the harness A5) — the
+     *  throw carries ZERO side effects of the guarded body, so the whole
+     *  chain item is exact to re-run on the tick thread. */
+    private static boolean tparAsyncGuard(Throwable t) {
+        if (!(t instanceof IllegalStateException)) return false;
+        String m = t.getMessage();
+        return m != null && m.startsWith("Asynchronous ");
     }
 
     private static void tparWorkerLoop(int w) {
@@ -20069,7 +20099,32 @@ public final class CeHooks {
                             (net.minecraft.world.entity.Entity) b[i * 3 + 1],
                             b[i * 3 + 2], si[i * 2], si[i * 2 + 1] != 0);
                 } catch (Throwable t) {
-                    if (err == null) { // the first throw is the witness
+                    if (tparAsyncGuard(t)) {
+                        // b81c: the AsyncCatcher entry-guard fired (zero
+                        // effects — the catchOp is the guarded body's first
+                        // instruction, the A5 pin). Buffer for the tick-
+                        // thread replay: the item runs the SAME chain
+                        // serially at the drain, the exact vanilla placement.
+                        int ri = TPAR_RCNT[w];
+                        if ((ri + 1) * 3 > TPAR_RBUF[w].length) {
+                            Object[] nb = new Object[TPAR_RBUF[w].length * 2];
+                            System.arraycopy(TPAR_RBUF[w], 0, nb, 0,
+                                    TPAR_RBUF[w].length);
+                            TPAR_RBUF[w] = nb;
+                            int[] ns = new int[TPAR_RSID[w].length * 2];
+                            System.arraycopy(TPAR_RSID[w], 0, ns, 0,
+                                    TPAR_RSID[w].length);
+                            TPAR_RSID[w] = ns;
+                        }
+                        TPAR_RBUF[w][ri * 3] = b[i * 3];
+                        TPAR_RBUF[w][ri * 3 + 1] = b[i * 3 + 1];
+                        TPAR_RBUF[w][ri * 3 + 2] = b[i * 3 + 2];
+                        TPAR_RSID[w][ri * 2] = si[i * 2];
+                        TPAR_RSID[w][ri * 2 + 1] = si[i * 2 + 1];
+                        TPAR_RCNT[w] = ri + 1;
+                        continue;
+                    }
+                    if (err == null) { // the first REAL throw is the witness
                         err = t;
                         if (tpErrText.isEmpty()) {
                             StackTraceElement[] st = t.getStackTrace();
@@ -20169,6 +20224,28 @@ public final class CeHooks {
         for (int w = 0; w < n; w++) {
             tpRan += TPAR_CNT[w];
             TPAR_CNT[w] = 0;
+        }
+        // b81c: the serial replay of the AsyncCatcher-guarded cohort — the
+        // same chain on the tick thread (the exact vanilla placement; the
+        // guards cannot fire here). A replay throw is a REAL error (the
+        // honest witness) — caught per item, counted, not fatal mid-drain.
+        for (int w = 0; w < n; w++) {
+            Object[] rb = TPAR_RBUF[w];
+            int[] rs = TPAR_RSID[w];
+            int rc = TPAR_RCNT[w];
+            tpReplay += rc;
+            for (int i = 0; i < rc; i++) {
+                try {
+                    tparChain(rb[i * 3],
+                            (net.minecraft.world.entity.Entity) rb[i * 3 + 1],
+                            rb[i * 3 + 2], rs[i * 2], rs[i * 2 + 1] != 0);
+                } catch (Throwable rt) {
+                    tpErr++;
+                    if (tpErrText.isEmpty()) tpErrText = "replay:"
+                            + rt.getClass().getName();
+                }
+            }
+            TPAR_RCNT[w] = 0;
         }
         if (TPAR_WORKER_ERR != null) tpErr++;
         tparEnqCount = 0;

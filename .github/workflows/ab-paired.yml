@@ -628,13 +628,16 @@ jobs:
                   esac
                   # b81 — the R6.1 tracker-tail fork belt: the tpar= witness
                   # when the input arms it. Armed: a missing/unparsable/BAD/
-                  # off snapshot FATAL (BAD = a worker-side chain throw or a
+                  # off snapshot FATAL (BAD = a REAL worker chain throw or a
                   # mid-walk abort drop — either is the honest witness that
                   # the fork assumptions broke; the flight must FAIL and
-                  # name it). Disarmed: the check is skipped (the exact
-                  # pre-b81 shape reads tpar=...off on every leg).
+                  # name it). The replay cohort (the AsyncCatcher-guarded
+                  # items re-run serially, the b81c exact fallback) is FINE
+                  # by design — the entry-guard license is javap-pinned by
+                  # the harness A5. Disarmed: the check is skipped (the
+                  # exact pre-b81 shape reads tpar=...off on every leg).
                   if [ "${CE_TPAR_INPUT:-false}" = "true" ]; then
-                    TPSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tpar=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
+                    TPSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tpar=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
                     case "$TPSNAP" in
                       tpar=*ok) : ;;
                       tpar=*BAD) echo "FATAL: the b81 tpar fork latched BAD (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;

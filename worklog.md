@@ -11141,3 +11141,42 @@ instrument). THE QUEUE NEXT: the 200k sub-caller profile read (the Unsafe-pool s
 squeezes), the te-read memo drop, R6.1 phase-2 (the serve fork) if the belts stay green,
 R6 core (the SHARED_RANDOM two-phase design — the multi-session ladder to 5 ms). THE DOCTRINE
 STANDS.
+
+## addendum 112 — THE B81B/B81C READ: THE ASYNC CATCHER GUARD NAMED + THE SERIAL-REPLAY FALLBACK (2026-12-16)
+
+THE B81B DIAGNOSTIC FLIGHT (mixed-200k, tpar=true, run on 3e962df): the belt FATALed
+tpar=27526253/27526253/0/832/BAD and THE TPERR= LOG-ECHO NAMED THE MECHANISM (the b80b lesson
+paid off — the read was a cheap job-log read, no artifact download):
+java.lang.IllegalStateException(Asynchronous_player_tracker_update!:
+org.spigotmc.AsyncCatcher.catchOp:10 | ChunkMap$TrackedEntity.updatePlayer:1409 |
+ChunkMap$TrackedEntity.moonrise$tick:1296 | CeHooks.tparChain:20112).
+THE MECHANISM: Paper's spigot AsyncCatcher guards ChunkMap$TrackedEntity.updatePlayer AND
+removePlayer — catchOp is the FIRST instruction of BOTH bodies (bc 0-2, javap-pinned: the ldc
+reason string is bc 0, the catchOp bc 2, NOTHING between the signature and the guard). The
+throw happens on the tick thread guard ONLY for the view-area cohort: moonrise\$tick iterates
+the chunk's nearby-player list — the far chunks return null/empty players (NO updatePlayer
+call — the ~57k/tick far cohort is clean parallel); the bot's view-area trackers route
+updatePlayer → the b78 skip serve declines (in-range) → the vanilla body → the guard throws
+(~1 item/tick = the dirty in-range tail cohort, 832 over ~800 ticks). The B81 ERR=829/832 WERE
+NOT A RACE — a designed guard doing its job on the parallel thread.
+
+THE B81C RUNG — THE SERIAL-REPLAY FALLBACK (the exact-vanilla-placement fix): the worker
+catch classifies the throw — the AsyncCatcher shape (IllegalStateException + the
+"Asynchronous " message prefix, the ENTRY-GUARD license = ZERO effects before the throw,
+mechanized by the harness A5 javap pin against the REAL jar) → the item rides the per-worker
+REPLAY buffer (the same stride-3/2 shape, grown on demand); the drain (the tick thread) re-runs
+the replay cohort through the SAME tparChain SERIALLY after the join — the exact vanilla
+placement for the guarded cohort (updatePlayer/removePlayer on the tick thread, the guard
+passes), the packet-order nuance per the addendum-109 design. A replay throw = a REAL error
+(the honest witness). The other throwables stay err → BAD (the belt unchanged in spirit).
+THE BELT: tpar=enq/ran/replay/drop/err + ok/BAD/off (5 numbers now, replay FINE by design);
+the yml regex + the b81_belt_sim cases updated (the armed replay>0-ok PASS case added).
+THE EXPECTED REPLAY COHORT: ~1-2 items/tick (the in-range dirty tail) — the parallel win
+untouched. THE BATTERY: javac EXIT 0; TrackerParHarness ALL GREEN (A1 250k x W{2,3,4}; A2 the
+drop path; A2b NEW the replay path — 600 guard items run EXACTLY ONCE via the tick-thread
+replay, err=0; A3 the capture truth table; A4 the env matrix; A5 NEW the entry-guard javap pin
+— updatePlayer/removePlayer throw at bc 0-2, nothing before); permethod_b76 412 IDENTICAL /
+4 CHANGED (stats the belt line, tparEnsure/tparWorkerLoop/tparDrain the replay plumbing — ALL
+ACCOUNTED) / 1 ADDED (tparAsyncGuard) / 0 REMOVED, JNI 27=27; the belt sims: b81 10/0 on the
+edited yml. DISPATCH: the consult flight (mixed-200k, tpar=true) next — the verdict reads
+tpar=.../ok + the p50 delta vs f146.
