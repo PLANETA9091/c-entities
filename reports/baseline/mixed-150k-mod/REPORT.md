@@ -6,31 +6,31 @@ Server: `26.3-277-1f0289c (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 150000 (items 105073 / stands 30072 / zombies 14855) (merge shrink: 111784 -> 111239) |
+| entities spawned | 150000 (items 105073 / stands 30072 / zombies 14855) (merge shrink: 111784 -> 111405) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 169.078 / 279.345 / 531.785 / 610.724 |
-| MSPT mean, ms | 198.108 |
-| TPS estimate (1000/p50) | 5.9 |
-| heap used / max, MB | 2293.4 / 4096.0 |
+| MSPT p50 / p90 / p99 / max, ms | 130.900 / 174.194 / 395.854 / 452.651 |
+| MSPT mean, ms | 147.120 |
+| TPS estimate (1000/p50) | 7.6 |
+| heap used / max, MB | 2084.1 / 4096.0 |
 | measured ticks | 1200 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 12.23% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
-| 2 | 8.74% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 3 | 8.04% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 20844` |
-| 4 | 6.40% | `sun.misc.Unsafe.getDouble(Object, long) line: 409` |
-| 5 | 5.40% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 12538` |
-| 6 | 2.45% | `dev.planeta9091.centities.CeHooks.trackerDispatch(ServerEntity) line: 11671` |
-| 7 | 2.45% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 8 | 1.81% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 10982` |
-| 9 | 1.51% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
-| 10 | 1.36% | `it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet.add(Object) line: 367` |
-| 11 | 1.11% | `it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet.contains(Object) line: 446` |
-| 12 | 1.11% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1290` |
-| 13 | 1.06% | `net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayer(ServerPlayer) line: 1430` |
-| 14 | 0.89% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 156` |
-| 15 | 0.89% | `it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet.remove(Object) line: 430` |
+| 1 | 14.79% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
+| 2 | 9.72% | `sun.misc.Unsafe.getDouble(Object, long) line: 409` |
+| 3 | 9.28% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 20857` |
+| 4 | 5.95% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 5 | 4.26% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 12551` |
+| 6 | 2.09% | `dev.planeta9091.centities.CeHooks.trackerDispatch(ServerEntity) line: 11684` |
+| 7 | 1.36% | `net.minecraft.world.level.ChunkPos.z() line: 20` |
+| 8 | 1.27% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
+| 9 | 1.19% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 10995` |
+| 10 | 1.18% | `net.minecraft.server.level.ServerEntity.sendDirtyEntityData() line: 496` |
+| 11 | 1.13% | `dev.planeta9091.centities.CeHooks.updatePlayerSkip(Object, Object) line: 17828` |
+| 12 | 0.88% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1296` |
+| 13 | 0.88% | `net.minecraft.server.level.ChunkMap$TrackedEntity.removePlayer(ServerPlayer) line: 1400` |
+| 14 | 0.86% | `net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayer(ServerPlayer) line: 1439` |
+| 15 | 0.86% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
 
