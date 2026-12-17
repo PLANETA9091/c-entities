@@ -11464,3 +11464,52 @@ self. The sit gate folds into the list shape (the paid slots are simply absent).
 (the slot-granular live walk, R1 continued) → R2 b84 → R3 b85 → R4 stand-registry → n2m0 → N2I →
 A2 R6-core → A3 multi-session (the brainstorm-20tps order stands; the f148-slice re-rank in
 force). THE DOCTRINE STANDS.
+
+## addendum 120 — THE B89B RUNG: THE SLOT-GRANULAR LIVE WALK — THE ERA-BEST RATIO (2026-12-17, the no-cron session)
+
+THE RUNG (R1 continued — the b89a block read named the smear: 81% blocks live / only 19% of the
+walk skipped because the paid and live classes MIX inside the dense 64-slot blocks): the two block
+summaries became the ONE compact live-slot int list (TB_OUT[8] = the count, ONE SetIntArrayRegion
+write-back per call) — the paid slots' loop-head continue LEAVES THE LOOP ENTIRELY (71.4k paid
+slots/pass at mixed-200k lose their word tests + flat shape loads), the live slots ride the exact
+pre-b89 per-slot shape verbatim (the third verbatim copy of the tracker slot chain — the b49
+raw-loop precedent; the slot-order license rides since b32: the per-slot tracker effects are
+slot-independent). The sit gate folds away (a tbb-set slot in the list IS a Sit row). The
+bound-skipped blocks contribute ALL 64 slots (the exact old-shape walk); a vetoed call writes
+nothing. The belt qm= semantic: listSlots/violations/arm (the invariant STRONGER: the sit rows
+are ALWAYS in the list). The wire: 2×[J → [I — the descriptor AND the Java declaration in the
+SAME commit (the b87 lesson; natives_parity PASS, bridge_resolve PASS).
+
+THE BATTERY: cargo test centities-module 17/17 (the b89b twin 20000 vectors pin the EXACT
+slot-sequence equality vs the independent transcription — the order is part of the contract:
+block-grouped, slot-ordered — plus the list==words-expansion containment and the sit-count
+match; the edges: the mirror off all-64 list, the all-quiet empty list, the bound-skip
+whole-block ride, sv_left live / consume drop), javac EXIT 0 (Temurin 25 --release 17),
+permethod 414 IDENTICAL / 2 CHANGED accounted (initTrackerLoopHandles the list alloc,
+newTrackerTick$ the walk) / the signature move, the belt sims b39-b89 all green on the edited
+yml, YAML parse OK.
+
+THE GATES: parity 12/12 GREEN (50174615478 on 2b679d55; e2e + module GREEN on the push).
+
+THE CONSULT READ (50177850354, the stack form qSweep+wvList+tbBatch+qmap, jfr=false — profiler-
+free absolutes): GATE PASS off p50 832.93 / on p50 101.45 / RATIO 0.134 = THE ERA-BEST (the
+band 0.135-0.177; the previous best 0.135 = the b87 list diet). THE QUANTILES: ON p50 101.45 /
+p90 139.67 / p95 192.49 = THE ERA-BEST TAIL / p99 339.51 / max 428.95; OFF p50 832.93 = THE
+WORST OFF-REGIME OF THE ERA (+14.1% vs b88's 729.25) — the proportional on would be 121.7, the
+read is 101.45 = −16.6% vs proportion (−20ms of the proportional expectation at this regime —
+the slot granularity removed the block smear). The tail ratio on-p95/off-p95 = 0.176 = the best
+read (b88 0.218, b89a 0.260). desync=0, the spawns identical (140127/40046/19827), the items
+PRESERVED (99616 stacks / 140121 mass), qm=69.9M/0/1 (ZERO violations), tb=
+47.2M/29.2M/17.9M/17.8M/106k/0/20.1M — the batch composition unchanged (the map rides ON TOP of
+the batch, the payment surface identical).
+
+THE WALK ARITHMETIC: 71.4k paid + 29.6k out-of-block slots leave the loop of ~155k = ~65% of
+the slot-iterations removed — the newTrackerTick$ self (17.1% of the window, ~17ms) loses
+~10-12ms; the honest paired instrument confirms (0.134 vs 0.159 in-pair = −15.7%).
+
+THE LEDGER: b89a kept-in-noise (row 22, the block shape lives in the history); b89b done (row
+23, the era-best). THE QUEUE (the brainstorm-20tps order, the f148-slice re-rank in force):
+R2 b84 (the standMirror stamped memo) → R3 b85 (the ttlCachedPath pass-memo) — the two memos
+are 15.5% of the window COMBINED per the slice → R4 stand-registry → n2m0 → N2I → A2 R6-core →
+A3 multi-session → the tail ladder T1-T4. The 20-TPS bar: p50 101.45 → 50 = 2.03x remaining;
+the single-thread residue after b89b re-ranks on the next window profile. THE DOCTRINE STANDS.
