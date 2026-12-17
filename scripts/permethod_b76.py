@@ -22,7 +22,7 @@ import tempfile
 JDK = '/home/z/jdk25/bin'
 PAPER = '/home/z/my-project/work/server/versions/26.3/paper-26.3.jar'
 LIBS = '/home/z/my-project/work/server/libraries/*'
-SRC = '/home/z/my-project/c-entities/crates/centities-module/sources/java/CeHooks.java'
+SRC = '/home/z/my-project/work/c-entities/crates/centities-module/sources/java/CeHooks.java'
 
 METHOD_RE = re.compile(r'^  (?:public |protected |private |static |final |synchronized |abstract |native |)*'
                        r'[\w \[\]<>,$.]*?\s([\w$<>]+)\(([^)]*)\)\s*(?:throws [\w$.,\s<>]+)?;$')
@@ -118,7 +118,7 @@ def main():
         old_src = os.path.join(td, 'CeHooks.java')
         os.makedirs(os.path.dirname(old_src), exist_ok=True)
         head = subprocess.run(
-            ['git', '-C', '/home/z/my-project/c-entities', 'show',
+            ['git', '-C', '/home/z/my-project/work/c-entities', 'show',
              'HEAD:crates/centities-module/sources/java/CeHooks.java'],
             capture_output=True, text=True)
         assert head.returncode == 0, head.stderr

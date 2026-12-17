@@ -26,7 +26,7 @@ JDK = os.environ.get('B77_JDK', '/home/z/jdk25/bin')
 PAPER = os.environ.get('B77_PAPER',
                        '/home/z/my-project/work/server/versions/26.3/paper-26.3.jar')
 LIBS = os.environ.get('B77_LIBS', '/home/z/my-project/work/server/libraries/*')
-REPO = '/home/z/my-project/c-entities'
+REPO = '/home/z/my-project/work/c-entities'
 LIB_RS = f'{REPO}/crates/centities-module/src/lib.rs'
 HOOKS = f'{REPO}/crates/centities-module/sources/java/CeHooks.java'
 OUT = '/tmp/b77_hooks_classes'

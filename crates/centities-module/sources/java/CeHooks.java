@@ -20597,10 +20597,28 @@ public final class CeHooks {
                         int j = Long.numberOfTrailingZeros(wb);
                         wb &= wb - 1;
                         int slotBase = ((wi << 6) | j) << 6;
+                        // b86 phase-1: the batch/quiet WORD loads hoisted above
+                        // the 64-slot run (the bitmap word is constant per block:
+                        // slotBase is 64-aligned, so sid>>6 == slotBase>>6). The
+                        // ARENA load (ar[sid] — the 33MB slot array) moves BELOW
+                        // the word tests: the native batch paid the whole per-tick
+                        // debt for the batched quiet/bulk slots (the mirror bump +
+                        // the sv word consume live in the flat span), so their
+                        // visit reduces to ONE word test and the Entity ref is
+                        // never loaded for them. ~61k of ~155k populated slots per
+                        // pass skip the heap load. Exactness: every reachable state
+                        // keeps the vanilla shape — a null slot with a stale batched
+                        // bit and no SIT shape continues (no state touched, the
+                        // probeRemove poison clears the shape first); a null slot in
+                        // the SIT/quiet/chain arms keeps the verbatim ent==null
+                        // guard before any deref; the bit tests precede no state
+                        // mutation, so the re-order is observationally identical.
+                        int blkWord = slotBase >> 6;
+                        long tbbBlk = tbLive ? tbb[blkWord] : 0L;
+                        long tqBlk = tq[blkWord];
                         for (int s = 0; s < 64; s++) {
                             int sid = slotBase | s;
-                            Entity ent = ar[sid];
-                            if (ent == null) continue;
+                            Entity ent = null;
                     // b42: the batched slot's whole per-tick debt (the
                     // mirror bump + the word-served sv consume) was paid
                     // natively above — the visit reduces to one word test.
@@ -20615,9 +20633,10 @@ public final class CeHooks {
                     // fl word — the routing needs no second bitmap; the
                     // natives queued only OK|SIT|SITN-without-LIVE rows
                     // under the bit2 statics gate).
-                    if (tbLive
-                            && (tbb[sid >> 6] & (1L << (sid & 63))) != 0) {
+                    if ((tbbBlk & (1L << s)) != 0) {
                         if ((fl[sid * 2] & TT_SIT) != 0) {
+                            ent = ar[sid];
+                            if (ent == null) continue;
                             boolean sitDone = false;
                             try {
                                 Object[] rfs = TT_REF;
@@ -20706,8 +20725,13 @@ public final class CeHooks {
                     // dies at registration/removal — quietClearSlot and the
                     // probeRemove belt) and the mirror is authoritative
                     // (quietArm), so the vanilla tracker work for this slot
-                    // reduces to the tickCount debt — the bump.
-                    if ((tq[sid >> 6] & (1L << (sid & 63))) != 0) {
+                    // reduces to the tickCount debt — the bump. Reachable
+                    // only when the batch declined (tbLive false or the
+                    // bounds-skipped block): the bits are disjoint by the
+                    // tb_slot_decide construction (quiet_bit wins first).
+                    if ((tqBlk & (1L << s)) != 0) {
+                        ent = ar[sid];
+                        if (ent == null) continue;
                         ttlQuiet++;
                         if (fl != null) {
                             int lb = sid * 2;
@@ -20715,6 +20739,8 @@ public final class CeHooks {
                         }
                         continue;
                     }
+                    ent = ar[sid];
+                    if (ent == null) continue;
                     if (ttlCachedPath(ent, sid, tmTick)) {
                         ttlFuse++;
                         continue;
