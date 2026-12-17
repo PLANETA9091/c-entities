@@ -11290,3 +11290,33 @@ window, the merge amortization, the GC census) and the rejected-numbers wall (b8
 b81c 1.5x vanilla). THE ORDER: R1 -> R2 -> R3 -> (R4, n2m0, N2I) -> (R6, the native mutation
 path) -> multi-session K=2 -> the tail ladder. Every rung = the paired consult + parity 12/12 +
 the raw output into targets.md. THE DOCTRINE STANDS.
+
+## addendum 116 — THE F148 WINDOW SLICE: THE HONEST RE-RANK AT THE GOAL SCALE (2026-12-18)
+
+THE WINDOW SLICE IS TAKEN (the 2d debt paid): the f148 ON-leg rec.jfr (run 49997734463, tree b87
+43b4ac7) sliced to the LAST-40S measure window — 2675 server-thread samples of 8881. The tool
+shape: the runner JDK carries NO jfr binary — the analysis ran `java -m
+jdk.jfr/jdk.jfr.internal.tool.Main print` on the system JDK 21; the slicer landed as
+scripts/f148_window.py (reusable; the parser reads the plain 4-space frame lines of the JDK 21
+print format).
+
+THE WINDOW READ (deep-CeHooks shares): newTrackerTick$ 21.35 (the 1130-sample split: self 17.1 /
+getObject 20.7 / the vanilla tail 6.8), tickListForEach 18.47 (leaf self 17.27 — the pure loop),
+updatePlayerSkip 10.62, standMirror 7.74, ttlCachedPath 7.74, nativeMobBoundary 3.40,
+quietFuseDelta 2.47, trackerDispatch 1.94, mirror 1.53, edGetMirror 1.20, spServeEntity$ 1.05,
+vec3Cached 0.79, itemTickFlush 0.71, canSee$ 0.56, probeBox 0.41; the no-hooks vanilla:
+AABB.intersects 4.52, ActivationRange 0.41, isTickThread 0.37, the serialization class ~1.3,
+moonrise-save 0.26. THE UNSAFE POOL = 27.77 of the window (getObject 16.60 + getDouble 5.64 +
+getByte 3.85 + getBoolean 1.68) — the serve substrate across the tracker chain (20.7 of the
+newTrackerTick$ samples), standMirror, ttlCachedPath, updatePlayerSkip.
+
+THE RE-RANK (targets.md 2d updated): (1) THE TRACKER PHASE WHOLE ~34% — b86 phase-2 quiet-map +
+the serve-mirror bulk-fields rung (R6 in the brainstorm doc); (2) the walk self 18.47 — the diet
+residue + the stand-registry; (3) b84+b85 SITES = 15.5% of the window COMBINED (~15.5ms at p50
+101) — the two memo rungs are now the SECOND-biggest single-thread block, ranked above the
+previous -1-2ms estimates (the addendum-114 micro numbers were conservative); (4) AABB 4.52 — the
+R5-deep rank. The slice tree is b87 — the b86 phase-1 word hoists (5193c27) sit AFTER it; their
+effect is not visible in this slice (phase-1 read: no regression in the stack consult, the median
+in-band). THE QUEUE STANDS: R1 b86 phase-2 -> R2 b84 -> R3 b85 -> (R4 stand-registry, n2m0, N2I)
+-> (R6 serve-mirror, the native mutation path) -> multi-session -> the tail ladder. THE DOCTRINE
+STANDS.
