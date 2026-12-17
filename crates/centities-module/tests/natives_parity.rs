@@ -48,10 +48,10 @@ fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     // WAVE15.1 (b42): the native tracker batch — the L174 pass's quiet
     // bump + the bulk arm on the rayon pool (s22 in ALLOC_SITE, the table
     // grew 22->23 in the same commit as the Java allocLine reader).
-    // b89: + the two block summaries (liveNz/sitNz) before the flags int —
-    // the descriptor and the Java declaration grew them in the SAME commit
-    // (the b87 wire-gap lesson).
-    s.insert(("nativeTrackerBatch", "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[J[J[JI)I"));
+    // b89b: the two block summaries (liveNz/sitNz) became the ONE compact
+    // live-slot int list (TB_OUT[8] = the count) — the descriptor and the
+    // Java declaration moved in the SAME commit (the b87 wire-gap lesson).
+    s.insert(("nativeTrackerBatch", "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[J[II)I"));
     // i0-b v3: the in-process merge scan (one crossing per scan at the
     // loop B's timing; the candidates fill in the vanilla order)
     s.insert(("nativeMergeScan", "(IDDDDDJ[J)I"));

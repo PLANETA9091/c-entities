@@ -13,7 +13,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 # --- extract the b89 belt block VERBATIM (from its comment header to the
 # closing fi of the if/else) ---
-awk '/# b89 — the quiet-map belt: the qm= snapshot/{f=1}
+awk '/# b89b — the quiet-map belt: the qm= snapshot/{f=1}
      f{print}
      /qm counters dirty with the map off/{getline; print; exit}' "$YAML" \
   > "$WORK/qm_block.sh"
@@ -47,23 +47,23 @@ run_case() { # tag qmap sc expected
 mk(){ printf 'hooks@ t=999 active=true desync=0 pp=0 ct=0 pfc=0/0/0 qs=23/5/1/0/0/1 wv=887/2/1/6/1 wvl=99/2/1/1 tb=1000/900/100/990/5/5/0/1 qm=%s\n' "$1" > "$FIXTURE"; }
 
 # the armed direction — the fixtures carry the 3-field qm= shape
-# (blocks/violations/arm); the shapes mirror the mixed-200k expectation
-# (~1000 live blocks/pass of ~2420 populated) scaled
-mk "1042/0/1";  run_case "in/mixed-200k armed populated" true mixed-200k PASS
-mk "410/0/1";   run_case "in/items-100k armed populated" true items-100k PASS
-mk "331/0/1";   run_case "in/mixed-150k armed populated" true mixed-150k PASS
-mk "280/0/1";   run_case "in/spread-100k armed populated" true spread-100k PASS
+# (listSlots/violations/arm); the shapes mirror the mixed-200k
+# expectation (~84k live slots/pass x the flight passes) scaled
+mk "15800000/0/1"; run_case "in/mixed-200k armed populated" true mixed-200k PASS
+mk "11200000/0/1"; run_case "in/items-100k armed populated" true items-100k PASS
+mk "8900000/0/1";  run_case "in/mixed-150k armed populated" true mixed-150k PASS
+mk "7600000/0/1";  run_case "in/spread-100k armed populated" true spread-100k PASS
 mk "0/0/1";     run_case "in/mob-leg zero blocks armed OK" true mobs-25k PASS
 mk "0/0/0";     run_case "in/zero counters with armed env FATAL" true mobs-despawn-10k "FATAL:qm= unarmed but the env pins CE_QMAP=1"
-mk "1042/1/1";  run_case "in/violations nonzero armed FATAL" true mixed-200k "FATAL:qm violations nonzero"
-mk "1042/7/0";  run_case "in/violations nonzero unarmed FATAL" true items-100k "FATAL:qm violations nonzero"
-mk "832/12/1";  run_case "in/violations multi-digit FATAL" true mixed-200k "FATAL:qm violations nonzero"
+mk "15800000/1/1"; run_case "in/violations nonzero armed FATAL" true mixed-200k "FATAL:qm violations nonzero"
+mk "11200000/7/0"; run_case "in/violations nonzero unarmed FATAL" true items-100k "FATAL:qm violations nonzero"
+mk "83212/12/1";  run_case "in/violations multi-digit FATAL" true mixed-200k "FATAL:qm violations nonzero"
 mk "0/0/0";     run_case "in/item-leg zero counters armed FATAL" true items-100k "FATAL:qm= unarmed but the env pins CE_QMAP=1"
 mk "0/0/0";     run_case "in/mixed-leg zero counters armed FATAL" true mixed-200k "FATAL:qm= unarmed but the env pins CE_QMAP=1"
 mk "0/0/1";     run_case "in/item-leg empty armed FATAL" true items-100k "FATAL:the b89 quiet-map empty on an item-bearing leg"
 mk "0/0/1";     run_case "in/mixed-leg empty armed FATAL" true mixed-200k "FATAL:the b89 quiet-map empty on an item-bearing leg"
-mk "12/0";      run_case "in/two-field missing FATAL" true items-100k "FATAL:qm= snapshot missing"
-mk "x/y/z";     run_case "in/junk missing FATAL" true items-100k "FATAL:qm= snapshot missing"
+mk "1234/0";     run_case "in/two-field missing FATAL" true items-100k "FATAL:qm= snapshot missing"
+mk "x/y/z";      run_case "in/junk missing FATAL" true items-100k "FATAL:qm= snapshot missing"
 # the missing snapshot: the fixture without any qm= segment
 printf 'hooks@ t=999 active=true desync=0 tb=1000/900/100/990/5/5/0/1\n' > "$FIXTURE"
 run_case "in/snapshot missing FATAL" true items-100k "FATAL:qm= snapshot missing"

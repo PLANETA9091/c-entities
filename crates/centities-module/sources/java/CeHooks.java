@@ -2680,11 +2680,11 @@ public final class CeHooks {
                 + "/" + tbSvSkips + "/" + tbSvHeal + "/" + tbSvLeft
                 + "/" + tbSit
                 + "/" + (CE_TBATCH ? 1 : 0)
-                // b89: the quiet-map belt — blocks walked from the live
-                // summary (cumulative) / the invariant violations (MUST be
-                // zero: a sit-bearing armed pass with zero live blocks is a
-                // broken map) / the arm bit (the kill switch CE_QMAP).
-                + " qm=" + qmBlocks + "/" + qmViolations
+                // b89b: the quiet-map belt — list slots walked
+                // (cumulative) / the invariant violations (MUST be zero: a
+                // sit-bearing armed pass with an empty walk is a broken
+                // map) / the arm bit (the kill switch CE_QMAP).
+                + " qm=" + qmSlots + "/" + qmViolations
                 + "/" + (CE_QMAP ? 1 : 0)
                 // b47: the raw-regime pricing — fired/total + the
                 // first-failing-clause buckets (the b44 phase-C gate; the
@@ -9792,8 +9792,14 @@ public final class CeHooks {
     // the batch output counters (the OUT slots the entry fills) + the
     // cumulative belt counters (the tb= segment: queued/quiet/bulk/
     // svSkips/svHeal/svLeft + the arm bit).
-    private static final int[] TB_OUT = new int[8];
+    private static final int[] TB_OUT = new int[9];
     private static long[] TB_BATCHED;
+    // b89b: the compact live-slot list (the slot-granular walk source —
+    // the native writes the first TB_OUT[8] entries per call; the slots
+    // beyond the count are stale by design and never read). Allocated
+    // once with the tracker tables — the same lifetime license the batch
+    // entry's region ops ride.
+    private static int[] TB_LIVE_LIST;
     // b88: the native sv consume (flags bit3) — the BulkField-TRUE rows'
     // Java chain (syncVelReadWord TRUE → non-ServerPlayer → syncVelClearWord
     // = the field write + the bit clear, then the bump) rides the native
@@ -9810,30 +9816,28 @@ public final class CeHooks {
             !"0".equals(System.getenv("CE_SV_CONSUME"));
     public static long tbQueued = 0, tbQuiet = 0, tbBulk = 0,
             tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0, tbSit = 0;
-    // b89: the quiet-map — the two block summaries the native batch writes
-    // whole per call (TB_LIVE_NZ = the blocks holding >=1 slot Java owes
-    // real service — the walk SOURCE; TB_SIT_NZ = the blocks holding >=1
-    // Sit-kind row — the fl-load GATE). The live word per slot is the EXACT
-    // complement of the batch flag (the paid classes Quiet/BulkSkip/
-    // BulkField-resolved leave Java with the loop-head continue only — no
-    // state, no counter; the unpaid classes None/Sit/sv_left carry every
-    // Java-owned effect), so walking the live summary visits every slot
-    // Java serves today and skips only blocks whose every populated slot
-    // is paid. Over-marking is safe (the tbb loop-head skip stays exact);
-    // under-marking is the danger — the summaries carry the conservative
-    // forced marking for the blocks the natives never decided (the bound
-    // skips) and the twin fuzz pins live == !batch per slot. CE_QMAP=0
-    // restores the exact pre-b89 shape (the walk reads ARENA_NZ, the gate
-    // never arms).
+    // b89b: the quiet-map — the compact live-slot list the native batch
+    // writes per call (the first TB_OUT[8] entries). The live word per
+    // slot is the EXACT complement of the batch flag (the paid classes
+    // Quiet/BulkSkip/BulkField-resolved leave Java with the loop-head
+    // continue only — no state, no counter; the unpaid classes None/Sit/
+    // sv_left carry every Java-owned effect), so the list IS the set of
+    // slots Java serves today — the paid slots (71.4k/pass at mixed-200k)
+    // leave the loop entirely: no word tests, no flat shape loads, no
+    // continue. The slot-order license rides since b32 (the arena pass
+    // replaced the list order; the per-slot tracker effects are
+    // slot-independent). Over-inclusion is safe (the tbb loop-head skip
+    // stays exact); under-inclusion is the danger — the bound-skipped
+    // blocks contribute ALL 64 slots (the exact old-shape walk) and the
+    // twin fuzz pins live == !batch per slot. CE_QMAP=0 restores the
+    // exact pre-b89 shape (the ARENA_NZ block walk verbatim).
     public static final boolean CE_QMAP =
             !"0".equals(System.getenv("CE_QMAP"));
-    private static volatile long[] TB_LIVE_NZ;
-    private static volatile long[] TB_SIT_NZ;
-    // b89 belt: blocks walked from the live summary (cumulative) / the
-    // invariant violations (armed pass with visits < the sit rows — the
-    // sit cohort is ALWAYS live by construction, a miss = a broken map =
-    // FATAL via the belt) / the arm bit.
-    public static long qmBlocks = 0, qmViolations = 0;
+    // b89b belt: list slots walked (cumulative) / the invariant violations
+    // (armed pass with an empty walk while the sit rows exist — the sit
+    // cohort is ALWAYS in the list by construction, a miss = a broken map
+    // = FATAL via the belt) / the arm bit.
+    public static long qmSlots = 0, qmViolations = 0;
     // b49: the wave15.3 phase C — the raw-prologue batch's own counters
     // (the same TB_OUT split, the raw= regime's witness). The tb= counters
     // stay shared with the arena pass; a raw-regime batch volume is
@@ -9848,7 +9852,7 @@ public final class CeHooks {
     private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
             long[] svDirty, long[] arenaNz, Entity[] arena,
             Class<?> entityCls, int[] out, long[] batched,
-            long[] liveNz, long[] sitNz, int flags);
+            int[] liveList, int flags);
 
     /** b32: the armed sweep — the native crossing + the Java tail. Any
      *  failure path lands on quietPass() (the exact old shape). */
@@ -19246,12 +19250,10 @@ public final class CeHooks {
                 // tracker tables (the same once-at-init lifetime the batch
                 // entry's region ops license).
                 TB_BATCHED = new long[(ARENA.length + 63) >> 6];
-                // b89: the quiet-map summaries — the same shape as
-                // ARENA_NZ (one bit per 64-slot block); written whole by
-                // the native batch per call, read by the walk-source
-                // switch only under the armed shape.
-                TB_LIVE_NZ = new long[ARENA_NZ.length];
-                TB_SIT_NZ = new long[ARENA_NZ.length];
+                // b89b: the live-slot list — ARENA-sized (the live
+                // population can never exceed it); the native writes the
+                // first TB_OUT[8] entries per call.
+                TB_LIVE_LIST = new int[ARENA.length];
                 // L174: the coverage counter starts clean with the tables.
                 AR_N = 0;
                 java.util.Arrays.fill(AR_WORD_CNT, 0);
@@ -20637,7 +20639,7 @@ public final class CeHooks {
                                     ? 8 : 0);
                     if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
-                            TB_OUT, tbb, TB_LIVE_NZ, TB_SIT_NZ,
+                            TB_OUT, tbb, TB_LIVE_LIST,
                             tbFlags) == 0) {
                         tbLive = true;
                         tbQueued += TB_OUT[1];
@@ -20649,391 +20651,656 @@ public final class CeHooks {
                         tbSit += TB_OUT[7];
                     }
                 }
-                // b89: the walk-source switch. The live summary marks every
-                // block holding >=1 slot Java owes real service; the paid
-                // classes' only Java act today is the loop-head continue
-                // (no state, no counter), so a block whose every populated
-                // slot is paid is observationally droppable. Over-marking
-                // is safe (the tbb skip stays exact); the summary is
-                // written whole per call by the batch (fresh, no stale
-                // bits) and read ONLY when tbLive. CE_QMAP=0 / the arrays
-                // absent / the batch vetoed → the exact ARENA_NZ walk.
-                long[] walkNz = nz;
-                if (tbLive && CE_QMAP && TB_LIVE_NZ != null) {
-                    walkNz = TB_LIVE_NZ;
-                }
-                // b89: the sit gate — the sit summary marks the blocks with
-                // >=1 Sit-kind row; a batched slot OUTSIDE the sit word is
-                // by construction non-SIT among the batched classes (the
-                // bulk arm requires TT_SIT clear, the quiet stamp requires
-                // it too — the b44 census), so today's flow (load the shape
-                // word from the 16MB flat array, test TT_SIT, continue)
-                // reduces to the continue without the load. The null
-                // summary keeps the exact load-per-batched-slot shape.
-                final long[] sitGate = (tbLive && CE_QMAP && TB_SIT_NZ != null)
-                        ? TB_SIT_NZ : null;
+                // b89b: the quiet-map walk — the compact live-slot list
+                // is the iteration source when armed (CE_QMAP + the batch
+                // live): the paid slots' loop-head continue leaves the
+                // loop ENTIRELY (no word tests, no flat shape loads, no
+                // dead iterations — 71.4k paid slots/pass at mixed-200k),
+                // the live slots ride the exact pre-b89 per-slot shape
+                // verbatim (the third verbatim copy of the tracker slot
+                // chain — the b49 raw-loop precedent; the slot-order
+                // license rides since b32: the arena pass already replaced
+                // the list order, the per-slot tracker effects are
+                // slot-independent). The list is written by the native
+                // fold per call (the first TB_OUT[8] entries; the bound-
+                // skipped blocks contribute ALL 64 slots — the exact
+                // old-shape walk); a vetoed call returns before any
+                // write-back, the stale tail is never read.
+                final int qmLiveCount = tbLive ? TB_OUT[8] : 0;
+                final int[] qmList = tbLive ? TB_LIVE_LIST : null;
+                final boolean qmArmed = tbLive && CE_QMAP && qmList != null;
                 final int qmSitFloor = tbLive ? TB_OUT[7] : 0;
-                final boolean qmArmed = walkNz != nz;
-                int qmBlocksPass = 0;
-                for (int wi = 0; wi < walkNz.length; wi++) {
-                    long wb = walkNz[wi];
-                    if (wb == 0) continue;
-                    do {
-                        int j = Long.numberOfTrailingZeros(wb);
-                        wb &= wb - 1;
-                        int slotBase = ((wi << 6) | j) << 6;
-                        if (qmArmed) qmBlocksPass++;
-                        // b86 phase-1: the batch/quiet WORD loads hoisted above
-                        // the 64-slot run (the bitmap word is constant per block:
-                        // slotBase is 64-aligned, so sid>>6 == slotBase>>6). The
-                        // ARENA load (ar[sid] — the 33MB slot array) moves BELOW
-                        // the word tests: the native batch paid the whole per-tick
-                        // debt for the batched quiet/bulk slots (the mirror bump +
-                        // the sv word consume live in the flat span), so their
-                        // visit reduces to ONE word test and the Entity ref is
-                        // never loaded for them. ~61k of ~155k populated slots per
-                        // pass skip the heap load. Exactness: every reachable state
-                        // keeps the vanilla shape — a null slot with a stale batched
-                        // bit and no SIT shape continues (no state touched, the
-                        // probeRemove poison clears the shape first); a null slot in
-                        // the SIT/quiet/chain arms keeps the verbatim ent==null
-                        // guard before any deref; the bit tests precede no state
-                        // mutation, so the re-order is observationally identical.
-                        int blkWord = slotBase >> 6;
-                        long tbbBlk = tbLive ? tbb[blkWord] : 0L;
+                int qmWalkPass = 0;
+                if (qmArmed) {
+                    for (int li = 0; li < qmLiveCount; li++) {
+                        qmWalkPass++;
+                        int sid = qmList[li];
+                        int blkWord = sid >>> 6;
+                        long tbbBlk = tbb[blkWord];
                         long tqBlk = tq[blkWord];
-                        // b89: the sit gate — the sit summary rides the
-                        // ARENA_NZ SHAPE (one bit per 64-slot BLOCK, packed
-                        // 64 blocks per summary word: word = blkWord >> 6,
-                        // bit = blkWord & 63 — the ARENA slots are entId-
-                        // keyed and scatter over the whole 2^22 space, so
-                        // the block index reaches 65535 while the summary
-                        // stays 1024 words). A clear bit = the block holds
-                        // NO Sit-kind row among the batched classes (the
-                        // b44 census: the bulk arm requires TT_SIT clear,
-                        // the quiet stamp requires it too), so every
-                        // batched slot in it reduces to the continue
-                        // WITHOUT the 16MB flat shape load; the all-ones
-                        // word restores the exact per-slot load shape (the
-                        // summary null / the block marked).
-                        long sitBlk = (sitGate != null
-                                && (sitGate[blkWord >> 6]
-                                        & (1L << (blkWord & 63))) == 0L)
-                                ? 0L : ~0L;
-                        for (int s = 0; s < 64; s++) {
-                            int sid = slotBase | s;
-                            Entity ent = null;
-                    // b42: the batched slot's whole per-tick debt (the
-                    // mirror bump + the word-served sv consume) was paid
-                    // natively above — the visit reduces to one word test.
-                    // b44: the SIT-arm rows join the bitmap WITHOUT the
-                    // bump (the bump-order crux: their declines precede
-                    // the bump) — the walk-head routes them to the exact
-                    // ttlCachedPath 18252-18299 chain inline; every
-                    // decline FALLS THROUGH to the vanilla chain below
-                    // (the exact cached-path-false semantics) and the
-                    // success path carries the bump + ttlCache++. The
-                    // kind is read from the slot's own shape word (one
-                    // fl word — the routing needs no second bitmap; the
-                    // natives queued only OK|SIT|SITN-without-LIVE rows
-                    // under the bit2 statics gate).
-                    if ((tbbBlk & (1L << s)) != 0) {
-                        // b89: the sit gate — outside the sit word the slot
-                        // is by construction a paid non-SIT row (the b44
-                        // census), today's fl load + TT_SIT test reduces to
-                        // the continue without the 16MB-array load.
-                        if ((sitBlk & (1L << s)) != 0
-                                && (fl[sid * 2] & TT_SIT) != 0) {
-                            ent = ar[sid];
-                            if (ent == null) continue;
-                            boolean sitDone = false;
-                            try {
-                                Object[] rfs = TT_REF;
-                                Object sitObj = rfs != null
-                                        ? rfs[sid * 5 + 3] : null;
-                                if (sitObj != null) {
-                                    VarHandle vhSP = PP_ENT_SYNC_POS;
-                                    boolean spLive = vhSP != null
-                                            ? (boolean) vhSP.get(ent)
-                                            : U.getByte(ent,
-                                                    O_ENT_SYNC_POS) != 0;
-                                    if (!spLive) {
-                                        RefField rfSD = VH_SIT_DELTA;
-                                        VarHandle vhSD = PP_ON
-                                                && rfSD != null
-                                                        ? rfSD.vh : null;
-                                        if (vhSD != null) {
-                                            vhSD.set(sitObj,
-                                                    net.minecraft.world.phys
-                                                            .Vec3.ZERO);
-                                        } else {
-                                            U.putObject(sitObj,
-                                                    O_SIT_DELTA,
-                                                    net.minecraft.world.phys
-                                                            .Vec3.ZERO);
-                                        }
-                                        RefField rfST = VH_SIT_TICKS;
-                                        VarHandle vhST = PP_ON
-                                                && rfST != null
-                                                        ? rfST.vh : null;
-                                        if (vhST != null) {
-                                            vhST.set(sitObj,
-                                                    ((int) vhST.get(sitObj))
-                                                            + 1);
-                                        } else {
-                                            U.putInt(sitObj, O_SIT_TICKS,
-                                                    U.getInt(sitObj,
-                                                            O_SIT_TICKS) + 1);
-                                        }
-                                        if (syncVelReadWord(ent, sid)) {
-                                            // the L61 consumption (the
-                                            // same shape as the fill path)
-                                            if (ent instanceof
-                                                    net.minecraft.server
-                                                            .level.ServerPlayer) {
-                                                sitDone = false; // the decline:
-                                                // the vanilla body owns the
-                                                // consume — fall through
-                                            } else {
-                                                syncVelClearWord(ent, sid);
-                                                sitDone = true;
-                                            }
-                                        } else {
-                                            sitDone = true;
-                                        }
-                                        if (sitDone) {
-                                            ent.updateDataBeforeSync();
-                                            // L70: the cached path runs ONLY
-                                            // while the cm is ARMED — the
-                                            // increment rides the mirror
-                                            // (the pass runs under quietArm,
-                                            // which implies TT_MIRROR).
-                                            fl[sid * 2 + 1] =
-                                                    fl[sid * 2 + 1] + 1;
-                                            ttlCache++;
-                                        }
-                                    }
-                                }
-                            } catch (Throwable sitFail) {
-                                sitDone = false; // the exact cacheFail
-                                                 // routing: vanilla
-                            }
-                            if (sitDone) {
-                                continue;
-                            }
-                            // a decline: fall through to the vanilla chain
-                            // (the exact cached-path-false semantics; the
-                            // mirror order untouched — the natives did not
-                            // bump, this body did not reach the bump)
-                        } else {
-                            continue;
-                        }
-                    }
-                    // the quiet cohort: ONE bitmap word + the mirror bump.
-                    // The bit's owner is the sweep's own entity (a set bit
-                    // dies at registration/removal — quietClearSlot and the
-                    // probeRemove belt) and the mirror is authoritative
-                    // (quietArm), so the vanilla tracker work for this slot
-                    // reduces to the tickCount debt — the bump. Reachable
-                    // only when the batch declined (tbLive false or the
-                    // bounds-skipped block): the bits are disjoint by the
-                    // tb_slot_decide construction (quiet_bit wins first).
-                    if ((tqBlk & (1L << s)) != 0) {
+                        int s = sid & 63;
+                        Entity ent = null;
+                // b42: the batched slot's whole per-tick debt (the
+                // mirror bump + the word-served sv consume) was paid
+                // natively above — the visit reduces to one word test.
+                // b44: the SIT-arm rows join the bitmap WITHOUT the
+                // bump (the bump-order crux: their declines precede
+                // the bump) — the walk-head routes them to the exact
+                // ttlCachedPath 18252-18299 chain inline; every
+                // decline FALLS THROUGH to the vanilla chain below
+                // (the exact cached-path-false semantics) and the
+                // success path carries the bump + ttlCache++. The
+                // kind is read from the slot's own shape word (one
+                // fl word — the routing needs no second bitmap; the
+                // natives queued only OK|SIT|SITN-without-LIVE rows
+                // under the bit2 statics gate).
+                if ((tbbBlk & (1L << s)) != 0) {
+                    if ((fl[sid * 2] & TT_SIT) != 0) {
                         ent = ar[sid];
                         if (ent == null) continue;
-                        ttlQuiet++;
-                        if (fl != null) {
-                            int lb = sid * 2;
-                            fl[lb + 1] = fl[lb + 1] + 1;
+                        boolean sitDone = false;
+                        try {
+                            Object[] rfs = TT_REF;
+                            Object sitObj = rfs != null
+                                    ? rfs[sid * 5 + 3] : null;
+                            if (sitObj != null) {
+                                VarHandle vhSP = PP_ENT_SYNC_POS;
+                                boolean spLive = vhSP != null
+                                        ? (boolean) vhSP.get(ent)
+                                        : U.getByte(ent,
+                                                O_ENT_SYNC_POS) != 0;
+                                if (!spLive) {
+                                    RefField rfSD = VH_SIT_DELTA;
+                                    VarHandle vhSD = PP_ON
+                                            && rfSD != null
+                                                    ? rfSD.vh : null;
+                                    if (vhSD != null) {
+                                        vhSD.set(sitObj,
+                                                net.minecraft.world.phys
+                                                        .Vec3.ZERO);
+                                    } else {
+                                        U.putObject(sitObj,
+                                                O_SIT_DELTA,
+                                                net.minecraft.world.phys
+                                                        .Vec3.ZERO);
+                                    }
+                                    RefField rfST = VH_SIT_TICKS;
+                                    VarHandle vhST = PP_ON
+                                            && rfST != null
+                                                    ? rfST.vh : null;
+                                    if (vhST != null) {
+                                        vhST.set(sitObj,
+                                                ((int) vhST.get(sitObj))
+                                                        + 1);
+                                    } else {
+                                        U.putInt(sitObj, O_SIT_TICKS,
+                                                U.getInt(sitObj,
+                                                        O_SIT_TICKS) + 1);
+                                    }
+                                    if (syncVelReadWord(ent, sid)) {
+                                        // the L61 consumption (the
+                                        // same shape as the fill path)
+                                        if (ent instanceof
+                                                net.minecraft.server
+                                                        .level.ServerPlayer) {
+                                            sitDone = false; // the decline:
+                                            // the vanilla body owns the
+                                            // consume — fall through
+                                        } else {
+                                            syncVelClearWord(ent, sid);
+                                            sitDone = true;
+                                        }
+                                    } else {
+                                        sitDone = true;
+                                    }
+                                    if (sitDone) {
+                                        ent.updateDataBeforeSync();
+                                        // L70: the cached path runs ONLY
+                                        // while the cm is ARMED — the
+                                        // increment rides the mirror
+                                        // (the pass runs under quietArm,
+                                        // which implies TT_MIRROR).
+                                        fl[sid * 2 + 1] =
+                                                fl[sid * 2 + 1] + 1;
+                                        ttlCache++;
+                                    }
+                                }
+                            }
+                        } catch (Throwable sitFail) {
+                            sitDone = false; // the exact cacheFail
+                                             // routing: vanilla
                         }
-                        continue;
-                    }
-                    ent = ar[sid];
-                    if (ent == null) continue;
-                    if (ttlCachedPath(ent, sid, tmTick)) {
-                        ttlFuse++;
-                        continue;
-                    }
-                    // B25: the te slot-cache hoist — the L190c WARM-GATE
-                    // condition verbatim (the nonzero shape stamp + the ent
-                    // ref pin — the SAME license the warm skip runs below),
-                    // read one step earlier: the pinned te ref serves the
-                    // fast-exit and fast-path chain without the entity-header
-                    // field hop (one per non-quiet visit per tick; the walk
-                    // already pays the sid-indexed arrays here). A gate miss
-                    // (fresh slot / TT_REF null / the fill-catch null) takes
-                    // the exact pre-B25 chain — the read result is identical
-                    // either way (the same Object the interface returns).
-                    Object te = null;
-                    Object[] rffH = TT_REF;
-                    long[] flfH = TT_FLAT;
-                    if (flfH != null && rffH != null
-                            && flfH[sid * 2] != 0
-                            && rffH[sid * 5 + 2] == ent) {
-                        te = rffH[sid * 5];
-                    }
-                    if (te == null) {
-                        te = (O_ENT_TRACKED >= 0 && U != null)
-                                ? (PP_ENT_TRACKED != null
-                                        ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
-                                : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
-                                        .moonrise$getTrackedEntity();
-                    }
-                    if (te == null) continue;                     // vanilla bc 46-51
-                    // L151: the exact sendChanges fast-exit (the same license
-                    // the raw loop runs — the per-entity chain is order-free).
-                    if (trackerFastExit(ent, te)) {
-                        ttlExit++;
-                        continue;
-                    }
-                    Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                            .moonrise$getChunkData().nearbyPlayers;
-                    if (ttlFastPath(ent, te, chunk)) {
-                        ttlFuse++;
-                        // L190c: the WARM slot skips the structural fill —
-                        // the refs and the shape stamps are lifetime-stable
-                        // (the te identity pins the chain, the interp
-                        // handler + the steps list are final, the UBS
-                        // verdict is immutable per class); the ONLY
-                        // per-tick-fresh value is the tickCount capture the
-                        // fast path's real RMW just produced. The pre-L190
-                        // shape re-stamped the whole shape per no-viewer
-                        // entity per tick (ubsEmpty 1.51% + the ref/interp
-                        // reads on the items-100k profile). The ent ref +
-                        // the nonzero shape stamp pin the slot-reuse case;
-                        // a fill whose catch fired clears te (rff[sid*5])
-                        // and never sets the shape stamp, so it reads cold.
-                        Object[] rff0 = TT_REF;
-                        long[] flf0 = TT_FLAT;
-                        if (rff0 != null && flf0 != null
-                                && flf0[sid * 2] != 0
-                                && rff0[sid * 5 + 2] == ent) {
-                            flf0[sid * 2 + 1] = U.getInt(rff0[sid * 5 + 1],
-                                    O_SE_TICKCOUNT);
+                        if (sitDone) {
                             continue;
                         }
-                        try { // fill: cache the structural verdicts + refs
-                            net.minecraft.server.level.ServerEntity se0 =
-                                    (net.minecraft.server.level.ServerEntity) U.getObject(te, O_TE_SE);
-                            Object interp = O_SE_INTERP > 0
-                                    ? U.getObject(se0, O_SE_INTERP) : null;
-                            Object[] rff = TT_REF;
-                            long[] flf = TT_FLAT;
-                            int ob = sid * 5;
-                            rff[ob] = te;
-                            rff[ob + 1] = se0;
-                            rff[ob + 2] = ent;
-                            // L70: stamp the mirror from the real field
-                            // (the fast path just did its real RMW — the
-                            // stamp captures the post-increment truth)
-                            flf[sid * 2 + 1] = U.getInt(se0, O_SE_TICKCOUNT);
-                            // B25: ONE UBS verdict per fill — the SIT branch
-                            // re-stamps from scratch and used to re-derive the
-                            // per-class proof a second time per SIT fill (the
-                            // verdict is immutable per class; one call serves
-                            // both stamps).
-                            final boolean ubs = ubsEmpty(ent);
-                            // L178: the per-class UBS proof rides the shape
-                            // (a proven-empty updateDataBeforeSync lets the
-                            // cached path skip the virtual call per tick)
-                            flf[sid * 2] = TT_OK
-                                    | (ubs ? TT_UBS : 0);
-                            if (interp instanceof
-                                            net.minecraft.world.entity
-                                                    .SteppedInterpolationTracker
-                                    && O_SIT_STEPS >= 0 && O_SIT_DELTA >= 0
-                                    && O_SIT_TICKS >= 0 && O_ENT_SYNC_POS >= 0) {
-                                rff[ob + 3] = interp;
-                                Object steps0 = U.getObject(interp, O_SIT_STEPS);
-                                rff[ob + 4] = steps0;
-                                // L183 SITAL stamp: the fill-proven ArrayList
-                                // class takes the size-offset read per tick
-                                // (the List.isEmpty() virtual was 3.66% self
-                                // on the spread-100k ON profile — a
-                                // megamorphic dispatch per tracked row per
-                                // tick; the non-ArrayList rows keep the
-                                // exact old shape).
-                                // B27: the SIT_N mirror stamp — the stamped
-                                // size rides ONLY when the probes ARE woven
-                                // (SIT_MIRROR_SCHEME==1, the kernel set it
-                                // after BOTH addStep+clear weaves landed),
-                                // the array exists, the entity-backref
-                                // offset resolved (the poison's hop) and the
-                                // B24 offset is live. The write precedes the
-                                // shape stamp (same thread — the tracker
-                                // pass; the per-tick reads ride the bit).
-                                final boolean sital0 =
-                                        steps0 instanceof java.util.ArrayList;
-                                final boolean sitn0 = sital0
-                                        && SIT_MIRROR_SCHEME == 1
-                                        && SITN_ARR != null
-                                        && O_SIT_ENT >= 0
-                                        && O_ARR_SIZE >= 0 && U != null;
-                                // B29: ONE size read serves the row AND the
-                                // verdict bit (the TT_SITLIVE fold).
-                                final int sitSize0 = sitn0
-                                        ? U.getInt(steps0, O_ARR_SIZE) : 0;
-                                if (sitn0) {
-                                    SITN_ARR[sid] = sitSize0;
-                                }
-                                flf[sid * 2] = TT_OK | TT_SIT
-                                        | (sital0 ? TT_SITAL : 0L)
-                                        | (sitn0 ? TT_SITN : 0L)
-                                        | (sitSize0 != 0 ? TT_SITLIVE : 0L)
-                                        | (ubs ? TT_UBS : 0);
-                            }
-                            ttlFill++;
-                        } catch (Throwable fillFail) {
-                            TT_REF[sid * 5] = null;
-                        }
+                        // a decline: fall through to the vanilla chain
+                        // (the exact cached-path-false semantics; the
+                        // mirror order untouched — the natives did not
+                        // bump, this body did not reach the bump)
+                    } else {
                         continue;
                     }
-                    if (TPAR_N == 0) {
-                        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                                .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
-                        // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
-                        // entity's chunk is entity-ticking — NO negation.
-                        if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                                .moonrise$hasPlayers()
-                                || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                                        .moonrise$getChunkStatus()
-                                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
-                            ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
-                                    .sendChanges();
+                }
+                // the quiet cohort: ONE bitmap word + the mirror bump.
+                // The bit's owner is the sweep's own entity (a set bit
+                // dies at registration/removal — quietClearSlot and the
+                // probeRemove belt) and the mirror is authoritative
+                // (quietArm), so the vanilla tracker work for this slot
+                // reduces to the tickCount debt — the bump. Reachable
+                // only when the batch declined (tbLive false or the
+                // bounds-skipped block): the bits are disjoint by the
+                // tb_slot_decide construction (quiet_bit wins first).
+                if ((tqBlk & (1L << s)) != 0) {
+                    ent = ar[sid];
+                    if (ent == null) continue;
+                    ttlQuiet++;
+                    if (fl != null) {
+                        int lb = sid * 2;
+                        fl[lb + 1] = fl[lb + 1] + 1;
+                    }
+                    continue;
+                }
+                ent = ar[sid];
+                if (ent == null) continue;
+                if (ttlCachedPath(ent, sid, tmTick)) {
+                    ttlFuse++;
+                    continue;
+                }
+                // B25: the te slot-cache hoist — the L190c WARM-GATE
+                // condition verbatim (the nonzero shape stamp + the ent
+                // ref pin — the SAME license the warm skip runs below),
+                // read one step earlier: the pinned te ref serves the
+                // fast-exit and fast-path chain without the entity-header
+                // field hop (one per non-quiet visit per tick; the walk
+                // already pays the sid-indexed arrays here). A gate miss
+                // (fresh slot / TT_REF null / the fill-catch null) takes
+                // the exact pre-B25 chain — the read result is identical
+                // either way (the same Object the interface returns).
+                Object te = null;
+                Object[] rffH = TT_REF;
+                long[] flfH = TT_FLAT;
+                if (flfH != null && rffH != null
+                        && flfH[sid * 2] != 0
+                        && rffH[sid * 5 + 2] == ent) {
+                    te = rffH[sid * 5];
+                }
+                if (te == null) {
+                    te = (O_ENT_TRACKED >= 0 && U != null)
+                            ? (PP_ENT_TRACKED != null
+                                    ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
+                            : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
+                                    .moonrise$getTrackedEntity();
+                }
+                if (te == null) continue;                     // vanilla bc 46-51
+                // L151: the exact sendChanges fast-exit (the same license
+                // the raw loop runs — the per-entity chain is order-free).
+                if (trackerFastExit(ent, te)) {
+                    ttlExit++;
+                    continue;
+                }
+                Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                        .moonrise$getChunkData().nearbyPlayers;
+                if (ttlFastPath(ent, te, chunk)) {
+                    ttlFuse++;
+                    // L190c: the WARM slot skips the structural fill —
+                    // the refs and the shape stamps are lifetime-stable
+                    // (the te identity pins the chain, the interp
+                    // handler + the steps list are final, the UBS
+                    // verdict is immutable per class); the ONLY
+                    // per-tick-fresh value is the tickCount capture the
+                    // fast path's real RMW just produced. The pre-L190
+                    // shape re-stamped the whole shape per no-viewer
+                    // entity per tick (ubsEmpty 1.51% + the ref/interp
+                    // reads on the items-100k profile). The ent ref +
+                    // the nonzero shape stamp pin the slot-reuse case;
+                    // a fill whose catch fired clears te (rff[sid*5])
+                    // and never sets the shape stamp, so it reads cold.
+                    Object[] rff0 = TT_REF;
+                    long[] flf0 = TT_FLAT;
+                    if (rff0 != null && flf0 != null
+                            && flf0[sid * 2] != 0
+                            && rff0[sid * 5 + 2] == ent) {
+                        flf0[sid * 2 + 1] = U.getInt(rff0[sid * 5 + 1],
+                                O_SE_TICKCOUNT);
+                        continue;
+                    }
+                    try { // fill: cache the structural verdicts + refs
+                        net.minecraft.server.level.ServerEntity se0 =
+                                (net.minecraft.server.level.ServerEntity) U.getObject(te, O_TE_SE);
+                        Object interp = O_SE_INTERP > 0
+                                ? U.getObject(se0, O_SE_INTERP) : null;
+                        Object[] rff = TT_REF;
+                        long[] flf = TT_FLAT;
+                        int ob = sid * 5;
+                        rff[ob] = te;
+                        rff[ob + 1] = se0;
+                        rff[ob + 2] = ent;
+                        // L70: stamp the mirror from the real field
+                        // (the fast path just did its real RMW — the
+                        // stamp captures the post-increment truth)
+                        flf[sid * 2 + 1] = U.getInt(se0, O_SE_TICKCOUNT);
+                        // B25: ONE UBS verdict per fill — the SIT branch
+                        // re-stamps from scratch and used to re-derive the
+                        // per-class proof a second time per SIT fill (the
+                        // verdict is immutable per class; one call serves
+                        // both stamps).
+                        final boolean ubs = ubsEmpty(ent);
+                        // L178: the per-class UBS proof rides the shape
+                        // (a proven-empty updateDataBeforeSync lets the
+                        // cached path skip the virtual call per tick)
+                        flf[sid * 2] = TT_OK
+                                | (ubs ? TT_UBS : 0);
+                        if (interp instanceof
+                                        net.minecraft.world.entity
+                                                .SteppedInterpolationTracker
+                                && O_SIT_STEPS >= 0 && O_SIT_DELTA >= 0
+                                && O_SIT_TICKS >= 0 && O_ENT_SYNC_POS >= 0) {
+                            rff[ob + 3] = interp;
+                            Object steps0 = U.getObject(interp, O_SIT_STEPS);
+                            rff[ob + 4] = steps0;
+                            // L183 SITAL stamp: the fill-proven ArrayList
+                            // class takes the size-offset read per tick
+                            // (the List.isEmpty() virtual was 3.66% self
+                            // on the spread-100k ON profile — a
+                            // megamorphic dispatch per tracked row per
+                            // tick; the non-ArrayList rows keep the
+                            // exact old shape).
+                            // B27: the SIT_N mirror stamp — the stamped
+                            // size rides ONLY when the probes ARE woven
+                            // (SIT_MIRROR_SCHEME==1, the kernel set it
+                            // after BOTH addStep+clear weaves landed),
+                            // the array exists, the entity-backref
+                            // offset resolved (the poison's hop) and the
+                            // B24 offset is live. The write precedes the
+                            // shape stamp (same thread — the tracker
+                            // pass; the per-tick reads ride the bit).
+                            final boolean sital0 =
+                                    steps0 instanceof java.util.ArrayList;
+                            final boolean sitn0 = sital0
+                                    && SIT_MIRROR_SCHEME == 1
+                                    && SITN_ARR != null
+                                    && O_SIT_ENT >= 0
+                                    && O_ARR_SIZE >= 0 && U != null;
+                            // B29: ONE size read serves the row AND the
+                            // verdict bit (the TT_SITLIVE fold).
+                            final int sitSize0 = sitn0
+                                    ? U.getInt(steps0, O_ARR_SIZE) : 0;
+                            if (sitn0) {
+                                SITN_ARR[sid] = sitSize0;
+                            }
+                            flf[sid * 2] = TT_OK | TT_SIT
+                                    | (sital0 ? TT_SITAL : 0L)
+                                    | (sitn0 ? TT_SITN : 0L)
+                                    | (sitSize0 != 0 ? TT_SITLIVE : 0L)
+                                    | (ubs ? TT_UBS : 0);
                         }
-                        // L70: the decline tick ran the REAL sendChanges (its own
-                        // tickCount++ inside) — re-capture so the mirror never
-                        // forks from the real counter while armed.
-                        long[] flc = TT_FLAT;
-                        Object[] rfc = TT_REF;
-                        if (flc != null && rfc != null && rfc[sid * 5] == te) {
-                            Object se2 = U.getObject(te, O_TE_SE);
-                            if (se2 instanceof net.minecraft.server.level.ServerEntity) {
-                                flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                        ttlFill++;
+                    } catch (Throwable fillFail) {
+                        TT_REF[sid * 5] = null;
+                    }
+                    continue;
+                }
+                if (TPAR_N == 0) {
+                    ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                            .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                    // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
+                    // entity's chunk is entity-ticking — NO negation.
+                    if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                            .moonrise$hasPlayers()
+                            || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                    .moonrise$getChunkStatus()
+                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                .sendChanges();
+                    }
+                    // L70: the decline tick ran the REAL sendChanges (its own
+                    // tickCount++ inside) — re-capture so the mirror never
+                    // forks from the real counter while armed.
+                    long[] flc = TT_FLAT;
+                    Object[] rfc = TT_REF;
+                    if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                        Object se2 = U.getObject(te, O_TE_SE);
+                        if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                            flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                        }
+                    }
+                } else {
+                    // b81: the fork — the chain runs at the drain (the
+                    // chunkStatus bit is captured at the ENQUEUE instant:
+                    // the serial body reads it after moonrise$tick, but
+                    // nothing in the chain mutates chunk status, the
+                    // same value); the recapture rides sid in the worker.
+                    tparEnq(te, ent, chunk, sid,
+                            ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                    .moonrise$getChunkStatus()
+                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
+                }
+                    }
+                } else {
+                    // the exact pre-b89 shape: the ARENA_NZ block walk
+                    // verbatim (every populated slot, the flat loads
+                    // ungated, the loop-head word tests intact).
+                    for (int wi = 0; wi < nz.length; wi++) {
+                        long wb = nz[wi];
+                        if (wb == 0) continue;
+                        do {
+                            int j = Long.numberOfTrailingZeros(wb);
+                            wb &= wb - 1;
+                            int slotBase = ((wi << 6) | j) << 6;
+                            int blkWord = slotBase >> 6;
+                            long tbbBlk = tbLive ? tbb[blkWord] : 0L;
+                            long tqBlk = tq[blkWord];
+                            for (int s = 0; s < 64; s++) {
+                                int sid = slotBase | s;
+                                Entity ent = null;
+                        // b42: the batched slot's whole per-tick debt (the
+                        // mirror bump + the word-served sv consume) was paid
+                        // natively above — the visit reduces to one word test.
+                        // b44: the SIT-arm rows join the bitmap WITHOUT the
+                        // bump (the bump-order crux: their declines precede
+                        // the bump) — the walk-head routes them to the exact
+                        // ttlCachedPath 18252-18299 chain inline; every
+                        // decline FALLS THROUGH to the vanilla chain below
+                        // (the exact cached-path-false semantics) and the
+                        // success path carries the bump + ttlCache++. The
+                        // kind is read from the slot's own shape word (one
+                        // fl word — the routing needs no second bitmap; the
+                        // natives queued only OK|SIT|SITN-without-LIVE rows
+                        // under the bit2 statics gate).
+                        if ((tbbBlk & (1L << s)) != 0) {
+                            if ((fl[sid * 2] & TT_SIT) != 0) {
+                                ent = ar[sid];
+                                if (ent == null) continue;
+                                boolean sitDone = false;
+                                try {
+                                    Object[] rfs = TT_REF;
+                                    Object sitObj = rfs != null
+                                            ? rfs[sid * 5 + 3] : null;
+                                    if (sitObj != null) {
+                                        VarHandle vhSP = PP_ENT_SYNC_POS;
+                                        boolean spLive = vhSP != null
+                                                ? (boolean) vhSP.get(ent)
+                                                : U.getByte(ent,
+                                                        O_ENT_SYNC_POS) != 0;
+                                        if (!spLive) {
+                                            RefField rfSD = VH_SIT_DELTA;
+                                            VarHandle vhSD = PP_ON
+                                                    && rfSD != null
+                                                            ? rfSD.vh : null;
+                                            if (vhSD != null) {
+                                                vhSD.set(sitObj,
+                                                        net.minecraft.world.phys
+                                                                .Vec3.ZERO);
+                                            } else {
+                                                U.putObject(sitObj,
+                                                        O_SIT_DELTA,
+                                                        net.minecraft.world.phys
+                                                                .Vec3.ZERO);
+                                            }
+                                            RefField rfST = VH_SIT_TICKS;
+                                            VarHandle vhST = PP_ON
+                                                    && rfST != null
+                                                            ? rfST.vh : null;
+                                            if (vhST != null) {
+                                                vhST.set(sitObj,
+                                                        ((int) vhST.get(sitObj))
+                                                                + 1);
+                                            } else {
+                                                U.putInt(sitObj, O_SIT_TICKS,
+                                                        U.getInt(sitObj,
+                                                                O_SIT_TICKS) + 1);
+                                            }
+                                            if (syncVelReadWord(ent, sid)) {
+                                                // the L61 consumption (the
+                                                // same shape as the fill path)
+                                                if (ent instanceof
+                                                        net.minecraft.server
+                                                                .level.ServerPlayer) {
+                                                    sitDone = false; // the decline:
+                                                    // the vanilla body owns the
+                                                    // consume — fall through
+                                                } else {
+                                                    syncVelClearWord(ent, sid);
+                                                    sitDone = true;
+                                                }
+                                            } else {
+                                                sitDone = true;
+                                            }
+                                            if (sitDone) {
+                                                ent.updateDataBeforeSync();
+                                                // L70: the cached path runs ONLY
+                                                // while the cm is ARMED — the
+                                                // increment rides the mirror
+                                                // (the pass runs under quietArm,
+                                                // which implies TT_MIRROR).
+                                                fl[sid * 2 + 1] =
+                                                        fl[sid * 2 + 1] + 1;
+                                                ttlCache++;
+                                            }
+                                        }
+                                    }
+                                } catch (Throwable sitFail) {
+                                    sitDone = false; // the exact cacheFail
+                                                     // routing: vanilla
+                                }
+                                if (sitDone) {
+                                    continue;
+                                }
+                                // a decline: fall through to the vanilla chain
+                                // (the exact cached-path-false semantics; the
+                                // mirror order untouched — the natives did not
+                                // bump, this body did not reach the bump)
+                            } else {
+                                continue;
                             }
                         }
-                    } else {
-                        // b81: the fork — the chain runs at the drain (the
-                        // chunkStatus bit is captured at the ENQUEUE instant:
-                        // the serial body reads it after moonrise$tick, but
-                        // nothing in the chain mutates chunk status, the
-                        // same value); the recapture rides sid in the worker.
-                        tparEnq(te, ent, chunk, sid,
-                                ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                                        .moonrise$getChunkStatus()
-                                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
+                        // the quiet cohort: ONE bitmap word + the mirror bump.
+                        // The bit's owner is the sweep's own entity (a set bit
+                        // dies at registration/removal — quietClearSlot and the
+                        // probeRemove belt) and the mirror is authoritative
+                        // (quietArm), so the vanilla tracker work for this slot
+                        // reduces to the tickCount debt — the bump. Reachable
+                        // only when the batch declined (tbLive false or the
+                        // bounds-skipped block): the bits are disjoint by the
+                        // tb_slot_decide construction (quiet_bit wins first).
+                        if ((tqBlk & (1L << s)) != 0) {
+                            ent = ar[sid];
+                            if (ent == null) continue;
+                            ttlQuiet++;
+                            if (fl != null) {
+                                int lb = sid * 2;
+                                fl[lb + 1] = fl[lb + 1] + 1;
+                            }
+                            continue;
+                        }
+                        ent = ar[sid];
+                        if (ent == null) continue;
+                        if (ttlCachedPath(ent, sid, tmTick)) {
+                            ttlFuse++;
+                            continue;
+                        }
+                        // B25: the te slot-cache hoist — the L190c WARM-GATE
+                        // condition verbatim (the nonzero shape stamp + the ent
+                        // ref pin — the SAME license the warm skip runs below),
+                        // read one step earlier: the pinned te ref serves the
+                        // fast-exit and fast-path chain without the entity-header
+                        // field hop (one per non-quiet visit per tick; the walk
+                        // already pays the sid-indexed arrays here). A gate miss
+                        // (fresh slot / TT_REF null / the fill-catch null) takes
+                        // the exact pre-B25 chain — the read result is identical
+                        // either way (the same Object the interface returns).
+                        Object te = null;
+                        Object[] rffH = TT_REF;
+                        long[] flfH = TT_FLAT;
+                        if (flfH != null && rffH != null
+                                && flfH[sid * 2] != 0
+                                && rffH[sid * 5 + 2] == ent) {
+                            te = rffH[sid * 5];
+                        }
+                        if (te == null) {
+                            te = (O_ENT_TRACKED >= 0 && U != null)
+                                    ? (PP_ENT_TRACKED != null
+                                            ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
+                                    : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
+                                            .moonrise$getTrackedEntity();
+                        }
+                        if (te == null) continue;                     // vanilla bc 46-51
+                        // L151: the exact sendChanges fast-exit (the same license
+                        // the raw loop runs — the per-entity chain is order-free).
+                        if (trackerFastExit(ent, te)) {
+                            ttlExit++;
+                            continue;
+                        }
+                        Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                .moonrise$getChunkData().nearbyPlayers;
+                        if (ttlFastPath(ent, te, chunk)) {
+                            ttlFuse++;
+                            // L190c: the WARM slot skips the structural fill —
+                            // the refs and the shape stamps are lifetime-stable
+                            // (the te identity pins the chain, the interp
+                            // handler + the steps list are final, the UBS
+                            // verdict is immutable per class); the ONLY
+                            // per-tick-fresh value is the tickCount capture the
+                            // fast path's real RMW just produced. The pre-L190
+                            // shape re-stamped the whole shape per no-viewer
+                            // entity per tick (ubsEmpty 1.51% + the ref/interp
+                            // reads on the items-100k profile). The ent ref +
+                            // the nonzero shape stamp pin the slot-reuse case;
+                            // a fill whose catch fired clears te (rff[sid*5])
+                            // and never sets the shape stamp, so it reads cold.
+                            Object[] rff0 = TT_REF;
+                            long[] flf0 = TT_FLAT;
+                            if (rff0 != null && flf0 != null
+                                    && flf0[sid * 2] != 0
+                                    && rff0[sid * 5 + 2] == ent) {
+                                flf0[sid * 2 + 1] = U.getInt(rff0[sid * 5 + 1],
+                                        O_SE_TICKCOUNT);
+                                continue;
+                            }
+                            try { // fill: cache the structural verdicts + refs
+                                net.minecraft.server.level.ServerEntity se0 =
+                                        (net.minecraft.server.level.ServerEntity) U.getObject(te, O_TE_SE);
+                                Object interp = O_SE_INTERP > 0
+                                        ? U.getObject(se0, O_SE_INTERP) : null;
+                                Object[] rff = TT_REF;
+                                long[] flf = TT_FLAT;
+                                int ob = sid * 5;
+                                rff[ob] = te;
+                                rff[ob + 1] = se0;
+                                rff[ob + 2] = ent;
+                                // L70: stamp the mirror from the real field
+                                // (the fast path just did its real RMW — the
+                                // stamp captures the post-increment truth)
+                                flf[sid * 2 + 1] = U.getInt(se0, O_SE_TICKCOUNT);
+                                // B25: ONE UBS verdict per fill — the SIT branch
+                                // re-stamps from scratch and used to re-derive the
+                                // per-class proof a second time per SIT fill (the
+                                // verdict is immutable per class; one call serves
+                                // both stamps).
+                                final boolean ubs = ubsEmpty(ent);
+                                // L178: the per-class UBS proof rides the shape
+                                // (a proven-empty updateDataBeforeSync lets the
+                                // cached path skip the virtual call per tick)
+                                flf[sid * 2] = TT_OK
+                                        | (ubs ? TT_UBS : 0);
+                                if (interp instanceof
+                                                net.minecraft.world.entity
+                                                        .SteppedInterpolationTracker
+                                        && O_SIT_STEPS >= 0 && O_SIT_DELTA >= 0
+                                        && O_SIT_TICKS >= 0 && O_ENT_SYNC_POS >= 0) {
+                                    rff[ob + 3] = interp;
+                                    Object steps0 = U.getObject(interp, O_SIT_STEPS);
+                                    rff[ob + 4] = steps0;
+                                    // L183 SITAL stamp: the fill-proven ArrayList
+                                    // class takes the size-offset read per tick
+                                    // (the List.isEmpty() virtual was 3.66% self
+                                    // on the spread-100k ON profile — a
+                                    // megamorphic dispatch per tracked row per
+                                    // tick; the non-ArrayList rows keep the
+                                    // exact old shape).
+                                    // B27: the SIT_N mirror stamp — the stamped
+                                    // size rides ONLY when the probes ARE woven
+                                    // (SIT_MIRROR_SCHEME==1, the kernel set it
+                                    // after BOTH addStep+clear weaves landed),
+                                    // the array exists, the entity-backref
+                                    // offset resolved (the poison's hop) and the
+                                    // B24 offset is live. The write precedes the
+                                    // shape stamp (same thread — the tracker
+                                    // pass; the per-tick reads ride the bit).
+                                    final boolean sital0 =
+                                            steps0 instanceof java.util.ArrayList;
+                                    final boolean sitn0 = sital0
+                                            && SIT_MIRROR_SCHEME == 1
+                                            && SITN_ARR != null
+                                            && O_SIT_ENT >= 0
+                                            && O_ARR_SIZE >= 0 && U != null;
+                                    // B29: ONE size read serves the row AND the
+                                    // verdict bit (the TT_SITLIVE fold).
+                                    final int sitSize0 = sitn0
+                                            ? U.getInt(steps0, O_ARR_SIZE) : 0;
+                                    if (sitn0) {
+                                        SITN_ARR[sid] = sitSize0;
+                                    }
+                                    flf[sid * 2] = TT_OK | TT_SIT
+                                            | (sital0 ? TT_SITAL : 0L)
+                                            | (sitn0 ? TT_SITN : 0L)
+                                            | (sitSize0 != 0 ? TT_SITLIVE : 0L)
+                                            | (ubs ? TT_UBS : 0);
+                                }
+                                ttlFill++;
+                            } catch (Throwable fillFail) {
+                                TT_REF[sid * 5] = null;
+                            }
+                            continue;
+                        }
+                        if (TPAR_N == 0) {
+                            ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                    .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                            // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
+                            // entity's chunk is entity-ticking — NO negation.
+                            if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                    .moonrise$hasPlayers()
+                                    || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                            .moonrise$getChunkStatus()
+                                            .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                                ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                        .sendChanges();
+                            }
+                            // L70: the decline tick ran the REAL sendChanges (its own
+                            // tickCount++ inside) — re-capture so the mirror never
+                            // forks from the real counter while armed.
+                            long[] flc = TT_FLAT;
+                            Object[] rfc = TT_REF;
+                            if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                                Object se2 = U.getObject(te, O_TE_SE);
+                                if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                                    flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                                }
+                            }
+                        } else {
+                            // b81: the fork — the chain runs at the drain (the
+                            // chunkStatus bit is captured at the ENQUEUE instant:
+                            // the serial body reads it after moonrise$tick, but
+                            // nothing in the chain mutates chunk status, the
+                            // same value); the recapture rides sid in the worker.
+                            tparEnq(te, ent, chunk, sid,
+                                    ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                            .moonrise$getChunkStatus()
+                                            .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
+                        }
+                            } // s
+                        } while (wb != 0);
                     }
-                        } // s
-                    } while (wb != 0);
                 }
                 if (TPAR_N != 0) tparDrain(); // b81: the arena-exit drain
-                // b89: the belt counters + the invariant — the sit cohort is
-                // ALWAYS live by construction (Sit rows are unpaid), so a
-                // sit-bearing pass with zero walked live blocks names a
-                // broken map; the belt line carries the violation FATAL.
+                // b89b: the belt counters + the invariant — the sit cohort
+                // is ALWAYS in the list by construction (Sit rows are
+                // unpaid), so a sit-bearing armed pass with an empty walk
+                // names a broken map; the belt line carries the violation
+                // FATAL. qmSlots counts the list slots the pass served.
                 if (qmArmed) {
-                    qmBlocks += qmBlocksPass;
-                    if (qmSitFloor > 0 && qmBlocksPass == 0) qmViolations++;
+                    qmSlots += qmWalkPass;
+                    if (qmSitFloor > 0 && qmWalkPass == 0) qmViolations++;
                 }
                 ttlArena++;
                 return; // the arena pass replaced the raw loop (finally runs)
@@ -21098,7 +21365,7 @@ public final class CeHooks {
                                 && O_ENT_SYNC_VEL >= 0 && U != null) ? 8 : 0);
                 if (nativeTrackerBatch(TT_QUIET, TT_FLAT, SV_DIRTY, ARENA_NZ,
                         ARENA, net.minecraft.world.entity.Entity.class,
-                        TB_OUT, tbbR, TB_LIVE_NZ, TB_SIT_NZ,
+                        TB_OUT, tbbR, TB_LIVE_LIST,
                         tbFlagsR) == 0) {
                     tbLiveRaw = true;
                     tbRQueued += TB_OUT[1];

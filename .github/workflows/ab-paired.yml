@@ -463,20 +463,22 @@ jobs:
                     TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
                     [ "$TBSNAP" = "tb=0/0/0/0/0/0/0/0" ] || { echo "FATAL: tb counters dirty with the batch off (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                  # b89 — the quiet-map belt: the qm= snapshot
-                  # (blocks/violations/arm) must exist and parse on EVERY
-                  # ON leg. Armed (the arm bit 1 — the shipped default):
-                  # the violations counter MUST be zero (a sit-bearing
-                  # armed pass with zero live blocks names a broken map —
-                  # the FATAL direction; the b89 twin fuzz pins the
-                  # live==!batch predicate, the belt owns the transport),
-                  # and the item-bearing legs (items-100k, mixed-150k,
-                  # spread-100k, mixed-200k) accept ANY nonzero blocks
-                  # shape with the arm bit 1 (the declined None cohort is
-                  # live there BY CONSTRUCTION); the mob-only legs accept
-                  # ANY shape with the arm bit 1. The opt-out (qmap=false)
-                  # asserts the exact shipped pre-b89 shape qm=0/0/0 (the
-                  # counters never move without the map).
+                  # b89b — the quiet-map belt: the qm= snapshot
+                  # (listSlots/violations/arm) must exist and parse on
+                  # EVERY ON leg. Armed (the arm bit 1 — the shipped
+                  # default): the violations counter MUST be zero (a
+                  # sit-bearing armed pass with an empty list walk names a
+                  # broken map — the FATAL direction; the b89 twin fuzz
+                  # pins the live==!batch predicate, the belt owns the
+                  # transport), and the item-bearing legs (items-100k,
+                  # mixed-150k, spread-100k, mixed-200k) accept ANY nonzero
+                  # slot shape with the arm bit 1 (the live cohort is
+                  # populated there BY CONSTRUCTION — the sit rows and the
+                  # declined None slots are always in the list); the
+                  # mob-only legs accept ANY shape with the arm bit 1. The
+                  # opt-out (qmap=false) asserts the exact shipped pre-b89
+                  # shape qm=0/0/0 (the counters never move without the
+                  # map).
                   if [ "${CE_QMAP_INPUT:-true}" != "false" ]; then
                     QMSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "qm=[0-9]+/[0-9]+/[01]" || true)
                     case "$QMSNAP" in
@@ -484,7 +486,7 @@ jobs:
                         # armed, zero violations: the item-bearing legs must
                         # show a populated live cohort (blocks > 0)
                         if [ "$SC" = "items-100k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ] || [ "$SC" = "mixed-200k" ]; then
-                          echo "$QMSNAP" | grep -qE "^qm=[1-9][0-9]*/" || { echo "FATAL: the b89 quiet-map empty on an item-bearing leg (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          echo "$QMSNAP" | grep -qE "^qm=[1-9][0-9]*/" || { echo "FATAL: the b89 quiet-map walk empty on an item-bearing leg (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         fi ;;
                       qm=*/[1-9]*/[01])
                         echo "FATAL: qm violations nonzero (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
