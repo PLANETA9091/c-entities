@@ -3308,6 +3308,26 @@ pub struct TbBlockOut {
     /// (the bit-clear class) and the svLeft counter collapses to the
     /// ServerPlayer cohort.
     pub sv_consume: u32,
+    /// b89 (the quiet-map): the per-slot LIVE word — bit set = the Java
+    /// pass owes this slot real service (the chain/cached-path/sit flow).
+    /// EXACTLY the complement of the batch flag per processed slot: the
+    /// paid classes (Quiet/BulkSkip/BulkField-resolved) leave the slot
+    /// with a batched bit and Java's only act is the loop-head continue
+    /// (no state, no counter — the b42 construction), the unpaid classes
+    /// (None/Sit/sv_left) carry every Java-owned effect. A skipped block
+    /// whose every populated slot is paid is therefore observationally
+    /// identical to today's walk — the summary feeds the walk-source
+    /// switch (TB_LIVE_NZ), the per-slot bits stay native-internal.
+    pub live_w: u64,
+    /// b89: the per-slot SIT word — bit set for Sit-kind rows only. The
+    /// summary (TB_SIT_NZ) gates the walk's fl[sid*2] load for batched
+    /// slots: a sit-word-zero block holds NO sit rows among the batched
+    /// slots, so today's flow (load the shape, test TT_SIT, continue)
+    /// reduces to the continue without the 16MB-array load. A batched
+    /// slot outside the sit word is by construction non-SIT among the
+    /// batched classes (the quiet∧SIT coexistence is excluded by the
+    /// standQuietStamp license — the b44 bump-order crux census).
+    pub sit_w: u64,
 }
 
 /// b88: the slot resolver bundle. The probe returns bit0 = the syncVelocity
@@ -3407,6 +3427,18 @@ pub fn tb_block(
             batched_w |= bit;
             out.bumps += 1;
         }
+        // b89: the live/sit words. live == !batch EXACTLY: the paid
+        // classes (Quiet/BulkSkip/BulkField-resolved) batched (Java's
+        // only act is the loop-head continue — no state, no counter);
+        // the unpaid classes (None/Sit/sv_left) carry every Java-owned
+        // effect and must be visited. The sit word marks Sit rows for
+        // the walk's fl-load gate (the sitNz summary).
+        if !batch {
+            out.live_w |= bit;
+        }
+        if matches!(kind, TbKind::Sit) {
+            out.sit_w |= bit;
+        }
     }
     out.batched_w = batched_w;
     out.sv_w = sv_word;
@@ -3416,8 +3448,12 @@ pub fn tb_block(
 /// The pure whole-array composition — the twin's production side: walks
 /// the ARENA_NZ summary exactly like the L174 pass and the native walker
 /// (nz bit → the 64-slot block → tb_block), producing the full batched
-/// bitmap + the final sv words + the counters. The slot bound: the block
-/// must fit BOTH the flat array (2 slots' words) and the bitmap words.
+/// bitmap + the final sv words + the counters + the b89 summaries
+/// (the live/sit block maps — the walk-source switch + the fl-load gate).
+/// The slot bound: the block must fit BOTH the flat array (2 slots' words)
+/// and the bitmap words. A block the bound SKIPS is conservatively
+/// live+sit in the summaries (the exact old-shape walk — the b89 fold's
+/// skip rule, mirrored from the JNI walker).
 pub fn tb_build(
     tt_quiet: &[u64],
     tt_flat: &[i64],
@@ -3430,11 +3466,17 @@ pub fn tb_build(
     Vec<u64>,
     Vec<i64>,
     TbBlockOut,
+    Vec<u64>,
+    Vec<u64>,
+    Vec<u64>,
 ) {
     let n_slots = (tt_quiet.len() << 6).min(sv_dirty.len() << 6).min(tt_flat.len() / 2);
     let mut batched = vec![0u64; tt_quiet.len()];
     let mut sv_out = sv_dirty.to_vec();
     let mut flat_out = tt_flat.to_vec();
+    let mut live = vec![0u64; tt_quiet.len()];
+    let mut live_nz = vec![0u64; arena_nz.len()];
+    let mut sit_nz = vec![0u64; arena_nz.len()];
     let mut total = TbBlockOut::default();
     for (wi, &w0) in arena_nz.iter().enumerate() {
         let mut w = w0;
@@ -3444,6 +3486,11 @@ pub fn tb_build(
             let word_idx = (wi << 6) | b;
             let base = word_idx << 6;
             if base + 64 > n_slots {
+                // the bound skip: the natives never touched this block —
+                // Java must walk it (the exact old shape): conservative
+                // live+sit.
+                live_nz[wi] |= 1u64 << (word_idx & 63);
+                sit_nz[wi] |= 1u64 << (word_idx & 63);
                 continue;
             }
             let mut span = [0i64; 128];
@@ -3460,8 +3507,15 @@ pub fn tb_build(
                 flat_out[2 * base..2 * base + 128].copy_from_slice(&span);
             }
             batched[word_idx] |= r.batched_w;
+            live[word_idx] |= r.live_w;
             if r.sv_w != sv_out.get(word_idx).copied().unwrap_or(0) {
                 sv_out[word_idx] = r.sv_w;
+            }
+            if r.live_w != 0 {
+                live_nz[wi] |= 1u64 << (word_idx & 63);
+            }
+            if r.sit_w != 0 {
+                sit_nz[wi] |= 1u64 << (word_idx & 63);
             }
             total.bumps += r.bumps;
             total.quiet += r.quiet;
@@ -3473,7 +3527,7 @@ pub fn tb_build(
             total.sv_consume += r.sv_consume;
         }
     }
-    (batched, sv_out, flat_out, total)
+    (batched, sv_out, flat_out, total, live, live_nz, sit_nz)
 }
 
 // ---- the JNI side ----
@@ -3527,6 +3581,8 @@ unsafe fn n_tracker_batch_impl(
     entity_cls: jni::jclass,
     out: jni::jintArray,
     batched: jni::jlongArray,
+    live_nz: jni::jlongArray,
+    sit_nz: jni::jlongArray,
     flags: i32,
 ) -> i32 {
     if TB_DEAD.load(std::sync::atomic::Ordering::Relaxed) {
@@ -3535,6 +3591,9 @@ unsafe fn n_tracker_batch_impl(
     if tt_quiet.is_null() || tt_flat.is_null() || sv_dirty.is_null()
         || arena_nz.is_null() || arena.is_null() || entity_cls.is_null()
         || out.is_null() || batched.is_null()
+        // b89: the summaries are part of the contract — a null array is a
+        // boot-time inconsistency, the old shape rides (rc != 0).
+        || live_nz.is_null() || sit_nz.is_null()
     {
         return -1;
     }
@@ -3642,6 +3701,12 @@ unsafe fn n_tracker_batch_impl(
         sv_consume: u32,
         batched: Vec<(usize, u64)>, // (word idx, word) — the touched words
         sv: Vec<(usize, u64)>,      // the healed words
+        // b89: the per-block live/sit words (the summaries' source) + the
+        // FORCED blocks (the bound-skips — the natives never decided them,
+        // Java must walk: conservative live+sit, the tb_build skip rule).
+        live: Vec<(usize, u64)>,
+        sit_words: Vec<(usize, u64)>,
+        forced: Vec<usize>,
     }
     let chunk_results: Vec<Option<TbChunk>> = nz
         .par_chunks(cn)
@@ -3655,6 +3720,7 @@ unsafe fn n_tracker_batch_impl(
             let mut acc = TbChunk {
                 quiet: 0, bulk: 0, sv_skips: 0, sv_heal: 0, sv_left: 0,
                 sit: 0, sv_consume: 0, batched: Vec::new(), sv: Vec::new(),
+                live: Vec::new(), sit_words: Vec::new(), forced: Vec::new(),
             };
             // the per-worker field-read closures: the probe the pure block
             // fn drives — GetObjectArrayElement + GetBooleanField on the
@@ -3705,6 +3771,10 @@ unsafe fn n_tracker_batch_impl(
                     if base + 64 > (n_fw >> 1) || word_idx >= n_qw || word_idx >= n_sw
                         || word_idx >= batched_len
                     {
+                        // b89: the natives never decided this block — the
+                        // Java pass must walk it in the exact old shape:
+                        // conservative live+sit (the tb_build skip rule).
+                        acc.forced.push(word_idx);
                         continue;
                     }
                     // the block's flat span: ONE region read (128 longs)
@@ -3732,6 +3802,14 @@ unsafe fn n_tracker_batch_impl(
                     if r.sv_w != sv_w0 {
                         acc.sv.push((word_idx, r.sv_w));
                     }
+                    // b89: the summaries' source — any live/sit bit marks
+                    // the block (the same rule the tb_build fold runs).
+                    if r.live_w != 0 {
+                        acc.live.push((word_idx, r.live_w));
+                    }
+                    if r.sit_w != 0 {
+                        acc.sit_words.push((word_idx, r.sit_w));
+                    }
                     acc.quiet += r.quiet;
                     acc.bulk += r.bulk;
                     acc.sv_skips += r.sv_skips;
@@ -3748,6 +3826,13 @@ unsafe fn n_tracker_batch_impl(
     // ---- the fold + the write-backs ----
     let (mut quiet_n, mut bulk_n, mut sv_skips, mut sv_heal, mut sv_left, mut sit_n) =
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    // b89: the summary locals — REWRITTEN WHOLE per call (no stale bits:
+    // the same discipline batched rides; a vetoed call returns before any
+    // write-back, so a stale array is never read — tbLive=false gates it).
+    let live_len = ((*vt).GetArrayLength)(raw, live_nz as jni::jobject) as usize;
+    let sit_len = ((*vt).GetArrayLength)(raw, sit_nz as jni::jobject) as usize;
+    let mut live_local = vec![0u64; live_len];
+    let mut sit_local = vec![0u64; sit_len];
     for r in &chunk_results {
         let Some(c) = r else {
             return -1; // a worker attach failure: the caller rides the old shape
@@ -3768,9 +3853,36 @@ unsafe fn n_tracker_batch_impl(
             sv[*wi] = *w;
             sv_changed.store(true, std::sync::atomic::Ordering::Relaxed);
         }
+        // b89: the block summaries. The summary word index = the block
+        // index >> 6 (the ARENA_NZ shape: 64 blocks per summary word).
+        for (wi, w) in &c.live {
+            if *w != 0 && (*wi >> 6) < live_len {
+                live_local[*wi >> 6] |= 1u64 << (*wi & 63);
+            }
+        }
+        for (wi, w) in &c.sit_words {
+            if *w != 0 && (*wi >> 6) < sit_len {
+                sit_local[*wi >> 6] |= 1u64 << (*wi & 63);
+            }
+        }
+        // the bound-skipped blocks: conservative live+sit (the exact
+        // old-shape walk — the tb_build skip rule mirrored).
+        for wi in &c.forced {
+            if (*wi >> 6) < live_len {
+                live_local[*wi >> 6] |= 1u64 << (*wi & 63);
+            }
+            if (*wi >> 6) < sit_len {
+                sit_local[*wi >> 6] |= 1u64 << (*wi & 63);
+            }
+        }
     }
     let queued = quiet_n + bulk_n;
     ((*vt).SetLongArrayRegion)(raw, batched as jni::jlongArray, 0, batched_local.len() as jni::jsize, batched_local.as_ptr() as *const jni::jlong);
+    // b89: the summaries ride with the batched bitmap (whole writes — the
+    // fresh-per-call discipline; Java reads them ONLY when the rc == 0
+    // armed shape holds, a veto leaves them unread).
+    ((*vt).SetLongArrayRegion)(raw, live_nz as jni::jlongArray, 0, live_len as jni::jsize, live_local.as_ptr() as *const jni::jlong);
+    ((*vt).SetLongArrayRegion)(raw, sit_nz as jni::jlongArray, 0, sit_len as jni::jsize, sit_local.as_ptr() as *const jni::jlong);
     if sv_changed.load(std::sync::atomic::Ordering::Relaxed) {
         ((*vt).SetLongArrayRegion)(raw, sv_dirty as jni::jlongArray, 0, sv.len() as jni::jsize, sv.as_ptr() as *const jni::jlong);
     }
@@ -3791,6 +3903,8 @@ unsafe fn n_tracker_batch_impl(
 /// b42: the native tracker batch — the L174 pass's quiet bump + the bulk
 /// arm on the rayon pool. Java arms it with CE_TBATCH=1 and rides the
 /// exact old shape on any non-zero rc (the batched bitmap stays zero).
+/// b89: the two block summaries (live/sit) ride along — written whole per
+/// call, read by Java only under the rc == 0 armed shape.
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn n_tracker_batch(
     env: *mut jni::JNIEnv,
@@ -3803,6 +3917,8 @@ pub extern "system" fn n_tracker_batch(
     entity_cls: jni::jclass,
     out: jni::jintArray,
     batched: jni::jlongArray,
+    live_nz: jni::jlongArray,
+    sit_nz: jni::jlongArray,
     flags: i32,
 ) -> i32 {
     // s22 — the b42 row (the ALLOC_SITE table grew 22->23 in the SAME
@@ -3813,7 +3929,7 @@ pub extern "system" fn n_tracker_batch(
     let _site_guard = centities_core::SiteGuard::enter(22);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors
     // the vtable pattern proven in lib.rs / n_prep_impl / n_quiet_sweep_impl.
-    unsafe { n_tracker_batch_impl(env, tt_quiet, tt_flat, sv_dirty, arena_nz, arena, entity_cls, out, batched, flags) }
+    unsafe { n_tracker_batch_impl(env, tt_quiet, tt_flat, sv_dirty, arena_nz, arena, entity_cls, out, batched, live_nz, sit_nz, flags) }
 }
 
 #[cfg(test)]
@@ -4351,7 +4467,7 @@ mod b42_tests {
             c
         };
         let mut writes: Vec<usize> = Vec::new();
-        let out = {
+        let (batched, sv_out, flat_out, total, _live, _live_nz, _sit_nz) = {
             let cell = std::cell::RefCell::new(&mut writes);
             let consume = |s: usize| cell.borrow_mut().push(s);
             let or = TbOracle {
@@ -4360,7 +4476,7 @@ mod b42_tests {
             };
             tb_build(quiet, flat, sv, nz, flags, &or)
         };
-        (out.0, out.1, out.2, out.3, writes)
+        (batched, sv_out, flat_out, total, writes)
     }
 
     /// The INDEPENDENT transcription: slot-by-slot, no trailing-zeros walk,
@@ -4754,5 +4870,245 @@ mod b42_tests {
         // the field resolution: false = heal+batch, true = left to Java
         assert!(tb_field_resolve(false));
         assert!(!tb_field_resolve(true));
+    }
+}
+
+/// b89 — the quiet-map: the live/sit block summaries. The production
+/// builder's summaries vs an INDEPENDENT slot-by-slot predicate
+/// transcription (the same classification rules the b42 reference runs,
+/// re-read for the live/sit verdicts): live = the slot's Java flow carries
+/// ANY effect beyond the loop-head continue (None / Sit / sv_left), sit =
+/// the Sit-kind rows only. Under-marking is the FATAL direction (a missed
+/// live block drops Java-owned effects — the mirror/sit chains); the fuzz
+/// pins live == !batch-flag per slot and the summaries' block rule, plus
+/// the sit⊆live containment the Java belt invariant rests on.
+#[cfg(test)]
+mod b89_tests {
+    use super::*;
+
+    /// The independent transcription: walks the nz summary like tb_build
+    /// (the same bound-skip rule: a block the slot bound cuts is
+    /// conservatively live+sit), classifies per slot with the b42
+    /// reference's rules re-read for the live/sit verdicts.
+    fn qm_reference(
+        quiet: &[u64],
+        flat: &[i64],
+        sv: &[u64],
+        nz: &[u64],
+        flags: u32,
+        oracle: &dyn Fn(usize) -> bool,
+        sp: &dyn Fn(usize) -> bool,
+    ) -> (Vec<u64>, Vec<u64>, Vec<u64>) {
+        let n_slots = (quiet.len() << 6).min(sv.len() << 6).min(flat.len() / 2);
+        let mut live = vec![0u64; quiet.len()];
+        let mut live_nz = vec![0u64; nz.len()];
+        let mut sit_nz = vec![0u64; nz.len()];
+        let tm = flags & 2 != 0;
+        let scheme = flags & 1 != 0;
+        let sit_gate = flags & 4 != 0;
+        for (wi, &w0) in nz.iter().enumerate() {
+            let mut w = w0;
+            while w != 0 {
+                let b = w.trailing_zeros() as usize;
+                w &= w - 1;
+                let word_idx = (wi << 6) | b;
+                let base = word_idx << 6;
+                if base + 64 > n_slots {
+                    // the bound skip: the natives never decided the block —
+                    // conservative live+sit (the tb_build rule verbatim).
+                    live_nz[wi] |= 1u64 << (word_idx & 63);
+                    sit_nz[wi] |= 1u64 << (word_idx & 63);
+                    continue;
+                }
+                for s_local in 0..64usize {
+                    let s = base + s_local;
+                    let bit = 1u64 << (s_local & 63);
+                    let mut is_live;
+                    let mut is_sit = false;
+                    if !tm {
+                        // the mirror off: the decide returns None for EVERY
+                        // slot regardless of the quiet/shape words — the
+                        // batch never arms, every populated slot is live.
+                        is_live = true;
+                    } else if (quiet[word_idx] >> (s_local & 63)) & 1 == 1 {
+                        // the quiet cohort: the bump, the batched skip —
+                        // the loop-head continue is Java's only act.
+                        is_live = false;
+                    } else {
+                        let sh = flat[2 * s];
+                        if (sh & 7) == 5 && scheme {
+                            if (sv[word_idx] >> (s_local & 63)) & 1 == 0 {
+                                is_live = false; // the word-served skip
+                            } else if !oracle(s) {
+                                is_live = false; // the self-heal
+                            } else if flags & 8 != 0 && !sp(s) {
+                                is_live = false; // the b88 consume
+                            } else {
+                                is_live = true; // sv_left — Java owns it
+                            }
+                        } else if sit_gate
+                            && (sh & (1 | 2)) == 3
+                            && (sh & 16) != 0
+                            && (sh & 32) == 0
+                        {
+                            is_live = true;
+                            is_sit = true;
+                        } else {
+                            is_live = true; // None — the full Java flow
+                        }
+                    }
+                    if is_live {
+                        live[word_idx] |= bit;
+                        live_nz[wi] |= 1u64 << (word_idx & 63);
+                    }
+                    if is_sit {
+                        sit_nz[wi] |= 1u64 << (word_idx & 63);
+                    }
+                }
+            }
+        }
+        (live, live_nz, sit_nz)
+    }
+
+    /// 20000 randomized vectors: the production summaries (tb_build) vs
+    /// the independent transcription — the live words, both summaries,
+    /// and the sit⊆live containment per block (the belt invariant's root).
+    #[test]
+    fn b89_qm_twin_20000_vectors() {
+        let mut s: u64 = 0x9E3779B97F4A7C15;
+        let mut nxt = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 33) as u32
+        };
+        for _ in 0..20000 {
+            let bound = 1 + (nxt() % 2000) as usize;
+            let words_n = (bound + 63) >> 6;
+            let flat_len = 2 * ((bound + 63) & !63).max(64);
+            let mut quiet = vec![0u64; words_n];
+            let mut flat = vec![0i64; flat_len];
+            let mut sv = vec![0u64; words_n];
+            let shapes = [
+                0i64, 1, 3, 5, 7, 8, 16, 32, 19, 23, 27, 51, 55, 59, 31,
+            ];
+            for sl in 0..bound {
+                if (nxt() % 4) == 0 {
+                    quiet[sl >> 6] |= 1u64 << (sl & 63);
+                }
+                flat[2 * sl] = shapes[(nxt() as usize) % shapes.len()];
+                if (nxt() % 8) == 0 {
+                    sv[sl >> 6] |= 1u64 << (sl & 63);
+                }
+            }
+            let nz_len = (((words_n + 63) >> 6)).max(1);
+            let mut nz = vec![0u64; nz_len];
+            for w in 0..words_n {
+                nz[w >> 6] |= 1u64 << (w & 63);
+            }
+            let flags = nxt() % 16;
+            let oracle = |sl: usize| (sl.wrapping_mul(0x9E3779B9) >> 13) & 1 == 1;
+            let sp = |sl: usize| (sl.wrapping_mul(0x85EBCA6B) >> 17) & 1 == 1;
+            let (r_live, r_live_nz, r_sit_nz) =
+                qm_reference(&quiet, &flat, &sv, &nz, flags, &oracle, &sp);
+            let probe = |sl: usize| {
+                let mut c = if oracle(sl) { 1 } else { 0 };
+                if c == 1 && sp(sl) {
+                    c |= 2;
+                }
+                c
+            };
+            let or = TbOracle {
+                probe: &probe,
+                consume: &|_sl| {},
+            };
+            let (_b, _sv1, _f1, _t1, live, live_nz, sit_nz) =
+                tb_build(&quiet, &flat, &sv, &nz, flags, &or);
+            assert_eq!(live, r_live, "live words drift (bound={bound} flags={flags})");
+            assert_eq!(live_nz, r_live_nz, "live summary drift (bound={bound} flags={flags})");
+            assert_eq!(sit_nz, r_sit_nz, "sit summary drift (bound={bound} flags={flags})");
+            // the containment the Java belt invariant rests on: every sit
+            // block is live-marked (Sit rows are ALWAYS live).
+            for w in 0..sit_nz.len() {
+                assert_eq!(
+                    sit_nz[w] & !live_nz[w],
+                    0,
+                    "sit block {w} not live-marked (flags={flags})"
+                );
+            }
+        }
+    }
+
+    /// The edges: the mirror off (every populated slot live, no sit rows),
+    /// the all-quiet roster (live zero — the blocks drop), the bound skip
+    /// (conservative live+sit), the sv_left cohort (live despite the batch
+    /// arm), the empty roster.
+    #[test]
+    fn b89_qm_edges() {
+        let oracle = |_: usize| false;
+        let no_sp = |_s: usize| false;
+        let probe = |s: usize| if oracle(s) { 1 } else { 0 };
+        let or = TbOracle {
+            probe: &probe,
+            consume: &|_s| {},
+        };
+        // the mirror off: the batch never arms — every populated slot is
+        // live, no sit rows batched anywhere. The flat covers block 0
+        // (64 slots; slot 0 = OK shape, slot 1 = the quiet word test).
+        let quiet = [1u64, 0];
+        let mut flat = vec![0i64; 128];
+        flat[0] = 1; // slot 0: TT_OK
+        flat[2] = 1; // slot 1: TT_OK
+        let nz = [1u64, 0]; // nz bit0 of word0 = block 0
+        let (_b, _sv1, _f1, _t1, live, live_nz, sit_nz) =
+            tb_build(&quiet, &flat, &[0, 0], &nz, 0, &or);
+        assert_eq!(live[0] & 1, 1); // slot 0 live despite the quiet bit
+        assert_eq!(live[0] & 2, 2); // slot 1 live
+        assert_eq!(live_nz[0], 1);
+        assert!(sit_nz.iter().all(|&w| w == 0));
+        // the all-quiet roster under the armed shape: live zero — the
+        // block drops entirely (the rung's whole point).
+        let quiet_all = [!0u64, 0]; // every slot of block 0 quiet
+        let (_b, _sv1, _f1, _t1, live, live_nz, sit_nz) =
+            tb_build(&quiet_all, &flat, &[0, 0], &nz, 3, &or);
+        assert_eq!(live[0], 0);
+        assert_eq!(live_nz[0], 0);
+        assert!(sit_nz.iter().all(|&w| w == 0));
+        // the bound skip: a nz bit naming a block the flat array does not
+        // cover — conservative live+sit (the exact old-shape walk).
+        let flat_short = [0i64; 128]; // 64 slots = block 0 only
+        let nz2 = [1u64, 1]; // block 0 covered + block 64 beyond the bound
+        let (_b, _sv1, _f1, _t1, _live, live_nz, sit_nz) =
+            tb_build(&[0, 0], &flat_short, &[0, 0], &nz2, 3, &or);
+        assert_eq!(live_nz[1] & 1, 1, "the bound-skipped block must be forced live");
+        assert_eq!(sit_nz[1] & 1, 1, "the bound-skipped block must be forced sit");
+        // the sv_left cohort: field TRUE + the consume arm off (flags<8) →
+        // the slot stays live (the Java chain owns the sv_left row).
+        let oracle_true = |_: usize| true;
+        let probe_true = |s: usize| if oracle_true(s) { 1 } else { 0 };
+        let or_true = TbOracle {
+            probe: &probe_true,
+            consume: &|_s| {},
+        };
+        let sv1 = [1u64, 0];
+        let mut flat_bulk = vec![0i64; 128];
+        flat_bulk[0] = 5; // slot 0: OK|UBS
+        flat_bulk[2] = 5; // slot 1: OK|UBS
+        let (_b, _sv1, _f1, t1, live, live_nz, _sit_nz) =
+            tb_build(&[0, 0], &flat_bulk, &sv1, &[1, 0], 3, &or_true);
+        assert_eq!(t1.sv_left, 1);
+        assert_eq!(live[0] & 1, 1, "the sv_left slot stays live");
+        assert_eq!(live[0] & 2, 0, "the healed slot drops (the batch paid it)");
+        // the same vector under the consume arm (flags bit3): the row
+        // consumes (the SP probe declines never here) — the slot drops.
+        let (_b, _sv1, _f1, t1c, live, _live_nz, _sit_nz) =
+            tb_build(&[0, 0], &flat_bulk, &sv1, &[1, 0], 11, &or_true);
+        assert_eq!(t1c.sv_consume, 1);
+        assert_eq!(live[0] & 1, 0, "the consumed slot drops");
+        // the empty roster: nothing anywhere.
+        let (_b, _sv1, _f1, _t1, _live, live_nz, sit_nz) =
+            tb_build(&[0, 0], &[0; 256], &[0, 0], &[0, 0], 3, &or);
+        assert!(live_nz.iter().all(|&w| w == 0));
+        assert!(sit_nz.iter().all(|&w| w == 0));
     }
 }

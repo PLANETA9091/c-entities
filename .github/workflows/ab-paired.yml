@@ -36,6 +36,10 @@ on:
         description: "true = the b81 R6.1 phase-1 tracker-tail fork arms on BOTH legs: CE_TPAR=3 via the EXTRA_ENV slot (the vanilla tail moonrise$tick + sendChanges + recapture drains on 3 workers at the pass exits; the serve machine stays serial on the tick thread; the drop/err counters must stay zero — the tpar= belt is FATAL otherwise; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the exact pre-b81 serial shape (tpar=...off)"
         required: false
         default: 'false'
+      qmap:
+        description: "true = the b89 quiet-map ships its default armed shape on BOTH legs: CE_QMAP=1 via the EXTRA_ENV slot (the native batch's live/sit block summaries drive the walk-source switch — the Java pass skips the blocks whose every populated slot the batch paid — plus the sit-gate on the flat shape loads; the summary live word is the EXACT complement of the batch flag, over-marking safe, the b89 twin fuzz pins it); false = CE_QMAP=0 = the exact pre-b89 shape (the ARENA_NZ walk, the flat loads ungated, qm=0/0/0). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -230,6 +234,11 @@ jobs:
             # unset (the exact pre-b81 serial shape, tpar=...off).
             TPENV=""
             if [ "${CE_TPAR_INPUT:-false}" = "true" ]; then TPENV="CE_TPAR=3"; fi
+            # b89 — the quiet-map A/B: the shipped jar default is ARMED
+            # (CE_QMAP unset = armed, the twin + the belt carry it); the
+            # input pins BOTH directions: true = CE_QMAP=1 explicit, false
+            # = CE_QMAP=0 = the exact pre-b89 shape (qm=0/0/0).
+            if [ "${CE_QMAP_INPUT:-true}" = "false" ]; then QMENV="CE_QMAP=0"; else QMENV="CE_QMAP=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -275,7 +284,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -453,6 +462,40 @@ jobs:
                   else
                     TBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[01]" || true)
                     [ "$TBSNAP" = "tb=0/0/0/0/0/0/0/0" ] || { echo "FATAL: tb counters dirty with the batch off (r$r $SC snap=$TBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b89 — the quiet-map belt: the qm= snapshot
+                  # (blocks/violations/arm) must exist and parse on EVERY
+                  # ON leg. Armed (the arm bit 1 — the shipped default):
+                  # the violations counter MUST be zero (a sit-bearing
+                  # armed pass with zero live blocks names a broken map —
+                  # the FATAL direction; the b89 twin fuzz pins the
+                  # live==!batch predicate, the belt owns the transport),
+                  # and the item-bearing legs (items-100k, mixed-150k,
+                  # spread-100k, mixed-200k) accept ANY nonzero blocks
+                  # shape with the arm bit 1 (the declined None cohort is
+                  # live there BY CONSTRUCTION); the mob-only legs accept
+                  # ANY shape with the arm bit 1. The opt-out (qmap=false)
+                  # asserts the exact shipped pre-b89 shape qm=0/0/0 (the
+                  # counters never move without the map).
+                  if [ "${CE_QMAP_INPUT:-true}" != "false" ]; then
+                    QMSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "qm=[0-9]+/[0-9]+/[01]" || true)
+                    case "$QMSNAP" in
+                      qm=*/0/1)
+                        # armed, zero violations: the item-bearing legs must
+                        # show a populated live cohort (blocks > 0)
+                        if [ "$SC" = "items-100k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ] || [ "$SC" = "mixed-200k" ]; then
+                          echo "$QMSNAP" | grep -qE "^qm=[1-9][0-9]*/" || { echo "FATAL: the b89 quiet-map empty on an item-bearing leg (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi ;;
+                      qm=*/[1-9]*/[01])
+                        echo "FATAL: qm violations nonzero (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      qm=*/0/0)
+                        echo "FATAL: qm= unarmed but the env pins CE_QMAP=1 (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      qm=*) echo "FATAL: qm= snapshot unparsable (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: qm= snapshot missing (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    QMSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "qm=[0-9]+/[0-9]+/[01]" || true)
+                    [ "$QMSNAP" = "qm=0/0/0" ] || { echo "FATAL: qm counters dirty with the map off (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must

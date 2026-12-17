@@ -2680,6 +2680,12 @@ public final class CeHooks {
                 + "/" + tbSvSkips + "/" + tbSvHeal + "/" + tbSvLeft
                 + "/" + tbSit
                 + "/" + (CE_TBATCH ? 1 : 0)
+                // b89: the quiet-map belt — blocks walked from the live
+                // summary (cumulative) / the invariant violations (MUST be
+                // zero: a sit-bearing armed pass with zero live blocks is a
+                // broken map) / the arm bit (the kill switch CE_QMAP).
+                + " qm=" + qmBlocks + "/" + qmViolations
+                + "/" + (CE_QMAP ? 1 : 0)
                 // b47: the raw-regime pricing — fired/total + the
                 // first-failing-clause buckets (the b44 phase-C gate; the
                 // share is fired/total, the servable surface is
@@ -9804,6 +9810,30 @@ public final class CeHooks {
             !"0".equals(System.getenv("CE_SV_CONSUME"));
     public static long tbQueued = 0, tbQuiet = 0, tbBulk = 0,
             tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0, tbSit = 0;
+    // b89: the quiet-map — the two block summaries the native batch writes
+    // whole per call (TB_LIVE_NZ = the blocks holding >=1 slot Java owes
+    // real service — the walk SOURCE; TB_SIT_NZ = the blocks holding >=1
+    // Sit-kind row — the fl-load GATE). The live word per slot is the EXACT
+    // complement of the batch flag (the paid classes Quiet/BulkSkip/
+    // BulkField-resolved leave Java with the loop-head continue only — no
+    // state, no counter; the unpaid classes None/Sit/sv_left carry every
+    // Java-owned effect), so walking the live summary visits every slot
+    // Java serves today and skips only blocks whose every populated slot
+    // is paid. Over-marking is safe (the tbb loop-head skip stays exact);
+    // under-marking is the danger — the summaries carry the conservative
+    // forced marking for the blocks the natives never decided (the bound
+    // skips) and the twin fuzz pins live == !batch per slot. CE_QMAP=0
+    // restores the exact pre-b89 shape (the walk reads ARENA_NZ, the gate
+    // never arms).
+    public static final boolean CE_QMAP =
+            !"0".equals(System.getenv("CE_QMAP"));
+    private static volatile long[] TB_LIVE_NZ;
+    private static volatile long[] TB_SIT_NZ;
+    // b89 belt: blocks walked from the live summary (cumulative) / the
+    // invariant violations (armed pass with visits < the sit rows — the
+    // sit cohort is ALWAYS live by construction, a miss = a broken map =
+    // FATAL via the belt) / the arm bit.
+    public static long qmBlocks = 0, qmViolations = 0;
     // b49: the wave15.3 phase C — the raw-prologue batch's own counters
     // (the same TB_OUT split, the raw= regime's witness). The tb= counters
     // stay shared with the arena pass; a raw-regime batch volume is
@@ -9817,7 +9847,8 @@ public final class CeHooks {
 
     private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
             long[] svDirty, long[] arenaNz, Entity[] arena,
-            Class<?> entityCls, int[] out, long[] batched, int flags);
+            Class<?> entityCls, int[] out, long[] batched,
+            long[] liveNz, long[] sitNz, int flags);
 
     /** b32: the armed sweep — the native crossing + the Java tail. Any
      *  failure path lands on quietPass() (the exact old shape). */
@@ -19215,6 +19246,12 @@ public final class CeHooks {
                 // tracker tables (the same once-at-init lifetime the batch
                 // entry's region ops license).
                 TB_BATCHED = new long[(ARENA.length + 63) >> 6];
+                // b89: the quiet-map summaries — the same shape as
+                // ARENA_NZ (one bit per 64-slot block); written whole by
+                // the native batch per call, read by the walk-source
+                // switch only under the armed shape.
+                TB_LIVE_NZ = new long[ARENA_NZ.length];
+                TB_SIT_NZ = new long[ARENA_NZ.length];
                 // L174: the coverage counter starts clean with the tables.
                 AR_N = 0;
                 java.util.Arrays.fill(AR_WORD_CNT, 0);
@@ -20600,7 +20637,8 @@ public final class CeHooks {
                                     ? 8 : 0);
                     if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
-                            TB_OUT, tbb, tbFlags) == 0) {
+                            TB_OUT, tbb, TB_LIVE_NZ, TB_SIT_NZ,
+                            tbFlags) == 0) {
                         tbLive = true;
                         tbQueued += TB_OUT[1];
                         tbQuiet += TB_OUT[2];
@@ -20611,13 +20649,40 @@ public final class CeHooks {
                         tbSit += TB_OUT[7];
                     }
                 }
-                for (int wi = 0; wi < nz.length; wi++) {
-                    long wb = nz[wi];
+                // b89: the walk-source switch. The live summary marks every
+                // block holding >=1 slot Java owes real service; the paid
+                // classes' only Java act today is the loop-head continue
+                // (no state, no counter), so a block whose every populated
+                // slot is paid is observationally droppable. Over-marking
+                // is safe (the tbb skip stays exact); the summary is
+                // written whole per call by the batch (fresh, no stale
+                // bits) and read ONLY when tbLive. CE_QMAP=0 / the arrays
+                // absent / the batch vetoed → the exact ARENA_NZ walk.
+                long[] walkNz = nz;
+                if (tbLive && CE_QMAP && TB_LIVE_NZ != null) {
+                    walkNz = TB_LIVE_NZ;
+                }
+                // b89: the sit gate — the sit summary marks the blocks with
+                // >=1 Sit-kind row; a batched slot OUTSIDE the sit word is
+                // by construction non-SIT among the batched classes (the
+                // bulk arm requires TT_SIT clear, the quiet stamp requires
+                // it too — the b44 census), so today's flow (load the shape
+                // word from the 16MB flat array, test TT_SIT, continue)
+                // reduces to the continue without the load. The null
+                // summary keeps the exact load-per-batched-slot shape.
+                final long[] sitGate = (tbLive && CE_QMAP && TB_SIT_NZ != null)
+                        ? TB_SIT_NZ : null;
+                final int qmSitFloor = tbLive ? TB_OUT[7] : 0;
+                final boolean qmArmed = walkNz != nz;
+                int qmBlocksPass = 0;
+                for (int wi = 0; wi < walkNz.length; wi++) {
+                    long wb = walkNz[wi];
                     if (wb == 0) continue;
                     do {
                         int j = Long.numberOfTrailingZeros(wb);
                         wb &= wb - 1;
                         int slotBase = ((wi << 6) | j) << 6;
+                        if (qmArmed) qmBlocksPass++;
                         // b86 phase-1: the batch/quiet WORD loads hoisted above
                         // the 64-slot run (the bitmap word is constant per block:
                         // slotBase is 64-aligned, so sid>>6 == slotBase>>6). The
@@ -20637,6 +20702,7 @@ public final class CeHooks {
                         int blkWord = slotBase >> 6;
                         long tbbBlk = tbLive ? tbb[blkWord] : 0L;
                         long tqBlk = tq[blkWord];
+                        long sitBlk = sitGate != null ? sitGate[blkWord] : ~0L;
                         for (int s = 0; s < 64; s++) {
                             int sid = slotBase | s;
                             Entity ent = null;
@@ -20655,7 +20721,12 @@ public final class CeHooks {
                     // natives queued only OK|SIT|SITN-without-LIVE rows
                     // under the bit2 statics gate).
                     if ((tbbBlk & (1L << s)) != 0) {
-                        if ((fl[sid * 2] & TT_SIT) != 0) {
+                        // b89: the sit gate — outside the sit word the slot
+                        // is by construction a paid non-SIT row (the b44
+                        // census), today's fl load + TT_SIT test reduces to
+                        // the continue without the 16MB-array load.
+                        if ((sitBlk & (1L << s)) != 0
+                                && (fl[sid * 2] & TT_SIT) != 0) {
                             ent = ar[sid];
                             if (ent == null) continue;
                             boolean sitDone = false;
@@ -20939,6 +21010,14 @@ public final class CeHooks {
                     } while (wb != 0);
                 }
                 if (TPAR_N != 0) tparDrain(); // b81: the arena-exit drain
+                // b89: the belt counters + the invariant — the sit cohort is
+                // ALWAYS live by construction (Sit rows are unpaid), so a
+                // sit-bearing pass with zero walked live blocks names a
+                // broken map; the belt line carries the violation FATAL.
+                if (qmArmed) {
+                    qmBlocks += qmBlocksPass;
+                    if (qmSitFloor > 0 && qmBlocksPass == 0) qmViolations++;
+                }
                 ttlArena++;
                 return; // the arena pass replaced the raw loop (finally runs)
             }
@@ -21002,7 +21081,8 @@ public final class CeHooks {
                                 && O_ENT_SYNC_VEL >= 0 && U != null) ? 8 : 0);
                 if (nativeTrackerBatch(TT_QUIET, TT_FLAT, SV_DIRTY, ARENA_NZ,
                         ARENA, net.minecraft.world.entity.Entity.class,
-                        TB_OUT, tbbR, tbFlagsR) == 0) {
+                        TB_OUT, tbbR, TB_LIVE_NZ, TB_SIT_NZ,
+                        tbFlagsR) == 0) {
                     tbLiveRaw = true;
                     tbRQueued += TB_OUT[1];
                     tbRQuiet += TB_OUT[2];

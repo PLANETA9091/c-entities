@@ -5452,7 +5452,7 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     // dirty-true slots stay Java (the exact chain). s22 in ALLOC_SITE.
     push!(
         "nativeTrackerBatch",
-        "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[JI)I",
+        "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[J[J[JI)I",
         itemcore::n_tracker_batch as *const c_void
     );
     // THE STORM BISECT: the call happens, the result is ignored.
