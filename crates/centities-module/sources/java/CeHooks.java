@@ -20702,7 +20702,24 @@ public final class CeHooks {
                         int blkWord = slotBase >> 6;
                         long tbbBlk = tbLive ? tbb[blkWord] : 0L;
                         long tqBlk = tq[blkWord];
-                        long sitBlk = sitGate != null ? sitGate[blkWord] : ~0L;
+                        // b89: the sit gate — the sit summary rides the
+                        // ARENA_NZ SHAPE (one bit per 64-slot BLOCK, packed
+                        // 64 blocks per summary word: word = blkWord >> 6,
+                        // bit = blkWord & 63 — the ARENA slots are entId-
+                        // keyed and scatter over the whole 2^22 space, so
+                        // the block index reaches 65535 while the summary
+                        // stays 1024 words). A clear bit = the block holds
+                        // NO Sit-kind row among the batched classes (the
+                        // b44 census: the bulk arm requires TT_SIT clear,
+                        // the quiet stamp requires it too), so every
+                        // batched slot in it reduces to the continue
+                        // WITHOUT the 16MB flat shape load; the all-ones
+                        // word restores the exact per-slot load shape (the
+                        // summary null / the block marked).
+                        long sitBlk = (sitGate != null
+                                && (sitGate[blkWord >> 6]
+                                        & (1L << (blkWord & 63))) == 0L)
+                                ? 0L : ~0L;
                         for (int s = 0; s < 64; s++) {
                             int sid = slotBase | s;
                             Entity ent = null;
