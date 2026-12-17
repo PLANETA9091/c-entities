@@ -38,7 +38,10 @@ fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     // B31: + fdSnap — the fd-same probe-generation gate.
     s.insert(("nativeItemTick", "(II[J[I[DI[I[D[I[D[I[II[J[II)I"));
     // B21: the kernel verdict walk — the walk-verdict precompute (doc 66).
-    s.insert(("nativeWalkPrep", "(I[J[I[I[IIIIIIII[I[I)I"));
+    // b87: + the trailing I — the diet flag (the lib.rs RegisterNatives
+    // descriptor and the Java declaration both grew it in the b87 fix;
+    // this pinned table drifted — the e2e red since a3508f65 named it).
+    s.insert(("nativeWalkPrep", "(I[J[I[I[IIIIIIII[I[II)I"));
     // WAVE15.1 (b32): the native quiet sweep — the cohort's body on the
     // rayon pool; the report list feeds the Java tail.
     s.insert(("nativeQuietSweep", "([Lnet/minecraft/world/entity/Entity;[J[F[I[ILjava/lang/Class;Ljava/lang/Class;[I[II)I"));
