@@ -9788,6 +9788,20 @@ public final class CeHooks {
     // svSkips/svHeal/svLeft + the arm bit).
     private static final int[] TB_OUT = new int[8];
     private static long[] TB_BATCHED;
+    // b88: the native sv consume (flags bit3) — the BulkField-TRUE rows'
+    // Java chain (syncVelReadWord TRUE → non-ServerPlayer → syncVelClearWord
+    // = the field write + the bit clear, then the bump) rides the native
+    // batch: the worker writes the field false (SetBooleanField on the
+    // boot-pinned fid), clears the SV_DIRTY word bit (the healed word) and
+    // bumps the mirror once — the ServerPlayer decline is preserved via the
+    // IsAssignableFrom probe against the boot-pinned ServerPlayer class (a
+    // subclass declines exactly; a probe failure degrades to the exact
+    // pre-b88 sv_left shape). The TB_OUT[5] witness folds the consumed rows
+    // into svHeal (the same bit-clear class); the svLeft counter collapses
+    // to the ServerPlayer cohort — the flight's b88 read. CE_SV_CONSUME=0
+    // restores the exact pre-b88 shape (the arm never arms).
+    public static final boolean SV_CONSUME_ON =
+            !"0".equals(System.getenv("CE_SV_CONSUME"));
     public static long tbQueued = 0, tbQuiet = 0, tbBulk = 0,
             tbSvSkips = 0, tbSvHeal = 0, tbSvLeft = 0, tbSit = 0;
     // b49: the wave15.3 phase C — the raw-prologue batch's own counters
@@ -20574,9 +20588,16 @@ public final class CeHooks {
                             | 2 // bit1 = the mirror mode (quietArm implies TT_MIRROR)
                             | ((O_SIT_DELTA >= 0 && O_SIT_TICKS >= 0
                                     && O_ENT_SYNC_POS >= 0 && TT_REF != null)
-                                    ? 4 : 0); // b44 bit2 = the SIT statics gate
+                                    ? 4 : 0) // b44 bit2 = the SIT statics gate
                                               // (the Java arm declines EVERY
                                               // row without it — never queue)
+                            // b88 bit3: the native sv consume arm — the
+                            // same field/word licenses as bit0 (the probe
+                            // failure inside the native degrades to sv_left).
+                            | ((SV_CONSUME_ON && svWordScheme == 1
+                                    && SV_DIRTY != null
+                                    && O_ENT_SYNC_VEL >= 0 && U != null)
+                                    ? 8 : 0);
                     if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
                             TB_OUT, tbb, tbFlags) == 0) {
@@ -20974,7 +20995,11 @@ public final class CeHooks {
                         | 2 // bit1 = the mirror mode (quietArm implies TT_MIRROR)
                         | ((O_SIT_DELTA >= 0 && O_SIT_TICKS >= 0
                                 && O_ENT_SYNC_POS >= 0 && TT_REF != null)
-                                ? 4 : 0);
+                                ? 4 : 0)
+                        // b88 bit3: the same license shape as the arena pass
+                        | ((SV_CONSUME_ON && svWordScheme == 1
+                                && SV_DIRTY != null
+                                && O_ENT_SYNC_VEL >= 0 && U != null) ? 8 : 0);
                 if (nativeTrackerBatch(TT_QUIET, TT_FLAT, SV_DIRTY, ARENA_NZ,
                         ARENA, net.minecraft.world.entity.Entity.class,
                         TB_OUT, tbbR, tbFlagsR) == 0) {

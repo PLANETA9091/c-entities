@@ -19,10 +19,10 @@ import sys
 import os
 import tempfile
 
-JDK = '/home/z/jdk25/bin'
-PAPER = '/home/z/my-project/work/server/versions/26.3/paper-26.3.jar'
-LIBS = '/home/z/my-project/work/server/libraries/*'
-SRC = '/home/z/my-project/work/c-entities/crates/centities-module/sources/java/CeHooks.java'
+JDK = __import__('os').environ.get('PM_JDK', '/tmp/my-project/work/jdk-25/bin')
+PAPER = __import__('os').environ.get('PM_PAPER', '/tmp/my-project/work/paperboot/versions/26.3/paper-26.3.jar')
+LIBS = __import__('os').environ.get('PM_LIBS', '/tmp/my-project/work/paperboot/libraries/*')
+SRC = __import__('os').environ.get('PM_SRC', '/home/z/my-project/c-entities/crates/centities-module/sources/java/CeHooks.java')
 
 METHOD_RE = re.compile(r'^  (?:public |protected |private |static |final |synchronized |abstract |native |)*'
                        r'[\w \[\]<>,$.]*?\s([\w$<>]+)\(([^)]*)\)\s*(?:throws [\w$.,\s<>]+)?;$')
@@ -30,8 +30,13 @@ METHOD_RE = re.compile(r'^  (?:public |protected |private |static |final |synchr
 
 def compile_tree(src_path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
+    # the recursive libraries walk (the build.rs shape): fastutil/bukkit
+    # live in nested dirs, the flat glob misses them.
+    import glob as _g
+    jars = [PAPER] + sorted(_g.glob(LIBS + '/**/*.jar', recursive=True))
+    cp = ':'.join(jars)
     r = subprocess.run([f'{JDK}/javac', '--release', '17', '-nowarn', '-cp',
-                        f'{PAPER}:{LIBS}', '-d', out_dir, src_path],
+                        cp, '-d', out_dir, src_path],
                        capture_output=True, text=True)
     if r.returncode != 0:
         print('JAVAC FAILED:', r.stderr[-2000:])
@@ -118,7 +123,7 @@ def main():
         old_src = os.path.join(td, 'CeHooks.java')
         os.makedirs(os.path.dirname(old_src), exist_ok=True)
         head = subprocess.run(
-            ['git', '-C', '/home/z/my-project/work/c-entities', 'show',
+            ['git', '-C', __import__('os').environ.get('PM_REPO', '/home/z/my-project/c-entities'), 'show',
              'HEAD:crates/centities-module/sources/java/CeHooks.java'],
             capture_output=True, text=True)
         assert head.returncode == 0, head.stderr
