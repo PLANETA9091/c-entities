@@ -11411,3 +11411,56 @@ THE QUEUE (the brainstorm-20tps order stands, the f148-slice re-rank in force): 
 quiet-map → R2 b84 / R3 b85 (the memos, 15.5% combined per the slice) → R4 stand-registry →
 n2m0 → N2I → A2 R6-core → A3 multi-session; the bigbox hysteresis joins the window-profile
 reads. THE DOCTRINE STANDS.
+
+## addendum 119 — THE B89A RUNG: THE QUIET-MAP BLOCK GRANULARITY LANDED + THE SLOT-GRANULAR NEXT RANK NAMED (2026-12-17, the no-cron session)
+
+THE RUNG (R1 b86 phase-2 per the brainstorm order): the native batch computes the per-slot LIVE
+verdict as the EXACT complement of the batch flag (the paid classes Quiet/BulkSkip/BulkField-
+resolved leave Java with the loop-head continue only — no state, no counter; the unpaid None/Sit/
+sv_left carry every Java-owned effect) and folds TWO block summaries — TB_LIVE_NZ (the walk
+SOURCE: blocks holding >=1 live slot) + TB_SIT_NZ (the fl-load GATE: blocks holding >=1 Sit-kind
+row). The arena pass walks the live summary instead of ARENA_NZ when tbLive && CE_QMAP. The wire
+moved (+2 jlongArray): the descriptor AND the Java declaration in the SAME commit (the b87
+lesson), natives_parity table updated, bridge_resolve PASS. Kill switch CE_QMAP=0 = the exact
+pre-b89 shape. Belt qm=blocks/violations/arm + the FATAL matrix + the qmap dispatch input
+(default true). BATTERY: cargo test centities-module 17/17 (the b89 twin 20000 vectors pin
+live == !batch + the summaries + the sit⊆live containment; the edges: the mirror off, the
+all-quiet block drop, the bound skip conservative marking, sv_left/consume), javac EXIT 0,
+permethod 412 IDENTICAL / 4 CHANGED accounted / the nativeTrackerBatch signature move, the belt
+sims b89 20/20 + b39-b81 all green on the edited yml, YAML parse OK.
+
+THE CONSULT-1 CRASH NAMED AND FIXED: 50161067926 died on the ON leg r1 mid-fill — AIOOBE
+1024/1024 at the sit-gate read (the ARENA slots are entId-keyed and scatter over the whole 2^22
+space; the block index reaches 65535 while both summaries are 1024 words — I read the summary
+with the RAW block index). The off leg completed clean (baseline.json present) — the failure
+surface was exactly this read. THE FIX (37347645): word = blkWord >> 6, bit = blkWord & 63 —
+the ARENA_NZ shape; the gate semantics unchanged. parity 12/12 GREEN twice (50157257386 on the
+b89 sha, 50165034329 on the fix sha), e2e + module GREEN both pushes.
+
+THE CONSULT-2 READ (50168341418, the stack form qSweep+wvList+tbBatch+qmap, jfr did not arm —
+0 StartFlightRecording, both legs profiler-free): GATE PASS off mean 828.05 / on mean 133.11 /
+RATIO 0.161 in-pair (the band 0.135-0.177). THE QUANTILES: ON p50 116.74 / p90 160.15 / p95
+272.31 / p99 403.28 / max 455.43; OFF p50 820.14 / p95 1046.08. THE REGIME: off +12.4% vs b88
+(729.25) — the proportional on would be 119.9, the read is 116.74 = −2.7% vs proportion — the
+in-pair read is neutral; the absolute median sits OUTSIDE the band 100.9-110.0 explained by the
+day regime; the tail ratio on-p95/off-p95 = 0.260 between the neighbors (0.218 b88 / 0.280 the
+raw stack consult) — the tail-ratio day noise. desync=0, the spawns identical (140127/40046/
+19827), the items PRESERVED (99781 stacks / 140120 mass), the belts: qm=1842655/0/1 (ZERO
+violations), tb= 47.5M/29.6M/17.9M/17.8M/106k/0/20.2M, wvl=64.9M/0/22.8M/1, qs=16.9M.
+
+THE WALK-ECONOMY ARITHMETIC (the honest subject-matter read): ~1963 live blocks/pass of ~2424
+dense-equivalent blocks = 81% of the blocks LIVE → only ~29.6k slot-iterations skipped (~19% of
+the walk ≈ 2-3ms) — the rank's −4-6ms expectation was built on the WRONG granularity assumption.
+THE BLOCK GRANULARITY IS SMEARED: the paid and live classes MIX inside the dense 64-slot blocks
+(29.9k quiet stands + 38.7k bulk/svSkips + 83.6k live on the entId-keyed 4M slot space — the
+whole-block-paid blocks are rare). The rung is KEPT-IN-NOISE (the surface is free — the native
+writes the summaries for pennies, the walk is 19% shorter; the verdict is not a median win) and
+the SUBJECT-MATTER OUTPUT NAMES THE NEXT RANK: **b89b slot-granular live walk** — the native
+already computes the per-slot live word (it is folded away in the block summaries); emit the
+COMPACT live-slot list (or the slot-level bitmap) and let Java iterate the set bits only:
+83.6k visits instead of 125.6k block-slots, and the 71.4k paid slots LEAVE THE LOOP ENTIRELY
+(their tbb word tests + the fl shape loads disappear) — the ceiling −6-9ms of the newTrackerTick$
+self. The sit gate folds into the list shape (the paid slots are simply absent). THE QUEUE: b89b
+(the slot-granular live walk, R1 continued) → R2 b84 → R3 b85 → R4 stand-registry → n2m0 → N2I →
+A2 R6-core → A3 multi-session (the brainstorm-20tps order stands; the f148-slice re-rank in
+force). THE DOCTRINE STANDS.
