@@ -4200,9 +4200,10 @@ mod b37_tests {
         assert_eq!(dst, vec![23]);
         wlist_build_into(&[1 << 5], &[0, 3, 1, 2, 0, 3], &mut dst, true);
         assert!(dst.is_empty());
-        // the diet keeps the served rows verbatim (kind 0/1/2)
+        // the diet keeps the served rows verbatim (kind 0/1/2) — slot 5's
+        // verdict is verd[5]=1, the packed word 5<<2|1 = 21 rides the diet
         wlist_build_into(&[1 << 5], &[0, 0, 1, 2, 0, 1], &mut dst, true);
-        assert_eq!(dst, vec![20]);
+        assert_eq!(dst, vec![21]);
         // the word-aligned bound (64): the tail mask must not fire
         let words = [!0i64, 0];
         let verd: Vec<i32> = (0..128).map(|i| (i & 3) as i32).collect();
