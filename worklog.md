@@ -11320,3 +11320,52 @@ effect is not visible in this slice (phase-1 read: no regression in the stack co
 in-band). THE QUEUE STANDS: R1 b86 phase-2 -> R2 b84 -> R3 b85 -> (R4 stand-registry, n2m0, N2I)
 -> (R6 serve-mirror, the native mutation path) -> multi-session -> the tail ladder. THE DOCTRINE
 STANDS.
+
+## addendum 117 — THE B88 RUNG: THE NATIVE SV CONSUME (the 2026-12-18 no-cron session, the user's brainstorm directive in force)
+
+THE DIRECTIVE (the user): "20тпс и норм мспт возможен с 200к сущностей если пробовать кууууучо
+техник, кучо архитектур и brain storming" — the session answers with (a) one landed rung (b88),
+(b) the ladder alignment with the addendum-115/116 catalog (the brainstorm-20tps.md drives the
+order; the f148 window slice re-ranked the memos up — 15.5% combined).
+
+THE B88 SHAPE (the sv_left cohort's exit): the tb batch's BulkField arm grows the consume license
+under flags bit3 (Java arms it only under the bit0 licenses + SV_CONSUME_ON; CE_SV_CONSUME=0
+restores the exact pre-b88 shape): a field-TRUE verdict + a non-ServerPlayer probe verdict
+consumes NATIVELY — the worker writes the field false (SetBooleanField on the boot-pinned fid_sv,
+the exact syncVelClearWord field half), clears the SV_DIRTY word bit (the healed word write-back)
+and the shared tail bumps the mirror ONCE + batches the row; the Java sweep head skips the whole
+visit on the batched bit. The ServerPlayer decline is preserved via IsAssignableFrom against the
+boot-pinned ServerPlayer class (a subclass declines exactly; a boot probe failure degrades the
+arm to the exact pre-b88 sv_left shape — the class check is the ONLY new decline source). THE
+CONSUME ORDER IS THE JAVA ARM VERBATIM: the field write → the bit clear → the bump. THE WIRE
+UNCHANGED: the fid/class ride the TbCtx boot init, the flags int carries the arm — 27=27 natives,
+no descriptor move, the natives_parity pinned table untouched. The TB_OUT[5] witness folds the
+consumed rows into svHeal (the same bit-clear class); the svLeft counter collapses to the
+ServerPlayer cohort (~1-2/pass, the bot) — the flight's b88 read.
+
+THE TWIN CAUGHT THE FIRST DRAFT: the consume branch bumped inside AND the shared tail bumped
+again (batch=true) — the mirror counter +2 per consumed row, a guaranteed parity red. Fixed to
+the heal branch's shape (the arm writes + clears; the tail bumps once). The twin now drives
+flags %16 (bit3 live) + an independent ServerPlayer oracle + the write-set equality assert over
+20000 vectors; the edges gained the SP-decline and the bit3-dead cases.
+
+THE BATTERY: javac EXIT 0 (Temurin 25, --release 17, the sandbox recycled — the toolchain
+recovered from /tmp/my-project/work: cargo 1.100.1 + rustc 1.100.1 + JDK 25 + the mapped
+versions/26.3/paper-26.3.jar; the mojang_26.3.jar cache jar LACKS the mapped classes and the
+paper-merged manifest chokes javac — the versions jar is the PAPER_JAR); cargo test
+centities-module 15/15 GREEN; the b42 belt sim 11/11 on the untouched yml; permethod_b76 415
+IDENTICAL / 2 CHANGED (newTrackerTick$ the two tbFlags expressions, <clinit> the SV_CONSUME_ON
+init — ALL ACCOUNTED) / 0 ADDED / 0 REMOVED, JNI-WIRE 27=27 byte-identical. The permethod script
+gained the env-path fallbacks + the recursive libraries walk (the build.rs shape — the flat glob
+missed fastutil/bukkit; the sandbox-recycle lesson).
+
+THE PUSH: a6268520 (rebased on 53a7fa5f — the parallel session's addenda 115/116 landed first:
+the stack-shape consult verdict + the brainstorm catalog + the f148 window slice; no code
+conflicts). The gate matrix on the push: e2e GREEN (the wire guard), module/parity/baseline
+in flight. THE CONSULT NEXT: mixed-200k, the stack flags (qSweep+wvList+tbBatch=true), jfr=true;
+the verdict reads the p50 delta vs the band (100.9-110.0) + the ratio band (0.135-0.177) +
+svLeft ~= 0 + parity 12/12. EXPECTATION: −1.5-2.5ms (the noise edge — the phase-1 lesson: the
+subject-matter read belongs to the quiet-map phase-2; b88's structural value = the cached-path
+thinning the quiet-map rides on). THE QUEUE AFTER: R1 b86-фаза-2 quiet-map → R2 b84 → R3 b85 →
+R4 stand-registry → n2m0 → N2I → A2 R6-core two-phase → A3 multi-session (the brainstorm-20tps
+order). THE DOCTRINE STANDS.
