@@ -11265,3 +11265,28 @@ multi-session two-phase parallel tick — the SHARED_RANDOM census design, the l
 star): a multi-session build, the harness-first discipline. THE QUEUE: b86 (the tracker quiet-map,
 -6-8ms), b85 (the ttlCachedPath getByte micro-census, -2-3ms), b84 (the standMirror micro, -1-2ms),
 then the R6 core ladder. THE DOCTRINE STANDS.
+
+## addendum 115 — THE STACK-SHAPE CONSULT VERDICT + THE 20-TPS BRAINSTORM CATALOG (2026-12-18)
+
+THE STACK-SHAPE RE-CONSULT READ (50001943367 on 06eac0d1, the correct recipe
+qSweep+wvList+tbBatch=true): GATE PASS, off p50 741.72 (the regime -7% vs 799.59, the inter-flight
+noise), ON p50 109.02 / p90 155.50 / p95 256.13 / p99 341.80 / max 378.17, the paired ratio 0.162,
+spawned items 140127 / stands 40046 / zombies 19827, desync=0, the items PRESERVED. THE MEDIAN
+SITS INSIDE THE BAND 100.9-110.0: b86 phase-1 shows NO regression and NO median win beyond the
++-5ms noise (the -2-3.5ms rung is at the noise edge by design; the subject-matter read belongs to
+b86 phase-2). phase-1 KEPT; targets.md row 20 records the verdict.
+
+THE BRAINSTORM (the user directive 2026-12-18: "20 тпс и норм мспт возможен с 200к сущностей если
+пробовать кууууучо техник, кучо архитектур и brain storming"): the full catalog landed at
+docs/brainstorm-20tps.md — the budget table (the window decomposition at p50 ~101: the tracker
+phase ~32ms, the walk self ~20ms, standMirror ~6.7, ttlCachedPath ~5.4), the single-thread residue
+ladder R1-R8 (b86 phase-2 quiet-map -6-8ms, b84 -1-5, b85 -2-3, the stand-registry -8 walk
+self, the sync-EPOCH, the tracker serve-mirror bulk fields, the vanilla floor remainder,
+the autosave window), the architecture ladder A1-A4 (the wholesale cohorts n2m0/N2I/stand-registry
+85 -> ~55-62, the R6-core two-phase compute-parallel/apply-serial with the SHARED_RANDOM
+forward-solve, the R6 multi-session region shards xK on the parallelizable share, the exotic
+reserve GPU/SHM), the tail ladder T1-T4 (p95 256 -> <=50: the tick budget + jitter, the autosave
+window, the merge amortization, the GC census) and the rejected-numbers wall (b82a +3.1%,
+b81c 1.5x vanilla). THE ORDER: R1 -> R2 -> R3 -> (R4, n2m0, N2I) -> (R6, the native mutation
+path) -> multi-session K=2 -> the tail ladder. Every rung = the paired consult + parity 12/12 +
+the raw output into targets.md. THE DOCTRINE STANDS.
