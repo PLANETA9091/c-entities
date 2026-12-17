@@ -11369,3 +11369,45 @@ subject-matter read belongs to the quiet-map phase-2; b88's structural value = t
 thinning the quiet-map rides on). THE QUEUE AFTER: R1 b86-фаза-2 quiet-map → R2 b84 → R3 b85 →
 R4 stand-registry → n2m0 → N2I → A2 R6-core two-phase → A3 multi-session (the brainstorm-20tps
 order). THE DOCTRINE STANDS.
+
+## addendum 118 — THE B88 CONSULT READ: KEPT-INERT-BY-CONTENT + THE BIGBOX FLIP OBSERVATION (2026-12-18, the same session)
+
+THE FLIGHT (run 50116537158 on c6cff49, the re-dispatch after the Maven-Central-429 infra death of
+50114919056 — the 429 hit the plugin build BEFORE the benchmark; the retry passed): GATE PASS,
+off mean 741.43 / on mean 118.25 / ratio 0.159 in-pair. THE TICK QUANTILES (the artifact json,
+fetched by scripts/art_json_fetch.py — the range-read zip trick after the blob throttled the
+first attempt; the 482MB artifact fetched whole by curl): ON p50 106.64 / p90 148.93 / p95
+197.18 / p99 303.59 / max 332.79 — the MEDIAN INSIDE THE BAND (100.9-110.0); the gate line's
+118.25 is the leg MEAN (the tail spikes pull it; the p95/p99 are the BEST era stack-form reads —
+the old stack consult: p95 256.13 / p99 341.80). desync=0, the spawns preserved
+(140127 items / 40046 stands / 19827 zombies).
+
+THE B88 VERDICT: KEPT-INERT-BY-CONTENT. The belts are IDENTICAL to the pre-b88 stack consult
+(tb= 43.1M/25.4M/17.7M/17.6M/106k/0/18.3M vs 43.4M/25.7M/17.7M/17.6M/106k/0/18.4M) — the consume
+arm fired ZERO rows: svLeft was ZERO before b88 too. THE LESSON (the honest ledger): the rung's
+expectation (-1.5-2.5ms) was built on a BELT MISREAD — the 7th segment (18.4M) is the SIT count,
+not svLeft; the tb= decomposition is queued/quiet/bulk/svSkips/svHeal/svLeft/sit. The sv_left
+cohort does not exist at mixed-200k (the sv bits clear by BulkSkip, 17.6M; the bit-set rows heal
+at the field-false resolve, 106k; the field-TRUE rows: ZERO). The surface stays: the flags bit3
+armed by default (CE_SV_CONSUME=0 kills), the twin-verified semantics (the double-bump caught
+locally — a guaranteed parity red named before the flight), the parity 12/12 GREEN on the push,
+zero cost. The rung prices when a workload carries sv-TRUE rows (the b24 PFC precedent — the
+input-gated flight-graded opt-in).
+
+THE PROFILE OBSERVATION (the flight's real signal): bigboxPass 0/0 → 218/2,977,983 — the
+adaptive bigbox gate FLIPPED this run: 218 queries ran the FULL scan over ~13.7k rows each
+(2.98M candidate rows; the f125 poison class used this counter: "rows 59K -> 33M, the +47% 1M
+MSPT"). The gate is EMA-priced per bucket (the FAST_EMA scan cost vs the MIRR_EMA mirror cost,
+the BIGBOX_ABS_BUDGET_NS bootstrap) — the training is stochastic per run (the bootstrap probes +
+the 1/256 duty probes race the EMA window). The flip does not contradict the belts (the query
+layer is outside them) and the paired ratio moved IN FAVOR (0.159 vs 0.162) — but the 2.98M
+scanned rows are REAL tick work. CANDIDATE RUNG (the next window profile reads it): the
+bigbox-gate hysteresis — once a bucket flips to pass, the EMA re-prices honestly; the flip-FLOP
+(cheap-refuse → probe-pass → train-low → pass-everything) needs a refusal-bias latch when the
+post-pass measured cost exceeds the mirror EMA (the honest re-refuse with the witness). The
+witness: bigbox=218 passes / rows 2.98M on the mixed-200k window.
+
+THE QUEUE (the brainstorm-20tps order stands, the f148-slice re-rank in force): R1 b86-phase-2
+quiet-map → R2 b84 / R3 b85 (the memos, 15.5% combined per the slice) → R4 stand-registry →
+n2m0 → N2I → A2 R6-core → A3 multi-session; the bigbox hysteresis joins the window-profile
+reads. THE DOCTRINE STANDS.
