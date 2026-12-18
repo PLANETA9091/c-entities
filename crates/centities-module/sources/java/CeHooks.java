@@ -2655,7 +2655,7 @@ public final class CeHooks {
                 // The armed shape asserts serve>0 on the goal-scale leg
                 // (the ~44.5k live cohort — the capture serving the chain).
                 + " sm=" + smServe + "/" + smLive + "/" + smBad
-                + (smBad > 0 ? "/BAD" : (SM_ON && SM_MX != null ? "/ok" : "/off"))
+                + (smBad > 0 ? "/BAD" : (SM_ON && SM_PR != null ? "/ok" : "/off"))
                 // b91: the capture witness — the slots the workers wrote
                 // this pass (cumulative). A zero with the mirror armed on a
                 // live-cohort leg names a dead capture (the gate asserts it
@@ -10261,10 +10261,38 @@ public final class CeHooks {
     private static final int TB_FLAG_SMIRROR = 16;
     // the mirror tables — allocated with the tracker tables (the same
     // once-at-init lifetime; double[]/long[] = primitive arrays, no GC
-    // scan). Slot-keyed like the ARENA: SM_MX/SM_MZ 8MB each at SLOT_CAP
+    // scan). Slot-keyed like the ARENA: SM_MX/MZ 8MB each at SLOT_CAP
     // =1<<20, SM_FRESH 16384 words (one word per 64-slot block).
-    private static double[] SM_MX, SM_MZ;
+    // b91 PHASE-1 = the natives' capture (the JNI per-field reads on the
+    // rayon pool) — FLIGHT-GRADED A REGRESSION (the consult 50384938798:
+    // ON mean 122.08 at off 646.06 vs the era band 100.9-110 at the WORST
+    // regime — a +30-37ms paired regression; entId +4.04% — the sid
+    // recovery was as cold as the chase it replaced; the capture wall
+    // invisible to ExecutionSample: the leaves matched the era while the
+    // mean grew). CE_SMCAP (default OFF) keeps the shape testable; the
+    // shipped arm never sets bit4.
+    // b91 PHASE-2 = the posRef slot-cache (the SAME mirror idea, zero
+    // natives): the walk pins SM_CUR_SID before dispatching the chain
+    // (the slot is in scope at BOTH dispatch sites — the qm walk and the
+    // bitmap walk; the raw loop never arms the serve), the serve resolves
+    // the slot by the te-identity (TT_REF[sid*5+2]==e — the L72 license,
+    // NO entId, NO ARENA hops) and caches {posRef, x, z} per slot. THE
+    // LICENSE = the b83 pin: Vec3 fields are FINAL (immutable); setPosRaw
+    // REPLACES the Vec3 object on any real move (the same-value early-out
+    // keeps the OLD object) — posRef equality IMPLIES value equality, so
+    // a cache hit reads exactly the values a live read would return. The
+    // static cohort (the items on the ground — the bulk of the live
+    // cohort) hits across ticks; a mover misses and pays the exact live
+    // shape + the cache fill (the same reads — the fill is free).
+    private static double[] SM_MX, SM_MZ, SM_PX, SM_PZ;
+    private static Object[] SM_PR;
     private static long[] SM_FRESH;
+    private static final boolean CE_SMCAP =
+            "1".equals(System.getenv("CE_SMCAP"));
+    // the walk's current slot — set at BOTH dispatch sites right before
+    // moonrise$tick (the chain is synchronous on the tick thread; the
+    // serve reads it only under SM_PASS_ARM — the raw loop never arms).
+    private static volatile int SM_CUR_SID = -1;
     // the qm walk's pass context — set/cleared around the slot-granular
     // loop ONLY (the tick thread is the sole writer, the b83 TPAR_N==0
     // gate covers the fork: an armed fork takes the exact live shape).
@@ -18406,30 +18434,46 @@ public final class CeHooks {
             // captured this slot's x/z natively THIS pass (the fresh bit);
             // the mirror read replaces the O_ENT_POS hop + the two COLD
             // getDouble chases (a random heap Vec3 per entity per tick —
-            // the f148 window's getDouble 78% share of the site). The
-            // identity chain pins the slot: entId(e) → sid, the campaign's
-            // full-id belt (ARENA_ID[sid]==eid, ARENA[sid]==e). Any gate
+            // the f148 window's getDouble 78% share of the site). Any gate
             // miss (the raw regime, the fork, an un-fresh slot) rides the
             // EXACT pre-b91 live shape — the reads are value-identical
             // either way (the natives captured the same fields this pass).
             double ex, ez;
-            if (SM_PASS_ARM && TPAR_N == 0 && SM_FRESH != null) {
-                int eid = entId((net.minecraft.world.entity.Entity) e);
-                if (eid != 0) {
-                    int sid = eid & AMASK;
-                    if (ARENA_ID[sid] == eid && ARENA[sid] == e) {
-                        long fw = SM_FRESH[sid >>> 6];
-                        if ((fw >>> (sid & 63)) != 0) {
-                            // the mirror carry: the live shape's pe read is
-                            // skipped — the fresh bit pins the capture (a
-                            // null position never sets the bit; the natives'
-                            // null guard leaves it unset).
-                            smServe++;
-                            double dx = px - SM_MX[sid];
-                            double dz = pz - SM_MZ[sid];
-                            return tskRangeVerdict(player, te, e, px, pz, dx, dz);
-                        }
+            // b91 phase-2: the slot-keyed posRef cache — the walk pinned
+            // SM_CUR_SID at the dispatch site; the te-identity pins the
+            // slot owner (NO entId, NO ARENA hops — the phase-1 lesson:
+            // the sid recovery by entId was as cold as the chase it
+            // replaced, entId +4.04% of the window). A posRef hit reads
+            // the cached x/z (the b83 license: Vec3 immutable, setPosRaw
+            // replaces the object on any move — posRef equality implies
+            // value equality); a miss rides the EXACT live shape + the
+            // free fill (the same reads). The phase-1 native capture is
+            // retired from the serve (CE_SMCAP keeps it testable).
+            if (SM_PASS_ARM && TPAR_N == 0) {
+                int sid = SM_CUR_SID;
+                Object[] rf = TT_REF;
+                if (sid >= 0 && rf != null && rf[sid * 5 + 2] == e) {
+                    Object pr = U.getObject(e, O_ENT_POS);
+                    if (pr == null) return false;
+                    if (SM_PR[sid] == pr) {
+                        // the cache hit: the cached x/z ARE the live values
+                        // (the posRef pins the immutable Vec3).
+                        smServe++;
+                        double dx = px - SM_PX[sid];
+                        double dz = pz - SM_PZ[sid];
+                        return tskRangeVerdict(player, te, e, px, pz, dx, dz);
                     }
+                    // the miss (the mover / the first sight): the exact
+                    // live read + the fill (the same reads — free).
+                    ex = U.getDouble(pr, O_V3_X);
+                    ez = U.getDouble(pr, O_V3_Z);
+                    SM_PR[sid] = pr;
+                    SM_PX[sid] = ex;
+                    SM_PZ[sid] = ez;
+                    smLive++;
+                    double dx = px - ex;
+                    double dz = pz - ez;
+                    return tskRangeVerdict(player, te, e, px, pz, dx, dz);
                 }
             }
             Object pe = U.getObject(e, O_ENT_POS);
@@ -19853,10 +19897,15 @@ public final class CeHooks {
                 // lifetime; primitive arrays — no GC scan surface; the
                 // natives write disjoint per-block regions during the
                 // batch crossing, the same region-op license the other
-                // tracker tables ride).
+                // tracker tables ride). SM_PR/SM_PX/SM_PZ = the phase-2
+                // posRef slot-cache; SM_MX/MZ/SM_FRESH = the phase-1
+                // native-capture mirror (inert unless CE_SMCAP=1).
                 SM_MX = new double[ARENA.length];
                 SM_MZ = new double[ARENA.length];
                 SM_FRESH = new long[(ARENA.length + 63) >> 6];
+                SM_PR = new Object[ARENA.length];
+                SM_PX = new double[ARENA.length];
+                SM_PZ = new double[ARENA.length];
                 SM_ON = CE_SMIRROR;
                 // L174: the coverage counter starts clean with the tables.
                 AR_N = 0;
@@ -21261,12 +21310,19 @@ public final class CeHooks {
                                     && SV_DIRTY != null
                                     && O_ENT_SYNC_VEL >= 0 && U != null)
                                     ? 8 : 0)
-                            // b91 bit4: the serve-mirror arm — the natives
-                            // capture the decided live slots' x/z THIS pass
-                            // (the boot field ids + the array lengths gate
-                            // inside; any miss leaves the fresh bitmap zero
-                            // and the Java chain rides the exact live shape).
-                            | ((SM_ON && SM_MX != null && SM_MZ != null
+                            // b91 bit4: the serve-mirror CAPTURE arm — the
+                            // natives capture the decided live slots' x/z
+                            // THIS pass. PHASE-1 VERDICT: the per-field JNI
+                            // capture on the rayon pool was a measured
+                            // REGRESSION (+30-37ms paired) — the shipped
+                            // arm is OFF (CE_SMCAP default false); the
+                            // phase-2 serve rides the posRef slot-cache
+                            // instead (zero natives). CE_SMCAP=1 keeps the
+                            // shape testable (the boot field ids + the array
+                            // lengths gate inside; any miss leaves the fresh
+                            // bitmap zero and the Java chain rides the exact
+                            // live shape).
+                            | ((SM_ON && CE_SMCAP && SM_MX != null && SM_MZ != null
                                     && SM_FRESH != null) ? TB_FLAG_SMIRROR : 0);
                     if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
@@ -21584,6 +21640,11 @@ public final class CeHooks {
                     continue;
                 }
                 if (TPAR_N == 0) {
+                    // b91 phase-2: pin the walk's slot — the serve (the
+                    // woven updatePlayerSkip) resolves the cache WITHOUT
+                    // the entId/ARENA hop chain (the synchronous chain:
+                    // nothing rewrites this between here and the call).
+                    SM_CUR_SID = sid;
                     ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                             .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
                     // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
@@ -21897,6 +21958,9 @@ public final class CeHooks {
                             continue;
                         }
                         if (TPAR_N == 0) {
+                            // b91 phase-2: the bitmap walk's slot pin (the
+                            // qm walk's twin — the same license).
+                            SM_CUR_SID = sid;
                             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                                     .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
                             // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
