@@ -2596,6 +2596,13 @@ public final class CeHooks {
                 // sit-bearing legs is the memo serving the classification.
                 + " spm=" + spMemoHits + "/" + spRealReads
                 + "/" + spKnockBumps + "/" + spArm
+                // b90: the stand-registry belt — sr= arm/walkSkips/flips/
+                // bad/rearm. The arm walk-skips pair per pass (40k certified
+                // stands): arm>0 AND walkSkips>0 on every stand-bearing leg
+                // when armed; flips/bad/rearm are the degrade classes (the
+                // census-zero steady state; a fill-phase spike legitimate).
+                + " sr=" + srArm + "/" + srWalkSkips
+                + "/" + srFlips + "/" + srBad + "/" + srRearm
                 + " rest=" + dispRest + "/" + restExits + "/" + restSectKeeps
                 + " travel=" + travelChecks + "/" + travelQuiet + "/" + travelFail
                 + "/w" + travelWalk + "/n" + travelWalkNoMove
@@ -7116,6 +7123,109 @@ public final class CeHooks {
         TT_QUIET[sid >> 6] &= ~(1L << (sid & 63));
     }
 
+    // ===================== b90: THE STAND REGISTRY (R4) =====================
+    // The certified static-marker stands leave the TICK walk (both the
+    // dense-list and the bitmap loops); a compact registry arm pays the
+    // dispatcher's per-tick debt outside the walk. THE CERTIFICATION IS THE
+    // B84 WIRE ITSELF: a stand registers ONLY at the dispatch's success
+    // tail (standMirror proved marker+noGravity+alive THIS dispatch — the
+    // srCertify hook rides the same block that stamps the tracker quiet
+    // bit), and the arm's validity is the GLOBAL EPOCH LATCH
+    // (SR_EPOCH == ED_WRITE_EPOCH): the b84 census (javap 26.3) pins
+    // DataItem.setValue as the ONLY value-write funnel of the three stand
+    // accessors, so a flat epoch proves every certified verdict unchanged.
+    // An epoch bump degrades the registry for exactly ONE pass (the walk
+    // re-serves every stand through the EXACT pre-b90 dispatch, which
+    // re-certifies; the pass tail re-arms the latch) — the b84
+    // over-invalidation direction, and the b84 consult measured ZERO bumps
+    // whole-flight at mixed-200k.
+    // THE GUARDED ARM: the arm keeps the CHEAP LIVE guards verbatim
+    // (RM_BIT + canTick + passengers + isPassenger — the conditions whose
+    // writers are NOT covered by the epoch; the census: canTick ← the
+    // constructor (pre-registration license) + readAdditionalSaveData +
+    // CraftArmorStand.setCanTick; the mount surface ← addPassenger/
+    // removePassenger/startRiding/removeVehicle) and rides the EXACT L151
+    // activation port (standCheckActive, live reads — the wake machinery
+    // is LIVE for stands: the initializeEntityActivationState census pins
+    // defaultActivationState=false at miscActivationRange>0, so the
+    // activatedTick stamps the parity leg watches run every tick) + the
+    // inactive noActionTime++. The SKIPPED debt: the walk row (the loop
+    // body + the accept virtual + the woven dispatch prologue + the
+    // instanceof chain), the b84 memo reads, the quiet-stamp probe chain
+    // (the tracker quiet bit persists from the certification stamp; its
+    // reset paths — standQuietClear on a dispatch miss, probeRemove, the
+    // reconcile — all ride the walk route the degrade door keeps alive).
+    // COHERENCE: the arm iterates the SR_SNAP snapshot taken at the pass
+    // hoist (a mid-walk certification appends AFTER the snapshot — that
+    // stand was served by the walk's dispatch THIS pass and rides the arm
+    // from the next one); a mid-walk removal swaps the tail row in and the
+    // byte==0 check skips the dead slot. Kill switch CE_STAND_REG=0 = the
+    // exact pre-b90 shape (no certify, no skip, no arm, sr=0/0/0/0).
+    public static final boolean SR_ON =
+            !"0".equals(System.getenv("CE_STAND_REG"));
+    public static volatile long SR_EPOCH = 0;
+    public static long srArm = 0, srWalkSkips = 0, srBad = 0, srRearm = 0,
+            srFlips = 0;
+    private static volatile Entity[] SR_REF = new Entity[1024];
+    private static volatile int[] SR_IDS = new int[1024];
+    private static volatile int SR_LEN = 0;
+    /** The pass snapshot: SR_LEN as the walk hoisted srGo — the arm's
+     *  upper bound (the coherence license above). Plain int: read and
+     *  written by the same tick thread inside one pass. */
+    private static int SR_SNAP = 0;
+    /** The residency byte: sid -> registered (the NM_RES license shape —
+     *  the mutation pair srCertify/srRemove is server-thread, so the byte
+     *  IS the registry's verdict for the walk's per-row skip test). */
+    private static final byte[] SR_BYTE =
+            SR_ON ? new byte[AMASK + 1] : null;
+
+    /** b90: the certification hook — the dispatch's success tail. The
+     *  registry row is born CERTIFIED: the classification proved the
+     *  verdicts THIS dispatch, the epoch latch owns their validity from
+     *  here (a bump degrades, the walk re-certifies). Idempotent. */
+    private static void srCertify(
+            net.minecraft.world.entity.decoration.ArmorStand as, int sid) {
+        if (SR_BYTE == null || SR_BYTE[sid] != 0) return;
+        int n = SR_LEN;
+        Entity[] ref = SR_REF;
+        int[] ids = SR_IDS;
+        if (n >= ref.length) {
+            if (n >= AMASK) return; // the count gate: the walk route stays
+            ref = java.util.Arrays.copyOf(ref, ref.length << 1);
+            ids = java.util.Arrays.copyOf(ids, ids.length << 1);
+            SR_REF = ref;
+            SR_IDS = ids;
+        }
+        ref[n] = as;
+        ids[n] = sid;
+        SR_LEN = n + 1;
+        SR_BYTE[sid] = 1;
+    }
+
+    /** b90: the registry row dies with the TL membership (the row-
+     *  lifecycle discipline — probeRemove wipes the arena row, this wipes
+     *  the registry row). Swap-with-last: the arm's byte check skips the
+     *  dead slot, the moved row is served once (the coherence license). */
+    private static void srRemove(int sid) {
+        if (SR_BYTE == null || SR_BYTE[sid] == 0) return;
+        Entity[] ref = SR_REF;
+        int[] ids = SR_IDS;
+        int n = SR_LEN;
+        for (int i = 0; i < n; i++) {
+            if (ids[i] == sid) {
+                int last = n - 1;
+                if (i != last) {
+                    ref[i] = ref[last];
+                    ids[i] = ids[last];
+                }
+                ref[last] = null;
+                SR_LEN = last;
+                break;
+            }
+        }
+        SR_BYTE[sid] = 0;
+    }
+
     /** L151: the javap-anchored checkIfActive slice for an ArmorStand.
      *  activationTypeFor(javap): stands match none of {WaterAnimal,
      *  Villager, Ghast/Phantom, Raider, Enemy, PathfinderMob,
@@ -7386,6 +7496,12 @@ public final class CeHooks {
             // stand is observably a no-op (the design comment).
             dispStand++;
             standQuietStamp(as, sid);
+            // b90: the certification — the registry row is born HERE (the
+            // verdicts proved this dispatch; the epoch latch owns their
+            // validity from here). SR_ON-only gate: the certification fills
+            // even while the latch is stale (the walk route re-certifies
+            // through this exact tail on every degrade pass).
+            if (SR_ON) srCertify(as, sid);
             return true;
         } catch (Throwable t) {
             return false; // route the exact vanilla body — never break a stand
@@ -12252,6 +12368,10 @@ public final class CeHooks {
             if (ACTIVE && INDEXING && e != null
                     && e.level() != null && !e.level().isClientSide()) {
                 int slot = entId(e) & AMASK;
+                // b90: the registry row dies with the TL membership (the
+                // row-lifecycle discipline — the SR_BYTE test is the exact
+                // filter, the rare path anyway: stand removals are pennies).
+                if (SR_BYTE != null && SR_BYTE[slot] != 0) srRemove(slot);
                 int m1 = TL_MPOS[slot];
                 if (m1 != 0) {
                     int m = m1 - 1;
@@ -12494,6 +12614,22 @@ public final class CeHooks {
                         // hash below also hashes the RAW array order, so a
                         // mirror drift names itself outright.
                         final boolean tloOn = phDumpTickNow();
+                        // b90: the registry arm gate — hoisted ONCE per pass
+                        // (the L182 tmTick shape): the epoch latch compare is
+                        // exact for the whole pass (the pass is single-
+                        // threaded; the epoch's writers are the woven
+                        // setValue probe + the dispatch's own re-certify
+                        // route), TLO must see the FULL roster (the dual-
+                        // hash contract), and a latch mismatch routes the
+                        // EXACT pre-b90 walk (the dispatch re-certifies; the
+                        // pass tail re-arms the latch). The snapshot rides
+                        // here: the arm iterates rows certified BEFORE this
+                        // pass (a mid-walk certify appends past the snapshot
+                        // and was served by the walk's dispatch THIS pass).
+                        SR_SNAP = SR_LEN;
+                        final boolean srGo = SR_ON && !tloOn
+                                && SR_EPOCH == ED_WRITE_EPOCH
+                                && SR_SNAP > 0;
                         StringBuilder tlo = tloOn ? new StringBuilder(512) : null;
                         long tloH = 0;
                         int tloN = 0;
@@ -12658,6 +12794,18 @@ public final class CeHooks {
                                             continue; // the wire computes this mob at the flush
                                         }
                                     }
+                                }
+                                // b90: the registry skip — a certified stand's
+                                // row leaves the walk ENTIRELY (the loop body,
+                                // the accept virtual, the woven dispatch
+                                // prologue, the instanceof chain); the arm
+                                // below pays the per-tick debt outside the
+                                // loop. Uncertified (byte==0) and any non-stand
+                                // row keeps the EXACT pre-b90 accept route.
+                                else if (ty == 3 && srGo
+                                        && SR_BYTE[eid & AMASK] != 0) {
+                                    srWalkSkips++;
+                                    continue; // the registry arm owns this stand's tick
                                 }
                                 consumer.accept(e);
                             }
@@ -12860,10 +13008,87 @@ public final class CeHooks {
                                         }
                                     }
                                 }
+                                // b90: the registry skip — the bitmap loop's
+                                // verbatim twin (the third-copy license rides
+                                // since b49/b89b; the routing is the EXACT
+                                // same shape as the dense-list loop above).
+                                else if (ty == 3 && srGo
+                                        && SR_BYTE[eid & AMASK] != 0) {
+                                    srWalkSkips++;
+                                    continue; // the registry arm owns this stand's tick
+                                }
                                 consumer.accept(e);
                             }
                         }
                         } // b37: the else of the dense-list gate (the bitmap loop preserved verbatim)
+                        // b90: THE REGISTRY ARM — the certified stands' per-tick
+                        // debt, paid OUTSIDE the walk (the rows left the loop
+                        // above). The body = the EXACT dispatch prologue (the
+                        // tickCount++/totalEntityAge++ mirror, the vanilla order)
+                        // + the CHEAP LIVE guards (RM_BIT + canTick + the mount
+                        // pair — the writers the epoch does NOT cover; a flipped
+                        // guard routes the vanilla body — the guard arm's miss
+                        // routes through srUncertify) + the EXACT L151
+                        // activation port (standCheckActive — the wake machinery
+                        // is LIVE for stands, the census pins
+                        // defaultActivationState=false at miscActivationRange>0)
+                        // + the inactive noActionTime++ (javap: the ENTIRE
+                        // inactiveTick body). The classification (marker/
+                        // noGravity/alive) rides the certification + the epoch
+                        // latch (the srGo hoist proved them equal this pass; a
+                        // bump degrades to the exact walk route for one pass).
+                        // Slot-order license: the per-stand effects are
+                        // self-only (the counters, the wake stamps), the b32
+                        // arena-order precedent covers the placement. The bound
+                        // is SR_SNAP (the coherence license at the hoist); a
+                        // mid-walk removal swaps the tail row in and the byte
+                        // check skips the dead slot.
+                        if (srGo) {
+                            Entity[] ref = SR_REF;
+                            int[] ids = SR_IDS;
+                            int n = SR_SNAP;
+                            for (int i = 0; i < n; i++) {
+                                Entity se = ref[i];
+                                if (se == null || SR_BYTE[ids[i]] == 0) {
+                                    continue; // a mid-walk removal's dead slot
+                                }
+                                if (!(se instanceof net.minecraft.world.entity.decoration.ArmorStand as)) {
+                                    srBad++;
+                                    continue; // the FATAL belt class — must stay zero
+                                }
+                                if (RM_BIT[ids[i]] == 1 || !as.canTick
+                                        || !as.getPassengers().isEmpty()
+                                        || as.isPassenger()) {
+                                    // a live guard flipped: the vanilla body owns
+                                    // this stand again — un-certify (the walk
+                                    // re-serves it through the dispatch from the
+                                    // next pass; the dispatch's miss tail clears
+                                    // the tracker quiet bit — the L99 contract).
+                                    // THIS pass the vanilla lambda below pays the
+                                    // debt the walk skipped (the counters ride
+                                    // the dispatch's prologue mirror — no double
+                                    // bump: the arm skips its own prologue here).
+                                    srFlips++;
+                                    srRemove(ids[i]);
+                                    consumer.accept(se);
+                                    continue;
+                                }
+                                as.tickCount = as.tickCount + 1;
+                                as.totalEntityAge = as.totalEntityAge + 1;
+                                if (!standCheckActive(as)) {
+                                    as.setNoActionTime(as.getNoActionTime() + 1);
+                                }
+                                srArm++;
+                            }
+                        } else if (SR_ON && SR_EPOCH != ED_WRITE_EPOCH) {
+                            // the degrade tail: the walk above re-served every
+                            // stand through the dispatch (which re-certified at
+                            // its success tail) — the latch re-arms for the NEXT
+                            // pass (a mid-pass bump rides one more walk pass —
+                            // the self-healing shape).
+                            SR_EPOCH = ED_WRITE_EPOCH;
+                            srRearm++;
+                        }
                         tlMirrorTicks++;
                         if (tloOn && tloN > 0) {
                             // the dual hash: the RAW array's order, hashed the

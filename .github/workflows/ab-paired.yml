@@ -48,6 +48,10 @@ on:
         description: "true = the b85 syncPosition pass-memo ships its default armed shape on BOTH legs: CE_SP_MEMO=1 via the EXTRA_ENV slot (the woven Entity.restituteMovementAfterCollisions prefix probe bumps ONE global epoch per call — the javap census: the ONLY true-writer of Entity.syncPosition, bc 270-272 iconst_1; the tracker's sendChanges and the SteppedInterpolationTracker clears ride iconst_0 and cannot break a false verdict — and the SIT branch's per-slot stamp SP_STAMP[m]==SP_KNOCK_EPOCH proves the flag still false, the U.getByte leaves the per-tick path, 69% of the ttlCachedPath site); false = CE_SP_MEMO=0 = the exact pre-b85 shape (sp=0/0/0/1). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
+      standReg:
+        description: "true = the b90 stand-registry ships its default armed shape on BOTH legs: CE_STAND_REG=1 via the EXTRA_ENV slot (the certified static-marker stands leave the TICK walk — both the dense-list and the bitmap loops — and a compact registry arm pays the dispatcher's per-tick debt outside the walk: the exact prologue counters + the cheap live guards (RM_BIT/canTick/passengers/isPassenger — the javap census: canTick <- the constructor (pre-registration) + readAdditionalSaveData + CraftArmorStand.setCanTick, the mount surface <- addPassenger/removePassenger/startRiding/removeVehicle) + the EXACT L151 activation port standCheckActive (the wake machinery is LIVE for stands: initializeEntityActivationState pins defaultActivationState=false at miscActivationRange>0 — the activatedTick stamps the parity leg watches run every tick) + the inactive noActionTime++; the classification rides the b84 certification + the global epoch latch — a bump degrades to the EXACT pre-b90 walk for one pass and the tail re-arms); false = CE_STAND_REG=0 = the exact pre-b90 shape (sr=0/0/0/0/0). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -110,6 +114,7 @@ jobs:
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
           CE_TPAR_INPUT: ${{ github.event.inputs.tpar || 'false' }}
+          CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -252,6 +257,14 @@ jobs:
             # pins BOTH directions: true = CE_STAND_EPOCH=1 explicit, false
             # = CE_STAND_EPOCH=0 = the exact pre-b84 shape (se=0/0/0).
             if [ "${CE_SEPOCH_INPUT:-true}" = "false" ]; then SEENV="CE_STAND_EPOCH=0"; else SEENV="CE_STAND_EPOCH=1"; fi
+            # b85 — the syncPosition pass-memo: the shipped jar default ARMS
+            # (CE_SP_MEMO unset = armed); the input pins BOTH directions.
+            if [ "${CE_SPMEMO_INPUT:-true}" = "false" ]; then SPMENV="CE_SP_MEMO=0"; else SPMENV="CE_SP_MEMO=1"; fi
+            # b90 — the stand registry: the shipped jar default ARMS (CE_STAND_REG
+            # unset = armed); the input pins BOTH directions via the EXTRA_ENV
+            # slot on BOTH legs (the pairing rule; the OFF leg never loads the
+            # module, inert there).
+            if [ "${CE_SREG_INPUT:-true}" = "false" ]; then SRENV="CE_STAND_REG=0"; else SRENV="CE_STAND_REG=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -297,7 +310,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -568,6 +581,38 @@ jobs:
                   else
                     SPMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spm=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
                     [ "$SPMNAP" = "spm=0/0/0/1" ] || { echo "FATAL: spm= counters dirty with the memo off (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b90 — the stand-registry belt: the sr= snapshot
+                  # (arm/walkSkips/flips/bad/rearm) must exist and parse on
+                  # EVERY ON leg. Armed (standReg=true, the default): the
+                  # stand-bearing legs (mixed-150k, spread-100k, mixed-200k)
+                  # MUST show arm>0 AND walkSkips>0 — the arm and the walk
+                  # skip pair per pass (40k certified stands leave the loop
+                  # and the registry arm pays their debt outside it);
+                  # flips>0 names a live guard flip (the census-zero steady
+                  # state — a mount/canTick event the cohort never produces)
+                  # and bad>0 names a registry row that is not a stand
+                  # (impossible by construction) — BOTH the FATAL direction;
+                  # rearm shape-only (the epoch bumps are rare steady-state;
+                  # a fill-phase spike is legitimate — the degrade tail is
+                  # the b84 over-invalidation direction working as
+                  # designed). The opt-out (standReg=false) asserts
+                  # sr=0/0/0/0/0 — the counters never move without the
+                  # registry.
+                  if [ "${CE_SREG_INPUT:-true}" != "false" ]; then
+                    SRNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sr=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                    case "$SRNAP" in
+                      sr=*)
+                        echo "$SRNAP" | grep -qE "^sr=[0-9]+/[0-9]+/[0-9]+/[1-9]" && { echo "FATAL: sr bad>0 — a registry row is not a stand (r$r $SC snap=$SRNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        echo "$SRNAP" | grep -qE "^sr=[0-9]+/[0-9]+/[1-9][0-9]*/0/" && { echo "FATAL: sr flips>0 — a live guard flipped on a static cohort (r$r $SC snap=$SRNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ]; then
+                          echo "$SRNAP" | grep -qE "^sr=[1-9][0-9]*/[1-9][0-9]*/" || { echo "FATAL: the b90 registry arm empty on a stand-bearing leg (r$r $SC snap=$SRNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi ;;
+                      *) echo "FATAL: sr= snapshot missing (r$r $SC snap=$SRNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    SRNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sr=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                    [ "$SRNAP" = "sr=0/0/0/0/0" ] || { echo "FATAL: sr counters dirty with the registry off (r$r $SC snap=$SRNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must

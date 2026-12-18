@@ -11650,3 +11650,88 @@ the registry arm pays tickCount++/totalEntityAge++ only; the re-verify rides the
 mount probes + probeRemove) → n2m0 (doc 56) → N2I (doc 62) → A2 R6-core two-phase → A3
 multi-session → the tail ladder T1-T4. THE 20-TPS BAR: p50 99.81 → 50 = 1.99x remaining. THE
 DOCTRINE STANDS.
+
+## addendum 123 — THE B90 RUNG: THE STAND REGISTRY (R4) — THE WALK DROPS 40K STAND ROWS (2026-12-18)
+
+THE DIRECTIVE (the user, this session): "давай 20тпс и мспт норм, ты все ближе и ближе но место
+одного шага за сессию лучше кучо же" — the pipeline session: multiple rungs landed + flown per
+session, the flights ride while the next rung implements. THE QUEUE HEAD EXECUTED: R4
+stand-registry (the f148 re-rank's #2: walk self 17-18% of the window, the stands are 40k of the
+~159.5k TL rows).
+
+THE CENSUSES (javap 26.3, the pinned mapped jar):
+- defaultActivationState for a stand = FALSE at miscActivationRange>0 (initializeEntityActivationState:
+  the MISC type passes the range>0 gates into the instanceof blacklist — EyeOfEnder/Player/projectiles/
+  dragon/TNT/minecart/lightning/firework/trident — a stand matches NONE and the tail returns iconst_0).
+  CONSEQUENCE: the wake machinery is LIVE for stands — the registry arm MUST run the exact L151
+  activation port per stand per tick (the activatedTick stamps the b18 parity leg watches). The
+  floating cohort (the bench spawns at groundY+1.0, noGravity): !onGround → standImmunities 100 →
+  activatedTick=cur+100 stamped every 20 ticks → ALWAYS ACTIVE → the inactive noActionTime++ arm
+  never fires for it. The port stays verbatim anyway (the real-server shape).
+- canTick writers: the constructor (4 sites, pre-registration — the fresh-row license) +
+  readAdditionalSaveData (the NBT load) + CraftArmorStand.setCanTick (the API door). The mount
+  surface (passengers/vehicle): the constructor + addPassenger (×2) + removePassenger(Entity,Z) (×2)
+  + startRiding(Entity,Z,Z) + removeVehicle(Z) (×2). R4's GUARDED ARM keeps ALL of these LIVE
+  (RM_BIT + canTick + getPassengers().isEmpty() + isPassenger() — ~6 loads + 2 virtual calls per
+  stand per tick, the cheap half of the chain) — the probe upgrade (the b84-form prefixes bumping
+  the epoch) is the R4b follow-up micro-rung if the verdict prices the residue.
+
+THE SHAPE: a stand registers ONLY at the dispatch's success tail (standMirror proved
+marker+noGravity+alive THIS dispatch — srCertify rides the same block that stamps the tracker
+quiet bit), the residency byte SR_BYTE[sid] (the NM_RES license: the mutation pair srCertify/
+srRemove is server-thread) is the walk's per-row skip test, and the arm's validity is the GLOBAL
+EPOCH LATCH SR_EPOCH == ED_WRITE_EPOCH (the b84 wire: setValue is the ONLY value-write funnel of
+the three stand accessors — a flat epoch proves every certified verdict unchanged). An epoch bump
+degrades the registry for exactly ONE pass (srGo=false → the walk re-serves every stand through
+the EXACT pre-b90 dispatch, which re-certifies; the pass tail re-arms the latch — the b84
+over-invalidation direction; the b84 consult measured ZERO bumps whole-flight). The arm pays: the
+EXACT prologue counters (tickCount++/totalEntityAge++, the vanilla order) + the live guards + the
+EXACT L151 activation port + the inactive noActionTime++ — and SKIPS: the walk row (the loop body
++ the accept virtual + the woven dispatch prologue + the instanceof chain), the b84 memo reads,
+the quiet-stamp probe chain (the tracker quiet bit persists from the certification stamp; its
+reset paths ride the walk route the degrade door keeps alive). COHERENCE: SR_SNAP (the snapshot at
+the pass hoist) bounds the arm — a mid-walk certification appends PAST the snapshot (that stand
+was served by the walk's dispatch THIS pass); a mid-walk removal swaps the tail row in and the
+byte==0 check skips the dead slot; a live-guard flip un-certifies (srRemove) and routes the exact
+vanilla lambda consumer.accept THIS tick (the counters ride the dispatch's prologue mirror — no
+double bump). The TLO door: srGo requires !tloOn (the dual-hash contract sees the FULL roster).
+The guard-flip route is counted srFlips (the census-zero steady state), srBad (a registry row that
+is not a stand — impossible by construction) is the FATAL class.
+
+THE WIRE: both walk loops (the dense-list and the bitmap — the third-copy license b49/b89b) carry
+the verbatim `else if (ty == 3 && srGo && SR_BYTE[eid & AMASK] != 0) { srWalkSkips++; continue; }`
+before consumer.accept; the arm sits after the loop selection (before tlMirrorTicks++), the
+slot-order license rides b32 (the per-stand effects are self-only). probeTickStop hooks srRemove
+(the row-lifecycle discipline). The belt: sr=arm/walkSkips/flips/bad/rearm (the spm= shape). The
+kill switch CE_STAND_REG=0 = the exact pre-b90 shape (sr=0/0/0/0/0). The dispatch input standReg
+(default true) pins BOTH directions + CE_SREG_INPUT rides the job env (the opt-out is actually
+dispatchable — the qmap/sepoch/spmemo gate inputs never were; their `:-true` defaults mean only
+the armed path ever ran — noted, not fixed: no opt-out flight ever needed them).
+
+THE BATTERY: javac EXIT 0 (Temurin 25 --release 17, the b31 gate); permethod 420 IDENTICAL /
+5 CHANGED accounted (stats the sr= segment, standMirror the certify tail, probeTickStop the
+remove hook, tickListForEach the walk branches + the arm, clinit the SR tables) / 2 ADDED
+(srCertify, srRemove) / 0 REMOVED / JNI-WIRE GUARD 27=27 byte-identical no new natives (the Rust
+diff is EMPTY — the certification rides the existing dispatch, the epoch rides the b84 wire; the
+b81 no-Rust precedent); the belt sims on the edited yml: b90 15/15 (NEW: 8 pass + 7 intended-fail
+— the healthy pair, the one-visit pair, the rearm-legitimate, the zero-stand legs, the bad/flip/
+empty/unpaired/missing/garbage FATALs, the opt-out both directions) + b39 8/0 + b42 11/0 + b44
+14/0 + b47 9/0 + b49 11/0 + b53 16/0 + b73 7/0 + b74 8/0 + b75 8/0 + b76 8/0 + b78 8/0 + b79 8/0
++ b81 10/0 + b84 12/0 + b85 6+6 + b89 20/0; YAML parse OK (the inputs list carries standReg).
+
+EXPECTATION: the stand family (the walk rows + the dispatch + the post-b84 mirror residue) ≈ 4-6
+ms/tick at p50 ~100 → the registry removes the walk row + the dispatch + the memo + the stamp
+from 40k rows and pays back the light arm (~15ns/stand) — net −3-5 ms/tick. THE 20-TPS BAR: p50
+99.81 → 50 = 1.99x remaining; R4 prices the walk-self slice the brainstorm sized at walk −8ms
+(82.5k→~45k rows — the honest count: the certified 40k skip, the walk loop self saves their
+share).
+
+THE DISPATCH: parity rides the push; the consult flight (mixed-200k, the stack
+qSweep+wvList+tbBatch+qmap+sepoch+spmemo+standReg, jfr=false) next on this main. THE VERDICT
+READS: the gate PASS, sr= populated (arm ≈ walkSkips ≈ 40k × ~430 steady ticks, flips=bad=0,
+rearm shape-only), the items PRESERVED, desync=0, parity 12/12, the ON p50 vs the era band.
+
+THE QUEUE (unchanged order, the pipeline directive): n2i0-a (doc 62's STAY bit — the native
+pre-decided dispatch verdict; the walk's item rows consult ONE array read) → R4b (the probe
+upgrade: canTick/mount prefixes bump the epoch, the arm drops the live guards) → R6 serve-зеркало
+→ A2 R6-core → A3 multi-session → the tail ladder T1-T4.
