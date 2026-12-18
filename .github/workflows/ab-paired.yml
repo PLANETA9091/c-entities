@@ -543,26 +543,25 @@ jobs:
                   # b85 — the syncPosition pass-memo belt: the spm= snapshot
                   # (hits/realReads/knocks/arm) must exist and parse on
                   # EVERY ON leg. Armed (spmemo=true, the default): the arm
-                  # bit MUST be 2 (the woven restitute prefix — the arm
+                  # bit MUST be 2 (the woven restitute probe — the arm
                   # states 0/1/3 name an unseen class, a refused handle
                   # proof or a refused insert; any of them ships the silent
-                  # pre-b85 read — the sdEpochArm lesson), and the
-                  # sit-bearing legs (mixed-200k, mixed-150k, spread-100k)
-                  # MUST show hits>0 — the SIT cohort's flags are
-                  # steady-state false (the real read re-stamps once, every
-                  # later tick the memo serves the verdict without the
-                  # byte read). realReads shape-only (a knockback wave
-                  # legitimately re-reads). The opt-out (spmemo=false)
-                  # asserts sp=0/0/0/1 — the counters never move without
-                  # the memo and the handles probe declines (spArm=1 — the
-                  # read side rides the exact pre-b85 shape).
+                  # pre-b85 read — the sdEpochArm lesson). HITS ARE
+                  # SHAPE-ONLY: the consult-1 (50324704145) proved the SIT
+                  # cohort has ZERO traffic through Java's cached path at
+                  # mixed-200k (sitN=0, realReads=0 with arm=2 and knocks
+                  # healthy) — the rank is kept-inert-by-content (the b88
+                  # precedent), the hits>0 assertion was a misattribution
+                  # and is retired. realReads/knocks shape-only (the
+                  # restitute traffic is workload-dependent). The opt-out
+                  # (spmemo=false) asserts spm=0/0/0/1 — the counters never
+                  # move without the memo and the handles probe declines
+                  # (spArm=1 — the read side rides the exact pre-b85
+                  # shape).
                   if [ "${CE_SPMEMO_INPUT:-true}" != "false" ]; then
                     SPMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spm=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
                     case "$SPMNAP" in
-                      spm=*/*/2)
-                        if [ "$SC" = "mixed-200k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ]; then
-                          echo "$SPMNAP" | grep -qE "^spm=[1-9][0-9]*/" || { echo "FATAL: the b85 spMemo empty on a sit-bearing leg (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        fi ;;
+                      spm=*/*/2) : ;;
                       spm=*) echo "FATAL: spm= arm not woven but the env pins the memo armed (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                       *) echo "FATAL: spm= snapshot missing (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     esac
