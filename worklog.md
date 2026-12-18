@@ -11573,19 +11573,23 @@ through putfields, NOT setValue — as designed; not a single flags/noGravity/he
 server-wide); st= cacheBad 0, dispStandMiss 0. desync=0, the spawns identical (140127 / 40046 /
 19827), the items PRESERVED (99741 stacks / 140121 mass — the era's exact mass read).
 
-THE LEDGER: b84 done (row 16, the era-best median AND the era-best in-pair ratio); b85 CLOSED
-WITHOUT A FLIGHT (row 17): the getByte 69% of the site = the SIT rows' syncPosition reads + the
-walk-frame attribution (the JIT inlines ttlCachedPath into the loop — the share is the walk's own
-per-visit overhead + the REAL interp work: the Vec3.ZERO putObject + the ticks putInt — the
-OUTPUT, not waste); the census mechanism (the B23/T1 syncVelocity pattern) is UNDELIVERABLE — the
-only TRUE-writer of syncPosition in the mapped jar is the CONDITIONAL bounce write at bc 272
-inside the fall-damage path (a method-entry probe cannot know whether the write fired; a
-ReplaceBody reimplementation of checkFallDamage breaks the byte-exact doctrine); the clear site is
-ServerEntity.sendChanges bc 324 (our replacement already owns it); updateDataBeforeSync is an
-EMPTY body on Entity (javap bc 0: return) — LivingEntity adds only the effectsDirty check (the
-JIT inlines it to ~nothing); a global epoch on syncPosition writes is worthless (the mobs move
-every tick — the epoch never settles). The rank's honest ceiling ~1ms with no sound mechanism —
-closed without spending a flight.
+THE LEDGER CORRECTION (the same session, hours later): the b85 "CLOSED WITHOUT A FLIGHT"
+verdict ABOVE was WRONG — my syncPosition census scanned only Entity/ServerEntity/LivingEntity
+and stopped at "the write is conditional inside a method". The parallel session (c7692e8c)
+delivered the sound shape I missed: the probe sits on the METHOD ENTRY of
+restituteMovementAfterCollisions and bumps the epoch on EVERY call — the conditional write does
+not need to be pinned (over-invalidation is the conservative direction: the memo just re-reads
+once). The full census (1241 classes of net/minecraft/world/entity/** + net/minecraft/server/
+level/**, both the long and the short putfield forms) confirms: restitute bc 270-272 iconst_1 is
+the ONLY true-writer; ServerEntity.sendChanges bc 323-324 and SteppedInterpolationTracker
+bc 60-61 ride iconst_0 — the clears cannot break a still-false verdict. The b85 shape: the
+per-slot stamp SP_STAMP[sm] proves "a real false read happened at the current epoch and no
+restitute ran since" — the U.getByte leaves the per-tick path; the true read kills the stamp;
+probeRemove wipes the stamp with the slot; the int-epoch wrap pays one fill. The wire rides the
+exact b84 probe shape (restituteMovementAfterCollisions(BlockState;ZZVec3;)V ->
+spKnockBump(Object)V, aload 0). Row 17 = the implementation live, the consult pending. THE
+LESSON: a census that finds a conditional writer does NOT close a rank — the conservative
+method-entry bump is always available before the ReplaceBody leap.
 
 THE QUEUE (the f148 re-rank stands): R4 stand-registry (the walk stops visiting the 40k stand
 rows; the registry arm pays tickCount++/totalEntityAge++ only; the re-verify rides the b84 epoch
