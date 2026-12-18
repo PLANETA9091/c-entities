@@ -5511,6 +5511,9 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     // bump + the bulk arm (the ttlCachedPath L178 shape) on the rayon
     // pool; the batched bitmap feeds Java's loop-head skip, the sv
     // dirty-true slots stay Java (the exact chain). s22 in ALLOC_SITE.
+    // b91: the serve-mirror rides the SAME wire — the arm passes flags
+    // bit4 and the natives fetch the SM_* statics from the declaring
+    // class (the JNI-WIRE GUARD stays byte-identical, no new natives).
     push!(
         "nativeTrackerBatch",
         "([J[J[J[J[Lnet/minecraft/world/entity/Entity;Ljava/lang/Class;[I[J[II)I",

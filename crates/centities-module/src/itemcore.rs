@@ -3571,6 +3571,28 @@ struct TbCtx {
     // exact pre-b88 sv_left shape (the class check is the ONLY new
     // decline source; a None rides sv_left for every TRUE row).
     cls_sp: Option<jni::jobject>,
+    // b91: the serve-mirror field ids — Entity.position "Lnet/minecraft/
+    // world/phys/Vec3;" + Vec3.x/z "D" (public final, javap-pinned by the
+    // b83 license: the setPosRaw early-out keeps the OLD Vec3 only on a
+    // same-value write; any move REPLACES the object). A resolution
+    // failure is NOT fatal — mir_ok=false degrades the batch to the exact
+    // pre-b91 shape (the fresh bitmap rides zero, Java never serves the
+    // mirror, the belt witness is smServe=0 with the live reads counted).
+    fid_pos: jni::jfieldID,
+    fid_vx: jni::jfieldID,
+    fid_vz: jni::jfieldID,
+    mir_ok: bool,
+    // b91: the serve-mirror tables ride CeHooks' own statics — the natives
+    // fetch them through the DECLARING CLASS (the _cls param, boot-pinned
+    // as a global ref) instead of extra wire params (the JNI-WIRE GUARD
+    // stays byte-identical, the registration untouched). A static fetch
+    // per worker per pass (3 calls) — the tables are assigned once at the
+    // tracker-table init and never reassigned.
+    cls_ce: jni::jobject,
+    fid_sm_mx: jni::jfieldID,
+    fid_sm_mz: jni::jfieldID,
+    fid_sm_fresh: jni::jfieldID,
+    sm_fids_ok: bool,
 }
 unsafe impl Send for TbCtx {}
 unsafe impl Sync for TbCtx {}
@@ -3603,6 +3625,7 @@ static TB_DEAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 #[allow(clippy::too_many_arguments)]
 unsafe fn n_tracker_batch_impl(
     env: *mut jni::JNIEnv,
+    cls: jni::jclass,
     tt_quiet: jni::jlongArray,
     tt_flat: jni::jlongArray,
     sv_dirty: jni::jlongArray,
@@ -3675,7 +3698,50 @@ unsafe fn n_tracker_batch_impl(
                 }
                 None => None,
             };
-            let c = std::sync::Arc::new(TbCtx { vm, arena: arena_g, fid_sv, cls_sp });
+            // b91: the serve-mirror field ids — a failure is NOT fatal
+            // (mir_ok=false keeps the batch alive, the mirror inert; the
+            // field names ride the Mojang-mapped runtime the Java side
+            // already reads via offOf(Entity.class, "position") and the
+            // O_V3_X/O_V3_Z offsets — the same fields, the JNI names).
+            let (fid_pos, fid_vx, fid_vz, mir_ok) = {
+                let mut ok = false;
+                let mut fp: jni::jfieldID = std::ptr::null_mut();
+                let mut fx: jni::jfieldID = std::ptr::null_mut();
+                let mut fz: jni::jfieldID = std::ptr::null_mut();
+                if let Some(p) = e.get_field_id(entity_cls, "position", "Lnet/minecraft/world/phys/Vec3;") {
+                    if let Some(v3) = e.find_class("net/minecraft/world/phys/Vec3") {
+                        if let (Some(x), Some(z)) = (
+                            e.get_field_id(v3, "x", "D"),
+                            e.get_field_id(v3, "z", "D"),
+                        ) {
+                            fp = p; fx = x; fz = z; ok = true;
+                        }
+                    }
+                }
+                (fp, fx, fz, ok)
+            };
+            // b91: the CeHooks declaring class pinned as a global ref + the
+            // SM_* static field ids ("[D"/"[D"/"[J"). A failure is NOT
+            // fatal (sm_fids_ok=false keeps the batch alive, the mirror
+            // inert — the belt witness smServe stays 0).
+            let cls_g = e.new_global_ref(cls as jni::jobject);
+            let (fid_sm_mx, fid_sm_mz, fid_sm_fresh, sm_fids_ok) = {
+                let mut ok = false;
+                let mut fm: jni::jfieldID = std::ptr::null_mut();
+                let mut fz2: jni::jfieldID = std::ptr::null_mut();
+                let mut ff: jni::jfieldID = std::ptr::null_mut();
+                if !cls_g.is_null() {
+                    if let (Some(a), Some(b), Some(c)) = (
+                        e.get_static_field_id(cls, "SM_MX", "[D"),
+                        e.get_static_field_id(cls, "SM_MZ", "[D"),
+                        e.get_static_field_id(cls, "SM_FRESH", "[J"),
+                    ) {
+                        fm = a; fz2 = b; ff = c; ok = true;
+                    }
+                }
+                (fm, fz2, ff, ok)
+            };
+            let c = std::sync::Arc::new(TbCtx { vm, arena: arena_g, fid_sv, cls_sp, fid_pos, fid_vx, fid_vz, mir_ok, cls_ce: cls_g, fid_sm_mx, fid_sm_mz, fid_sm_fresh, sm_fids_ok });
             *g = Some(c.clone());
             c
         }
@@ -3703,6 +3769,30 @@ unsafe fn n_tracker_batch_impl(
     let batched_len = ((*vt).GetArrayLength)(raw, batched as jni::jobject) as usize;
     let mut batched_local = vec![0u64; batched_len];
     let sv_changed = std::sync::atomic::AtomicBool::new(false);
+    // b91: the serve-mirror arm — flags bit4 (the Java arm) + the boot
+    // field ids resolved + the SM_FRESH static present. The tables ride
+    // CeHooks' own statics (fetched through the declaring class — the
+    // JNI-WIRE GUARD stays byte-identical). Any miss leaves the mirror
+    // inert (the fresh bitmap zero, the live reads serve — the exact
+    // pre-b91 shape, the belt witness smServe stays 0).
+    let mut sm_fresh_ref: jni::jobject = std::ptr::null_mut();
+    let mut sm_fresh_len: usize = 0;
+    let mut mir_arm = false;
+    if flags & 16 != 0 && ctx.mir_ok && ctx.sm_fids_ok {
+        let f = ((*vt).GetStaticObjectField)(raw, cls, ctx.fid_sm_fresh);
+        if !f.is_null() {
+            sm_fresh_len = ((*vt).GetArrayLength)(raw, f as jni::jlongArray) as usize;
+            if sm_fresh_len > 0 {
+                sm_fresh_ref = f;
+                mir_arm = true;
+            }
+        }
+    }
+    let mut fresh_local: Vec<u64> = if mir_arm {
+        vec![0u64; sm_fresh_len]
+    } else {
+        Vec::new()
+    };
     let arrays = TbArrays {
         tt_quiet,
         tt_flat,
@@ -3736,6 +3826,10 @@ unsafe fn n_tracker_batch_impl(
         // old-shape verbatim flow).
         live: Vec<(usize, u64)>,
         forced: Vec<usize>,
+        // b91: the per-block FRESH words — the successfully-captured
+        // subset of the live word (the mirror's same-pass validity; the
+        // fold ORs them into the wholesale write-back).
+        fresh: Vec<(usize, u64)>,
     }
     let chunk_results: Vec<Option<TbChunk>> = nz
         .par_chunks(cn)
@@ -3749,7 +3843,7 @@ unsafe fn n_tracker_batch_impl(
             let mut acc = TbChunk {
                 quiet: 0, bulk: 0, sv_skips: 0, sv_heal: 0, sv_left: 0,
                 sit: 0, sv_consume: 0, batched: Vec::new(), sv: Vec::new(),
-                live: Vec::new(), forced: Vec::new(),
+                live: Vec::new(), forced: Vec::new(), fresh: Vec::new(),
             };
             // the per-worker field-read closures: the probe the pure block
             // fn drives — GetObjectArrayElement + GetBooleanField on the
@@ -3836,6 +3930,74 @@ unsafe fn n_tracker_batch_impl(
                     // bits into the slots).
                     if r.live_w != 0 {
                         acc.live.push((word_idx, r.live_w));
+                        // b91: the serve-mirror fill — the decided live
+                        // slots' x/z ride the worker (the same-pass
+                        // capture; the Java chain reads the mirror
+                        // instead of the per-call Vec3 chase). A failed
+                        // read (null slot / null position — a mid-churn
+                        // slot) leaves the slot's fresh bit unset: the
+                        // Java chain rides the exact live shape for it.
+                        // The whole 64-slot block region is written (the
+                        // untouched slots carry zeros — the fresh bits
+                        // gate every read, they are never served).
+                        if mir_arm {
+                            // the worker fetches the mirror statics through
+                            // the boot-pinned declaring class (the tables
+                            // are assigned once at init, never reassigned —
+                            // every thread reads the same refs). The block
+                            // range guard rides the fetched length.
+                            let mx_w = ((*wvt).GetStaticObjectField)(
+                                wr, ctx.cls_ce, ctx.fid_sm_mx,
+                            );
+                            let mz_w = ((*wvt).GetStaticObjectField)(
+                                wr, ctx.cls_ce, ctx.fid_sm_mz,
+                            );
+                            if !mx_w.is_null() && !mz_w.is_null() {
+                            let sm_mx_len = ((*wvt).GetArrayLength)(
+                                wr, mx_w as jni::jdoubleArray,
+                            ) as usize;
+                            if base + 64 <= sm_mx_len {
+                            let mut lw = r.live_w;
+                            let mut xi = [0f64; 64];
+                            let mut zi = [0f64; 64];
+                            let mut fw = 0u64;
+                            while lw != 0 {
+                                let b = lw.trailing_zeros() as usize;
+                                lw &= lw - 1;
+                                let obj = ((*wvt).GetObjectArrayElement)(
+                                    wr, ctx.arena as jni::jobjectArray,
+                                    (base + b) as jni::jsize,
+                                );
+                                if obj.is_null() {
+                                    continue;
+                                }
+                                let pos = ((*wvt).GetObjectField)(
+                                    wr, obj, ctx.fid_pos,
+                                );
+                                if pos.is_null() {
+                                    ((*wvt).DeleteLocalRef)(wr, obj);
+                                    continue;
+                                }
+                                xi[b] = ((*wvt).GetDoubleField)(wr, pos, ctx.fid_vx);
+                                zi[b] = ((*wvt).GetDoubleField)(wr, pos, ctx.fid_vz);
+                                ((*wvt).DeleteLocalRef)(wr, pos);
+                                ((*wvt).DeleteLocalRef)(wr, obj);
+                                fw |= 1u64 << b;
+                            }
+                            if fw != 0 {
+                                ((*wvt).SetDoubleArrayRegion)(
+                                    wr, mx_w as jni::jdoubleArray, base as jni::jsize,
+                                    64, xi.as_ptr(),
+                                );
+                                ((*wvt).SetDoubleArrayRegion)(
+                                    wr, mz_w as jni::jdoubleArray, base as jni::jsize,
+                                    64, zi.as_ptr(),
+                                );
+                                acc.fresh.push((word_idx, fw));
+                            }
+                            }
+                            }
+                        }
                     }
                     acc.quiet += r.quiet;
                     acc.bulk += r.bulk;
@@ -3853,6 +4015,8 @@ unsafe fn n_tracker_batch_impl(
     // ---- the fold + the write-backs ----
     let (mut quiet_n, mut bulk_n, mut sv_skips, mut sv_heal, mut sv_left, mut sit_n) =
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    // b91: the serve-mirror capture witness (the TB_OUT[9] slot count).
+    let mut fresh_w: u64 = 0;
     // b89b: the compact live-slot list — built in the fold (the chunks
     // arrive in nz order; the slot order inside the list is the block
     // order, the set-bit order within a block; any order is
@@ -3900,9 +4064,22 @@ unsafe fn n_tracker_batch_impl(
                 live_slots.push(sl as i32);
             }
         }
+        // b91: the fresh words — the successfully-captured subset of the
+        // live word; the fold ORs them into the wholesale write-back and
+        // counts the served slots for the TB_OUT[9] witness.
+        for (wi, w) in &c.fresh {
+            fresh_w += w.count_ones() as u64;
+            fresh_local[*wi] |= *w;
+        }
     }
     let queued = quiet_n + bulk_n;
     ((*vt).SetLongArrayRegion)(raw, batched as jni::jlongArray, 0, batched_local.len() as jni::jsize, batched_local.as_ptr() as *const jni::jlong);
+    // b91: the fresh bitmap — ONE wholesale write-back (zeros where the
+    // mirror did not capture; the Java serve gates on the per-slot bit,
+    // so a stale bit from a previous pass can never survive this call).
+    if mir_arm && !sm_fresh_ref.is_null() {
+        ((*vt).SetLongArrayRegion)(raw, sm_fresh_ref as jni::jlongArray, 0, fresh_local.len() as jni::jsize, fresh_local.as_ptr() as *const jni::jlong);
+    }
     // b89b: the live-slot list rides with the batched bitmap (ONE region
     // write 0..count; the tail beyond count is untouched — Java reads
     // exactly TB_OUT[8] entries, only when the rc == 0 armed shape holds).
@@ -3914,6 +4091,9 @@ unsafe fn n_tracker_batch_impl(
         ((*vt).SetLongArrayRegion)(raw, sv_dirty as jni::jlongArray, 0, sv.len() as jni::jsize, sv.as_ptr() as *const jni::jlong);
     }
     // b89b: TB_OUT[8] = the live-slot list count (the Java walk's bound).
+    // b91: TB_OUT[9] = the serve-mirror capture count (the slots whose
+    // x/z the workers wrote THIS pass; the Java belt carries it as the
+    // smW witness — a zero with the arm on names a dead capture).
     let outv = [
         0i32,
         queued as i32,
@@ -3924,6 +4104,7 @@ unsafe fn n_tracker_batch_impl(
         sv_left as i32,
         sit_n as i32,
         live_count as i32,
+        fresh_w as i32,
     ];
     ((*vt).SetIntArrayRegion)(raw, out, 0, outv.len() as i32, outv.as_ptr());
     0
@@ -3937,7 +4118,7 @@ unsafe fn n_tracker_batch_impl(
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn n_tracker_batch(
     env: *mut jni::JNIEnv,
-    _cls: jni::jclass,
+    cls: jni::jclass,
     tt_quiet: jni::jlongArray,
     tt_flat: jni::jlongArray,
     sv_dirty: jni::jlongArray,
@@ -3957,7 +4138,7 @@ pub extern "system" fn n_tracker_batch(
     let _site_guard = centities_core::SiteGuard::enter(22);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors
     // the vtable pattern proven in lib.rs / n_prep_impl / n_quiet_sweep_impl.
-    unsafe { n_tracker_batch_impl(env, tt_quiet, tt_flat, sv_dirty, arena_nz, arena, entity_cls, out, batched, live_list, flags) }
+    unsafe { n_tracker_batch_impl(env, cls, tt_quiet, tt_flat, sv_dirty, arena_nz, arena, entity_cls, out, batched, live_list, flags) }
 }
 
 #[cfg(test)]

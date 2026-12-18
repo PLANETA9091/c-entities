@@ -2646,6 +2646,22 @@ public final class CeHooks {
                 // BAD latch must FAIL the flight)
                 + " tsk=" + tskSkip + "/" + tskVanilla + "/" + tskBad
                 + (tskLatchBad ? "/BAD" : (TSK_ON ? "/ok" : "/off"))
+                // b91: the tracker serve-mirror — serve/live/bad + the arm
+                // state. serve = the mirror-served calls (the entity-side
+                // chase skipped — the natives' same-pass capture), live =
+                // the exact live-shape reads (the fresh-bit misses, the raw
+                // regime, the fork), bad = the FATAL class (joins the tsk
+                // latch — the offset math is unproven, the chain forever).
+                // The armed shape asserts serve>0 on the goal-scale leg
+                // (the ~44.5k live cohort — the capture serving the chain).
+                + " sm=" + smServe + "/" + smLive + "/" + smBad
+                + (smBad > 0 ? "/BAD" : (SM_ON && SM_MX != null ? "/ok" : "/off"))
+                // b91: the capture witness — the slots the workers wrote
+                // this pass (cumulative). A zero with the mirror armed on a
+                // live-cohort leg names a dead capture (the gate asserts it
+                // on the goal scale via the sm= serve count instead — the
+                // w witness rides the belt for the flight read only).
+                + "/w" + smW
                 // b79: the isInRain floor (fast/slow/judge/bad + the latch
                 // state; the ok/BAD/off shape mirrors the flm= witness)
                 + " rinf=" + rinfFast + "/" + rinfSlow + "/" + rinfJudge + "/" + rinfBad
@@ -10141,7 +10157,9 @@ public final class CeHooks {
     // the batch output counters (the OUT slots the entry fills) + the
     // cumulative belt counters (the tb= segment: queued/quiet/bulk/
     // svSkips/svHeal/svLeft + the arm bit).
-    private static final int[] TB_OUT = new int[9];
+    // b91: TB_OUT[9] = the serve-mirror capture count (the slots whose
+    // x/z the workers wrote THIS pass — the smW witness).
+    private static final int[] TB_OUT = new int[10];
     private static long[] TB_BATCHED;
     // b89b: the compact live-slot list (the slot-granular walk source —
     // the native writes the first TB_OUT[8] entries per call; the slots
@@ -10197,6 +10215,68 @@ public final class CeHooks {
     // both call sites — no dispatch growth, no new env).
     public static long tbRQueued = 0, tbRQuiet = 0, tbRBulk = 0,
             tbRSvSkips = 0, tbRSvHeal = 0, tbRSvLeft = 0, tbRSit = 0;
+    // ==================================================================
+    // b91 — THE TRACKER SERVE-MIRROR (the R6 rung, the re-ranked top of
+    // the queue at the fresh window profile: the tracker phase whole
+    // ≈46.6%, of which the per-slot position reads ride the Unsafe
+    // getObject+getDouble pool — the ~44.5k updatePlayerSkip calls/tick
+    // each chase the entity's position Vec3 COLD (a random heap object
+    // per entity per tick ≈ two cache misses per call). The natives
+    // already cross the whole ARENA once per pass (the batch, the rayon
+    // pool): they now ALSO capture the decided live slots' x/z into the
+    // slot-keyed mirror (SM_MX/SM_MZ, contiguous doubles — the walk
+    // streams them block-sequentially) and stamp the per-slot FRESH
+    // words for the slots they captured THIS pass. The Java chain
+    // (updatePlayerSkip) reads the mirror instead of chasing the Vec3:
+    // the entity-side O_ENT_POS hop + both getDouble loads leave the
+    // per-tick path for the served slots.
+    //
+    // THE FRESHNESS LICENSE: the natives run INSIDE the tracker pass,
+    // AFTER the entity-tick phase — the positions are final for the tick
+    // (the tracker phase moves no entity; updatePlayer mutates only the
+    // subscription sets). The wholesale fresh write-back per batch call
+    // makes a stale bit impossible (each call rewrites the whole bitmap:
+    // captured slots carry their bit, everything else rides zero). The
+    // serve gates: the qm walk's pass context (SM_PASS_ARM — the raw
+    // regime and the non-pass callers read live), the slot identity
+    // (entId→sid, ARENA_ID[sid]==eid, ARENA[sid]==e — the campaign's
+    // standard full-id belt) and the fresh bit. A failed capture (null
+    // slot / null position) leaves the bit unset — the exact live shape
+    // serves that slot.
+    //
+    // THE EXACTNESS: the mirror carries the same x/z a live read would
+    // return (the same fields, the same pass — the natives read
+    // Entity.position via GetFieldID("position") + Vec3.x/z, the
+    // Mojang-mapped runtime the Java side already reads via
+    // offOf(Entity.class, "position") and O_V3_X/O_V3_Z). The verdict
+    // (the range decision) is value-identical per slot; the belt counts
+    // both paths (sm= serve/live/bad). CE_SMIRROR=0 = the exact pre-b91
+    // shape (the arm never passes the arrays, the serve never reads the
+    // mirror, the counters never move).
+    // ==================================================================
+    public static final boolean CE_SMIRROR =
+            !"0".equals(System.getenv("CE_SMIRROR"));
+    // the batch flags bit4 — the serve-mirror arm (the natives capture
+    // only when this rides; the raw-regime call site passes it never).
+    private static final int TB_FLAG_SMIRROR = 16;
+    // the mirror tables — allocated with the tracker tables (the same
+    // once-at-init lifetime; double[]/long[] = primitive arrays, no GC
+    // scan). Slot-keyed like the ARENA: SM_MX/SM_MZ 8MB each at SLOT_CAP
+    // =1<<20, SM_FRESH 16384 words (one word per 64-slot block).
+    private static double[] SM_MX, SM_MZ;
+    private static long[] SM_FRESH;
+    // the qm walk's pass context — set/cleared around the slot-granular
+    // loop ONLY (the tick thread is the sole writer, the b83 TPAR_N==0
+    // gate covers the fork: an armed fork takes the exact live shape).
+    private static volatile boolean SM_PASS_ARM = false;
+    // the arm state (the belt's ok/off bit) — armed when the kill switch
+    // is up AND the tables are allocated.
+    private static volatile boolean SM_ON = false;
+    // the belt: serve = the mirror-served calls (the entity-side chase
+    // skipped), live = the exact live-shape reads (the fresh-bit misses,
+    // the raw regime, the non-pass callers), bad = the FATAL class (the
+    // serve path threw — the tsk latch takes it, the belt FATALs).
+    public static long smServe = 0, smLive = 0, smBad = 0, smW = 0;
 
     private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
             long[] svDirty, long[] arenaNz, Entity[] arena,
@@ -18288,9 +18368,8 @@ public final class CeHooks {
         try {
             Object e = U.getObject(te, O_TE_ENTITY);
             if (player == e) return false;
-            Object pe = U.getObject(e, O_ENT_POS);
             Object pp = U.getObject(player, O_ENT_POS);
-            if (pe == null || pp == null) return false;
+            if (pp == null) return false;
             double px, pz;
             if (TPAR_N == 0) {
                 // b83: the identity-keyed player cache (the exactness
@@ -18323,24 +18402,68 @@ public final class CeHooks {
                 px = U.getDouble(pp, O_V3_X);
                 pz = U.getDouble(pp, O_V3_Z);
             }
-            double dx = px - U.getDouble(pe, O_V3_X);
-            double dz = pz - U.getDouble(pe, O_V3_Z);
-            double d2 = dx * dx + dz * dz;
-            int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
-                    .getSendViewDistance((net.minecraft.server.level.ServerPlayer) player);
-            if (vd < 0 || vd > 32768) return false;
-            double bound = (double) vd * 16.0;
-            if (d2 <= bound * bound) return false;
-            Object conn = U.getObject(player, O_SP_CONN);
-            java.util.Set<?> seen = (java.util.Set<?>) U.getObject(te, O_TE_SEEN);
-            if (conn == null || seen == null || seen.contains(conn)) return false;
-            tskSkip++;
-            return true;
+            // b91: the ENTITY side — the serve-mirror serve. The qm walk
+            // captured this slot's x/z natively THIS pass (the fresh bit);
+            // the mirror read replaces the O_ENT_POS hop + the two COLD
+            // getDouble chases (a random heap Vec3 per entity per tick —
+            // the f148 window's getDouble 78% share of the site). The
+            // identity chain pins the slot: entId(e) → sid, the campaign's
+            // full-id belt (ARENA_ID[sid]==eid, ARENA[sid]==e). Any gate
+            // miss (the raw regime, the fork, an un-fresh slot) rides the
+            // EXACT pre-b91 live shape — the reads are value-identical
+            // either way (the natives captured the same fields this pass).
+            double ex, ez;
+            if (SM_PASS_ARM && TPAR_N == 0 && SM_FRESH != null) {
+                int eid = entId((net.minecraft.world.entity.Entity) e);
+                if (eid != 0) {
+                    int sid = eid & AMASK;
+                    if (ARENA_ID[sid] == eid && ARENA[sid] == e) {
+                        long fw = SM_FRESH[sid >>> 6];
+                        if ((fw >>> (sid & 63)) != 0) {
+                            // the mirror carry: the live shape's pe read is
+                            // skipped — the fresh bit pins the capture (a
+                            // null position never sets the bit; the natives'
+                            // null guard leaves it unset).
+                            smServe++;
+                            double dx = px - SM_MX[sid];
+                            double dz = pz - SM_MZ[sid];
+                            return tskRangeVerdict(player, te, e, px, pz, dx, dz);
+                        }
+                    }
+                }
+            }
+            Object pe = U.getObject(e, O_ENT_POS);
+            if (pe == null) return false;
+            ex = U.getDouble(pe, O_V3_X);
+            ez = U.getDouble(pe, O_V3_Z);
+            smLive++;
+            double dx2 = px - ex;
+            double dz2 = pz - ez;
+            return tskRangeVerdict(player, te, e, px, pz, dx2, dz2);
         } catch (Throwable t) {
             tskBad++;
+            smBad++;
             tskLatchBad = true; // the belt FATAL witness — the offset math
             return false;       // is unproven, the exact chain forever
         }
+    }
+
+    /** b91: the range verdict tail shared verbatim by the mirror serve
+     *  and the live shape (the exact pre-b91 tail: the view-distance
+     *  bound, the seen-set probe — the SAME reads in the SAME order). */
+    private static boolean tskRangeVerdict(Object player, Object te, Object e,
+            double px, double pz, double dx, double dz) throws Throwable {
+        double d2 = dx * dx + dz * dz;
+        int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
+                .getSendViewDistance((net.minecraft.server.level.ServerPlayer) player);
+        if (vd < 0 || vd > 32768) return false;
+        double bound = (double) vd * 16.0;
+        if (d2 <= bound * bound) return false;
+        Object conn = U.getObject(player, O_SP_CONN);
+        java.util.Set<?> seen = (java.util.Set<?>) U.getObject(te, O_TE_SEEN);
+        if (conn == null || seen == null || seen.contains(conn)) return false;
+        tskSkip++;
+        return true;
     }
 
     // ==================================================================
@@ -19726,6 +19849,15 @@ public final class CeHooks {
                 // population can never exceed it); the native writes the
                 // first TB_OUT[8] entries per call.
                 TB_LIVE_LIST = new int[ARENA.length];
+                // b91: the serve-mirror tables (the same once-at-init
+                // lifetime; primitive arrays — no GC scan surface; the
+                // natives write disjoint per-block regions during the
+                // batch crossing, the same region-op license the other
+                // tracker tables ride).
+                SM_MX = new double[ARENA.length];
+                SM_MZ = new double[ARENA.length];
+                SM_FRESH = new long[(ARENA.length + 63) >> 6];
+                SM_ON = CE_SMIRROR;
                 // L174: the coverage counter starts clean with the tables.
                 AR_N = 0;
                 java.util.Arrays.fill(AR_WORD_CNT, 0);
@@ -21128,7 +21260,14 @@ public final class CeHooks {
                             | ((SV_CONSUME_ON && svWordScheme == 1
                                     && SV_DIRTY != null
                                     && O_ENT_SYNC_VEL >= 0 && U != null)
-                                    ? 8 : 0);
+                                    ? 8 : 0)
+                            // b91 bit4: the serve-mirror arm — the natives
+                            // capture the decided live slots' x/z THIS pass
+                            // (the boot field ids + the array lengths gate
+                            // inside; any miss leaves the fresh bitmap zero
+                            // and the Java chain rides the exact live shape).
+                            | ((SM_ON && SM_MX != null && SM_MZ != null
+                                    && SM_FRESH != null) ? TB_FLAG_SMIRROR : 0);
                     if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
                             TB_OUT, tbb, TB_LIVE_LIST,
@@ -21141,6 +21280,9 @@ public final class CeHooks {
                         tbSvHeal += TB_OUT[5];
                         tbSvLeft += TB_OUT[6];
                         tbSit += TB_OUT[7];
+                        // b91: the capture witness (the smW belt — the
+                        // slots whose x/z the workers wrote this pass).
+                        smW += TB_OUT[9];
                     }
                 }
                 // b89b: the quiet-map walk — the compact live-slot list
@@ -21163,6 +21305,15 @@ public final class CeHooks {
                 final boolean qmArmed = tbLive && CE_QMAP && qmList != null;
                 final int qmSitFloor = tbLive ? TB_OUT[7] : 0;
                 int qmWalkPass = 0;
+                // b91: the pass context — the mirror serve fires only while
+                // THIS pass's capture stands (tbLive: a vetoed batch leaves
+                // the previous pass's bits — STALE — the serve must not
+                // fire). The finally clears it on every exit of the pass
+                // (both walk shapes ride the same arm); a mid-walk abort
+                // cannot leak the arm into a later caller — the exact live
+                // shape serves the rest.
+                if (tbLive) SM_PASS_ARM = true;
+                try {
                 if (qmArmed) {
                     for (int li = 0; li < qmLiveCount; li++) {
                         qmWalkPass++;
@@ -21783,6 +21934,9 @@ public final class CeHooks {
                             } // s
                         } while (wb != 0);
                     }
+                }
+                } finally {
+                    SM_PASS_ARM = false;
                 }
                 if (TPAR_N != 0) tparDrain(); // b81: the arena-exit drain
                 // b89b: the belt counters + the invariant — the sit cohort

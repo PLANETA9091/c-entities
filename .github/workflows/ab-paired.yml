@@ -52,6 +52,10 @@ on:
         description: "true = the b90 stand-registry ships its default armed shape on BOTH legs: CE_STAND_REG=1 via the EXTRA_ENV slot (the certified static-marker stands leave the TICK walk — both the dense-list and the bitmap loops — and a compact registry arm pays the dispatcher's per-tick debt outside the walk: the exact prologue counters + the cheap live guards (RM_BIT/canTick/passengers/isPassenger — the javap census: canTick <- the constructor (pre-registration) + readAdditionalSaveData + CraftArmorStand.setCanTick, the mount surface <- addPassenger/removePassenger/startRiding/removeVehicle) + the EXACT L151 activation port standCheckActive (the wake machinery is LIVE for stands: initializeEntityActivationState pins defaultActivationState=false at miscActivationRange>0 — the activatedTick stamps the parity leg watches run every tick) + the inactive noActionTime++; the classification rides the b84 certification + the global epoch latch — a bump degrades to the EXACT pre-b90 walk for one pass and the tail re-arms); false = CE_STAND_REG=0 = the exact pre-b90 shape (sr=0/0/0/0/0). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
+      smirror:
+        description: "true = the b91 tracker serve-mirror ships its default armed shape on BOTH legs: CE_SMIRROR=1 via the EXTRA_ENV slot (the native tracker batch captures the decided live slots' x/z into the slot-keyed mirror on the rayon pool — the SAME pass stamps the fresh bitmap — and the updatePlayerSkip entity-side read serves the mirror instead of chasing the entity's position Vec3 COLD per call (~44.5k calls/tick at mixed-200k, the f148 window's getDouble 78% share of the site); the serve gates: the qm-walk pass context + the full-id ARENA belt + the per-slot fresh bit; a failed capture leaves the bit unset — the exact live shape serves); false = CE_SMIRROR=0 = the exact pre-b91 shape (sm=0/0/0/off/w0). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -115,6 +119,7 @@ jobs:
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
           CE_TPAR_INPUT: ${{ github.event.inputs.tpar || 'false' }}
           CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
+          CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -265,6 +270,11 @@ jobs:
             # slot on BOTH legs (the pairing rule; the OFF leg never loads the
             # module, inert there).
             if [ "${CE_SREG_INPUT:-true}" = "false" ]; then SRENV="CE_STAND_REG=0"; else SRENV="CE_STAND_REG=1"; fi
+            # b91 - the tracker serve-mirror: the shipped jar default ARMS
+            # (CE_SMIRROR unset = armed); the input pins BOTH directions via
+            # the EXTRA_ENV slot on BOTH legs (the pairing rule; the OFF leg
+            # never loads the module, inert there).
+            if [ "${CE_SMIRROR_INPUT:-true}" = "false" ]; then SMENV="CE_SMIRROR=0"; else SMENV="CE_SMIRROR=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -310,7 +320,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -614,7 +624,36 @@ jobs:
                     SRNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sr=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
                     [ "$SRNAP" = "sr=0/0/0/0/0" ] || { echo "FATAL: sr counters dirty with the registry off (r$r $SC snap=$SRNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                  # b47 — the raw-regime pricing belt: the raw= snapshot
+                  # b91 - the tracker serve-mirror belt: the sm= snapshot
+                  # (serve/live/bad + the state + /w the capture witness)
+                  # must exist and parse on EVERY ON leg. The token carries
+                  # the LEADING-SPACE anchor - "csm=" contains "sm=" as a
+                  # substring (the b85 belt-token lesson). Armed
+                  # (smirror=true, the default): the state MUST be ok (the
+                  # tables allocated, the env pins the arm) and the
+                  # mixed-200k legs MUST show serve>0 - the ~44.5k live
+                  # cohort, the natives' same-pass capture serving the
+                  # chain (a zero names a dead capture: the boot field ids
+                  # failed or the arm never passed the arrays). bad>0 is
+                  # the FATAL class (the serve latch - the offset math
+                  # unproven, the exact chain forever). The opt-out
+                  # (smirror=false) asserts the clean shape 0/0/0/off/w0.
+                  if [ "${CE_SMIRROR_INPUT:-true}" != "false" ]; then
+                    SMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sm=[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)/w[0-9]+" || true)
+                    case "$SMNAP" in
+                      *"sm="*)
+                        echo "$SMNAP" | grep -q "/BAD" && { echo "FATAL: sm bad>0 - the serve-mirror latch took the serve path (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        echo "$SMNAP" | grep -q "/ok" || { echo "FATAL: sm state not ok while smirror=true (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$SMNAP" | grep -qE "sm=[1-9][0-9]*/" || { echo "FATAL: the b91 serve-mirror empty on mixed-200k (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi ;;
+                      *) echo "FATAL: sm= snapshot missing (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    SMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sm=[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)/w[0-9]+" || true)
+                    [ "$SMNAP" = " sm=0/0/0/off/w0" ] || { echo "FATAL: sm counters dirty with the mirror off (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                                    # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must
                   # exist and parse on EVERY ON leg. The counter is passive
                   # (one increment per tracker pass, no kill switch — a
