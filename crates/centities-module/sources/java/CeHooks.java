@@ -10289,10 +10289,18 @@ public final class CeHooks {
     private static long[] SM_FRESH;
     private static final boolean CE_SMCAP =
             "1".equals(System.getenv("CE_SMCAP"));
-    // the walk's current slot — set at BOTH dispatch sites right before
-    // moonrise$tick (the chain is synchronous on the tick thread; the
-    // serve reads it only under SM_PASS_ARM — the raw loop never arms).
+    // the walk's current slot + entity — set at BOTH dispatch sites right
+    // before moonrise$tick (the chain is synchronous on the tick thread;
+    // the serve reads them only under SM_PASS_ARM — the raw loop never
+    // arms). THE ENTITY PIN IS LOAD-BEARING: the dispatched chains are the
+    // ttlFastPath-FALSE slots — the UNFILLED rows (TT_REF[sid*5+2]==null,
+    // the fill rides the ttlFastPath-TRUE path only) — the phase-2 consult
+    // 50390150173 read smServe=0 with the te-identity vs TT_REF: the gate
+    // missed on EVERY dispatched call. SM_CUR_ENT == te.entity == ar[sid]
+    // (the phase-1 flights proved the pair: the ARENA guards passed for
+    // 99.2% of the calls' slots).
     private static volatile int SM_CUR_SID = -1;
+    private static volatile Object SM_CUR_ENT;
     // the qm walk's pass context — set/cleared around the slot-granular
     // loop ONLY (the tick thread is the sole writer, the b83 TPAR_N==0
     // gate covers the fork: an armed fork takes the exact live shape).
@@ -18451,8 +18459,7 @@ public final class CeHooks {
             // retired from the serve (CE_SMCAP keeps it testable).
             if (SM_PASS_ARM && TPAR_N == 0) {
                 int sid = SM_CUR_SID;
-                Object[] rf = TT_REF;
-                if (sid >= 0 && rf != null && rf[sid * 5 + 2] == e) {
+                if (sid >= 0 && SM_CUR_ENT == e) {
                     Object pr = U.getObject(e, O_ENT_POS);
                     if (pr == null) return false;
                     if (SM_PR[sid] == pr) {
@@ -21640,11 +21647,15 @@ public final class CeHooks {
                     continue;
                 }
                 if (TPAR_N == 0) {
-                    // b91 phase-2: pin the walk's slot — the serve (the
-                    // woven updatePlayerSkip) resolves the cache WITHOUT
-                    // the entId/ARENA hop chain (the synchronous chain:
-                    // nothing rewrites this between here and the call).
+                    // b91 phase-2: pin the walk's slot + entity — the serve
+                    // (the woven updatePlayerSkip) resolves the cache
+                    // WITHOUT the entId/ARENA hop chain (the synchronous
+                    // chain: nothing rewrites these between here and the
+                    // call). The ENTITY pin is the identity (the dispatched
+                    // chains are the unfilled rows — TT_REF cannot serve
+                    // them; see the SM_CUR_ENT declaration).
                     SM_CUR_SID = sid;
+                    SM_CUR_ENT = ent;
                     ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                             .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
                     // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
@@ -21961,6 +21972,7 @@ public final class CeHooks {
                             // b91 phase-2: the bitmap walk's slot pin (the
                             // qm walk's twin — the same license).
                             SM_CUR_SID = sid;
+                            SM_CUR_ENT = ent;
                             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                                     .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
                             // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
