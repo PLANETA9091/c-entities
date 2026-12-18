@@ -2585,12 +2585,16 @@ public final class CeHooks {
                 // memo serving the classification.
                 + " se=" + standEpochHit + "/" + edWriteBumps
                 + "/" + (EPOCH_ARMED ? 1 : 0)
-                // b85: the syncPosition pass-memo belt — hits/realReads/
-                // knocks/arm. The arm bit proves the probe woven (a silent
-                // refusal must be visible — the sdEpochArm lesson);
-                // hits>0 on the sit-bearing legs is the memo serving the
-                // SIT branch (the steady state is all-false flags).
-                + " sp=" + spMemoHits + "/" + spRealReads
+                // b85: the syncPosition pass-memo belt — spm= hits/
+                // realReads/knocks/arm (b85-fix1: the token renamed from
+                // sp= — the belt already carries the spawner-roster sp=
+                // segment since the b53 era and "disp=" contains "sp="
+                // as a substring; the gate's grep matched all three, the
+                // multi-line snapshot never matched the case). The arm
+                // bit proves the probe woven (a silent refusal must be
+                // visible — the sdEpochArm lesson); hits>0 on the
+                // sit-bearing legs is the memo serving the classification.
+                + " spm=" + spMemoHits + "/" + spRealReads
                 + "/" + spKnockBumps + "/" + spArm
                 + " rest=" + dispRest + "/" + restExits + "/" + restSectKeeps
                 + " travel=" + travelChecks + "/" + travelQuiet + "/" + travelFail
@@ -6984,6 +6988,17 @@ public final class CeHooks {
     public static long spMemoHits = 0, spRealReads = 0, spKnockBumps = 0;
     public static int spArm = 0;
     public static boolean SPMEMO_OK = false;
+    // b85-fix1: the arm setters — the set_java_int convention calls the
+    // METHOD named <name>(I)V (the edArm precedent); the commit-1 shipped
+    // only the FIELDS, so both writes threw NoSuchMethodError (swallowed
+    // by set_java_int) and the whole surface rode inert on the runner
+    // (sp=0/0/0/0, the probe woven but dead behind the scheme gate). The
+    // same fix adds the b84 sdEpochArm setter (the field existed, the
+    // Rust bits call silently died).
+    public static void spMemoScheme(int v) { SP_MEMO_SCHEME = v; }
+    public static void spArm(int v) { spArm = v; }
+    public static int sdEpochArm = 0;
+    public static void sdEpochArm(int v) { sdEpochArm = v; }
 
     /** b84: the DataItem.setValue prefix probe — the write-path census.
      *  One accessor field load + three ref compares per write server-wide;

@@ -540,7 +540,7 @@ jobs:
                     SESNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "se=[0-9]+/[0-9]+/[01]" || true)
                     [ "$SESNAP" = "se=0/0/0" ] || { echo "FATAL: se= counters dirty with the memo off (r$r $SC snap=$SESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                  # b85 — the syncPosition pass-memo belt: the sp= snapshot
+                  # b85 — the syncPosition pass-memo belt: the spm= snapshot
                   # (hits/realReads/knocks/arm) must exist and parse on
                   # EVERY ON leg. Armed (spmemo=true, the default): the arm
                   # bit MUST be 2 (the woven restitute prefix — the arm
@@ -557,18 +557,18 @@ jobs:
                   # the memo and the handles probe declines (spArm=1 — the
                   # read side rides the exact pre-b85 shape).
                   if [ "${CE_SPMEMO_INPUT:-true}" != "false" ]; then
-                    SPNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sp=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
-                    case "$SPNAP" in
-                      sp=*/*/2)
+                    SPMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spm=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
+                    case "$SPMNAP" in
+                      spm=*/*/2)
                         if [ "$SC" = "mixed-200k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ]; then
-                          echo "$SPNAP" | grep -qE "^sp=[1-9][0-9]*/" || { echo "FATAL: the b85 spMemo empty on a sit-bearing leg (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          echo "$SPMNAP" | grep -qE "^spm=[1-9][0-9]*/" || { echo "FATAL: the b85 spMemo empty on a sit-bearing leg (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         fi ;;
-                      sp=*) echo "FATAL: sp= arm not woven but the env pins the memo armed (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                      *) echo "FATAL: sp= snapshot missing (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      spm=*) echo "FATAL: spm= arm not woven but the env pins the memo armed (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: spm= snapshot missing (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     esac
                   else
-                    SPNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sp=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
-                    [ "$SPNAP" = "sp=0/0/0/1" ] || { echo "FATAL: sp= counters dirty with the memo off (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                    SPMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spm=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
+                    [ "$SPMNAP" = "spm=0/0/0/1" ] || { echo "FATAL: spm= counters dirty with the memo off (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must
