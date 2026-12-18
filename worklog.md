@@ -11513,3 +11513,83 @@ R2 b84 (the standMirror stamped memo) → R3 b85 (the ttlCachedPath pass-memo) �
 are 15.5% of the window COMBINED per the slice → R4 stand-registry → n2m0 → N2I → A2 R6-core →
 A3 multi-session → the tail ladder T1-T4. The 20-TPS bar: p50 101.45 → 50 = 2.03x remaining;
 the single-thread residue after b89b re-ranks on the next window profile. THE DOCTRINE STANDS.
+
+## addendum 121 — THE B84 RUNG: THE WRITE-EPOCH MEMO — THE ERA-BEST MEDIAN AND RATIO (2026-12-18)
+
+THE DESIGN SHIFT (the honest mechanism read): the ledger's b84 premise ("the dirty-flag stamp") is
+UNSOUND — the tracker packs the dirty state and CLEARS SynchedEntityData.isDirty every tick, so a
+false flag at the dispatch read does NOT prove the values unchanged (a write between the dispatch
+and the tracker pack leaves the flag false by the next dispatch — the write is invisible). The
+delivered shape is the GLOBAL WRITE-EPOCH: javap 26.3 proves EVERY value write funnels through
+SynchedEntityData$DataItem.setValue (the 3-arg set's notEqual branch bc 23-26 and the private
+assignValue tail bc 92-97 are the ONLY putfield sites of DataItem.value; markDirty/packDirty never
+write values) — a woven prefix probe (aload 0 + invokestatic CeHooks.edWriteBump(Object)V) bumps
+ONE global epoch when the written accessor is one of the three boot-pinned stand accessors (the
+ref-compare: DATA_CLIENT_FLAGS / DATA_NO_GRAVITY / DATA_HEALTH_ID — the mobs' DATA_FLAGS and the
+item stacks are different accessor instances; their writes do not invalidate the stands). A stand
+row whose epoch stamp equals the current epoch carries verdicts derived from values PROVABLY
+unchanged (boxed Byte/Boolean/Float immutable — a value change implies a new ref through the
+notEqual gate; a force write replaces the ref too — the identity mismatch is the conservative
+direction). The seven loads (identity + three DataItem refs + three values) AND the unpack chains
+collapse to the packed verdicts. Soundness of the non-value inputs: isRemoved rides the probeRemove
+row wipe (the identity guard fails → the fill path re-reads; probeRemove clears the stamp pair
+too); LivingEntity.dead=true only via die() which requires a health<=0 write (the epoch bump)
+first. Both derivation points re-stamp with the current epoch — one global bump costs exactly one
+full re-read pass. CE_STAND_EPOCH=0 = the exact pre-b84 shape.
+
+THE WIRE (the b87 lesson honored — the descriptor AND the declaration in ONE commit):
+patch::insert_static_call_at_start on DataItem.setValue(Ljava/lang/Object;)V ->
+CeHooks.edWriteBump(Ljava/lang/Object;)V with args [(0, L)] = aload 0; the stash/precompute/
+retransform dance (the class loads with the first entity construction); the arm-bits line
+sdEpochArm= (the edget edArm shape); the belt se= segment (epochHit/bumps/arm) beside st=; the
+dispatch input sepoch (default true). The structural proof: scripts/b84_weave_verify.sh patches
+the REAL DataItem.class from the shipped jar and javap -v reads the patched bytes — the bridge
+resolves, the prologue rides at bc 0, the vanilla body follows verbatim.
+
+THE BATTERY: javac EXIT 0 (Temurin 25 --release 17); cargo test centities-module 17/17 + the new
+b84 structural 2/2 (the woven bytes carry the bridge name + descriptor, the prologue 0x19 0x00
+0xb8, the bogus-method refusal, the javap readability); permethod 410 IDENTICAL / 3 ADDED
+(rearmEpoch, standEpochStamp, edWriteBump) / 6 CHANGED accounted (clinit the field inits, stats
+the se= segment, probeRemove the stamp wipe, standMirror the memo + stamps, initDataOffsets the
+DataItem accessor handles, initTrackerLoopHandles the accessor pins + rearm) / 0 REMOVED / all six
+static lambdas IDENTICAL opcode-exact; the belt sims b39-b89 all green on the edited yml + the new
+b84 sim 12/12 (armed healthy / the dead-memo FATAL on mixed-200k / the arm-bit-0 FATAL / the
+opt-out dirty-counter FATALs / the off-clean PASS); YAML parse OK.
+
+THE GATES: parity 12/12 GREEN on the push (50313800199 on 72e3291b). THE CONSULT (50313885553, the
+stack form qSweep+wvList+tbBatch+qmap+sepoch, mixed-200k, jfr=false): GATE PASS off 758.89 /
+on-mean 111.92 / ratio 0.147 in-pair (the band 0.134-0.177). THE ARTIFACT QUANTILES: ON p50 99.81
+= THE ERA-BEST MEDIAN (the first sub-101 read of the era; b89b's best was 101.45) / p90 139.53 /
+p95 224.96 / p99 314.49 / max 327.53; OFF p50 748.72 (near-best regime: b88 729.25, the stack
+consult 741.72). THE PAIRED MEDIAN RATIO: 99.81/748.72 = 0.1333 = THE ERA-BEST (the previous best
+0.134 = b89b). The era-proportional on at this off regime would be ~107-109 (the interpolation of
+b88 729.25→106.64 and the stack consult 741.72→109.02) — the read 99.81 = −7-9ms vs proportion:
+the −3-6ms expectation EXCEEDED.
+
+THE BELTS (the memo's own witness): se=21.68M/0/1 — the memo LIVE: 40046 cache fills + 40046
+first-tick cache reads (the stamps) → ~100% of the classifications ride the memo from tick 3
+(21.68M = 40046 × 541); the epoch bumps ZERO for the whole flight (the spawn constructors write
+through putfields, NOT setValue — as designed; not a single flags/noGravity/health write happened
+server-wide); st= cacheBad 0, dispStandMiss 0. desync=0, the spawns identical (140127 / 40046 /
+19827), the items PRESERVED (99741 stacks / 140121 mass — the era's exact mass read).
+
+THE LEDGER: b84 done (row 16, the era-best median AND the era-best in-pair ratio); b85 CLOSED
+WITHOUT A FLIGHT (row 17): the getByte 69% of the site = the SIT rows' syncPosition reads + the
+walk-frame attribution (the JIT inlines ttlCachedPath into the loop — the share is the walk's own
+per-visit overhead + the REAL interp work: the Vec3.ZERO putObject + the ticks putInt — the
+OUTPUT, not waste); the census mechanism (the B23/T1 syncVelocity pattern) is UNDELIVERABLE — the
+only TRUE-writer of syncPosition in the mapped jar is the CONDITIONAL bounce write at bc 272
+inside the fall-damage path (a method-entry probe cannot know whether the write fired; a
+ReplaceBody reimplementation of checkFallDamage breaks the byte-exact doctrine); the clear site is
+ServerEntity.sendChanges bc 324 (our replacement already owns it); updateDataBeforeSync is an
+EMPTY body on Entity (javap bc 0: return) — LivingEntity adds only the effectsDirty check (the
+JIT inlines it to ~nothing); a global epoch on syncPosition writes is worthless (the mobs move
+every tick — the epoch never settles). The rank's honest ceiling ~1ms with no sound mechanism —
+closed without spending a flight.
+
+THE QUEUE (the f148 re-rank stands): R4 stand-registry (the walk stops visiting the 40k stand
+rows; the registry arm pays tickCount++/totalEntityAge++ only; the re-verify rides the b84 epoch
++ the mount probes + probeRemove) → n2m0 (the mobs to the native engine, doc 56) → N2I (doc 62)
+→ A2 R6-core two-phase → A3 multi-session → the tail ladder T1-T4. THE 20-TPS BAR: p50 99.81 →
+50 = 1.99x remaining; the single-thread residue re-ranks on the next window profile. THE DOCTRINE
+STANDS.
