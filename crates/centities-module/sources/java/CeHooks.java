@@ -2578,6 +2578,13 @@ public final class CeHooks {
                 + "/" + (STAND_MIRROR_ON ? 1 : 0) + (STAND_PORT ? 1 : 0)
                 + "/" + standCacheHit + "/" + standCacheFill
                 + "/" + standCacheBad + (STAND_CACHE_ON ? "c" : "p")
+                // b84: the write-epoch memo belt — epochHit/bumps/arm. The
+                // arm bit proves the probe + the memo armed (the L175
+                // dead-port lesson: a silent resolution miss must be
+                // visible); epochHit>0 on the stand-bearing legs is the
+                // memo serving the classification.
+                + " se=" + standEpochHit + "/" + edWriteBumps
+                + "/" + (EPOCH_ARMED ? 1 : 0)
                 + " rest=" + dispRest + "/" + restExits + "/" + restSectKeeps
                 + " travel=" + travelChecks + "/" + travelQuiet + "/" + travelFail
                 + "/w" + travelWalk + "/n" + travelWalkNoMove
@@ -3368,6 +3375,14 @@ public final class CeHooks {
                     sd0[sk + 1] = null;
                     sd0[sk + 2] = null;
                     sd0[sk + 3] = null;
+                    // b84: the epoch stamp pair dies with the row (the same
+                    // lifecycle; unreachable via the identity guard either
+                    // way, cleared for the row-uniform discipline).
+                    long[] st0 = SD_STAMP;
+                    if (st0 != null) {
+                        st0[sk >> 1] = 0;
+                        st0[(sk >> 1) + 1] = 0;
+                    }
                 }
                 // b74: the NG row dies with the entity too (the row holds
                 // the STRONG SynchedEntityData + its noGravity DataItem —
@@ -6890,6 +6905,91 @@ public final class CeHooks {
     private static volatile Object[] SD_ROWS;
     public static long standCacheHit = 0, standCacheFill = 0,
             standCacheBad = 0;
+    // b84: the stand-mirror WRITE-EPOCH memo. javap 26.3: EVERY value
+    // write funnels through SynchedEntityData$DataItem.setValue — the
+    // 3-arg set's notEqual branch (bc 23-26: item.setValue(value) only
+    // when force || ObjectUtils.notEqual(value, current)) and the private
+    // assignValue tail (bc 92-97) are the ONLY putfield sites of
+    // DataItem.value; markDirty/packDirty/isDirty never touch it. The
+    // woven prefix probe on DataItem.setValue(Ljava/lang/Object;)V bumps
+    // ONE global epoch when the written accessor is one of the three
+    // stand-classification accessors (the ref-compare against the
+    // boot-pinned instances — DATA_CLIENT_FLAGS / DATA_NO_GRAVITY /
+    // DATA_HEALTH_ID; a missed offset or a null ref keeps EPOCH_ARMED
+    // false and the whole wire inert). A stand row whose epoch stamp
+    // equals the current epoch has provably unchanged values since its
+    // last derivation, so the L176 hit path skips all seven loads
+    // (identity + three DataItem refs + three values) AND the unpack
+    // chains, riding the packed verdicts (bit0 VALID, bit1 marker,
+    // bit2 noGravity, bit3 alivePorted, bit4 alivePort).
+    // Soundness: Byte/Boolean/Float boxed values are immutable — a value
+    // CHANGE implies a NEW ref in the item (the notEqual gate calls
+    // setValue only then; a force write replaces the ref too — the
+    // identity mismatch is the conservative direction: re-read). The
+    // alive verdict's non-value inputs: isRemoved is covered by the
+    // probeRemove row wipe (the identity guard fails → the fill path
+    // re-reads); LivingEntity.dead=true only via die(), which requires a
+    // health<=0 write (the epoch bump) first — the memo cannot hold
+    // alivePort=true across a death. probeRemove also clears the stamp
+    // pair (the row-lifecycle discipline). CE_STAND_EPOCH=0 kills the
+    // whole wire: the probe returns at the static-final read, the memo
+    // branch and the stamps gate on EPOCH_ARMED — the exact pre-b84
+    // shape.
+    public static final boolean STAND_EPOCH_ON =
+            !"0".equals(System.getenv("CE_STAND_EPOCH"));
+    public static volatile boolean EPOCH_ARMED = false;
+    public static volatile long ED_WRITE_EPOCH = 0;
+    public static volatile Object ACC_FLAGS_OBJ = null,
+            ACC_NG_OBJ = null, ACC_HEALTH_OBJ = null;
+    public static volatile long O_DI_ACC = -1;
+    public static volatile VarHandle PP_DI_ACC;
+    private static volatile long[] SD_STAMP;
+    public static long standEpochHit = 0, edWriteBumps = 0;
+
+    /** b84: the DataItem.setValue prefix probe — the write-path census.
+     *  One accessor field load + three ref compares per write server-wide;
+     *  only the three stand accessors bump the epoch (the mobs' DATA_FLAGS
+     *  and the item stacks are different accessor instances — their
+     *  writes do not invalidate the stands). */
+    public static void edWriteBump(Object item) {
+        if (!EPOCH_ARMED) return;
+        Object acc = PP_DI_ACC != null
+                ? PP_DI_ACC.get(item)
+                : (O_DI_ACC >= 0 && U != null
+                        ? U.getObject(item, O_DI_ACC) : null);
+        if (acc == null) return;
+        if (acc == ACC_FLAGS_OBJ || acc == ACC_NG_OBJ
+                || acc == ACC_HEALTH_OBJ) {
+            edWriteBumps++;
+            ED_WRITE_EPOCH = ED_WRITE_EPOCH + 1;
+        }
+    }
+
+    /** b84: the arming conjunction — recomputed from the live state so
+     *  either resolution site (initDataOffsets's DataItem handles or the
+     *  L165 accessor pins) can run last; idempotent. */
+    private static void rearmEpoch() {
+        EPOCH_ARMED = STAND_EPOCH_ON && O_DI_ACC >= 0
+                && ACC_FLAGS_OBJ != null
+                && ACC_NG_OBJ != null
+                && ACC_HEALTH_OBJ != null;
+    }
+
+    /** b84: pack + stamp the derived verdicts at BOTH derivation points
+     *  (the live cache-hit read and the fill probe — the same epoch), so
+     *  one global bump costs exactly one full re-read pass. */
+    private static void standEpochStamp(long[] st, int skey,
+            boolean marker, boolean noGravity,
+            boolean alivePorted, boolean alivePort) {
+        if (st == null || skey < 0) return;
+        st[skey] = ED_WRITE_EPOCH;
+        st[skey + 1] = 1L
+                | (marker ? 2L : 0L)
+                | (noGravity ? 4L : 0L)
+                | (alivePorted ? 8L : 0L)
+                | (alivePort ? 16L : 0L);
+    }
+
     // L124: the delta writeback store shape. Default PLAIN (every reader
     // runs on the server thread; the reference store is atomic);
     // CE_DELTA_VOL=1 restores the volatile store for the bisect.
@@ -7041,9 +7141,39 @@ public final class CeHooks {
                     }
                 }
                 int key = rows != null ? (sid & SD_CACHE_MASK) * 4 : -1;
+                // b84 MEMO: the epoch-gated fast arm. A row whose stamp
+                // holds the current write epoch carries verdicts derived
+                // from values that are PROVABLY unchanged (every value
+                // write to the three accessors bumps the epoch through the
+                // woven DataItem.setValue probe) — the packed verdicts
+                // replace the seven loads + the unpack chains. The row
+                // identity guard is checked FIRST (the same shape as the
+                // L176 hit): a stale/collided row falls to the live path.
+                long[] epSt = null;
+                int epKey = -1;
+                if (EPOCH_ARMED && rows != null && key >= 0
+                        && rows[key] == as) {
+                    epSt = SD_STAMP;
+                    if (epSt == null) {
+                        epSt = new long[SD_CACHE_SLOTS * 2];
+                        SD_STAMP = epSt;
+                    }
+                    epKey = key >> 1;
+                    long pk = epSt[epKey + 1];
+                    if ((pk & 1L) != 0 && epSt[epKey] == ED_WRITE_EPOCH) {
+                        marker = (pk & 2L) != 0;
+                        noGravity = (pk & 4L) != 0;
+                        alivePorted = (pk & 8L) != 0;
+                        alivePort = (pk & 16L) != 0;
+                        ported = true;
+                        hitPath = true;
+                        standEpochHit++;
+                    }
+                }
                 // L176 HIT: the identity-guarded cached refs — four loads
-                // total (one identity + three live values).
-                if (key >= 0 && rows[key] == as) {
+                // total (one identity + three live values). The b84 memo
+                // hit skips this block entirely (the verdicts already ride).
+                if (key >= 0 && rows[key] == as && !hitPath) {
                     VarHandle vhDV = PP_DI_VALUE;
                     Object fv = vhDV != null
                             ? vhDV.get(rows[key + 1])
@@ -7068,6 +7198,9 @@ public final class CeHooks {
                         hitPath = true;
                         standPortHit++;
                         standCacheHit++;
+                        // b84: re-arm the memo from this live derivation.
+                        standEpochStamp(epSt, epKey, marker, noGravity,
+                                alivePorted, alivePort);
                     } else {
                         // a type-broken cached row (impossible by the fill
                         // contract — treat as corrupt and refill)
@@ -7115,6 +7248,9 @@ public final class CeHooks {
                                     rows[key + 3] = hItem;
                                     standCacheFill++;
                                 }
+                                // b84: arm the memo from this fresh fill.
+                                standEpochStamp(epSt, epKey, marker,
+                                        noGravity, alivePorted, alivePort);
                             }
                         }
                     }
@@ -9178,6 +9314,14 @@ public final class CeHooks {
                     .getDeclaredField("value");
             O_DI_VALUE = U.objectFieldOffset(fDiVal);
             PP_DI_VALUE = vhOf(fDiVal);
+            // b84: the accessor offset of the DataItem — the probe's single
+            // field load (the same once-at-init lifetime as O_DI_VALUE).
+            java.lang.reflect.Field fDiAcc = Class.forName(
+                    "net.minecraft.network.syncher.SynchedEntityData$DataItem")
+                    .getDeclaredField("accessor");
+            O_DI_ACC = U.objectFieldOffset(fDiAcc);
+            PP_DI_ACC = vhOf(fDiAcc);
+            rearmEpoch();
             // L20 quiet-travel floor: the protected stuck multiplier offset
             O_STUCK = offOf(net.minecraft.world.entity.Entity.class,
                     "stuckSpeedMultiplier");
@@ -19186,8 +19330,11 @@ public final class CeHooks {
                 java.lang.reflect.Field ff = net.minecraft.world.entity.decoration.ArmorStand.class
                         .getDeclaredField("DATA_CLIENT_FLAGS");
                 ff.setAccessible(true);
+                Object fa = ff.get(null);
                 O_ACC_FLAGS_ID = ((net.minecraft.network.syncher.EntityDataAccessor<?>)
-                        ff.get(null)).id();
+                        fa).id();
+                // b84: the pinned accessor INSTANCE (the probe's ref-compare).
+                ACC_FLAGS_OBJ = fa;
             } catch (Throwable accFail) {
                 O_ACC_FLAGS_ID = -1;
             }
@@ -19198,6 +19345,8 @@ public final class CeHooks {
                 Object nga = gf.get(null);
                 O_ACC_NG_ID = ((net.minecraft.network.syncher.EntityDataAccessor<?>)
                         nga).id();
+                // b84: the pinned NG accessor instance.
+                ACC_NG_OBJ = nga;
                 // b74: the NG row arm — the accessor ref + the row table
                 // (the same once-at-init lifetime as the stand rows; a
                 // failed capture keeps NG_ACC null and the row inert).
@@ -19222,8 +19371,11 @@ public final class CeHooks {
                 java.lang.reflect.Field hf = net.minecraft.world.entity.LivingEntity.class
                         .getDeclaredField("DATA_HEALTH_ID");
                 hf.setAccessible(true);
+                Object ha = hf.get(null);
                 O_ACC_HEALTH_ID = ((net.minecraft.network.syncher.EntityDataAccessor<?>)
-                        hf.get(null)).id();
+                        ha).id();
+                // b84: the pinned health accessor instance.
+                ACC_HEALTH_OBJ = ha;
             } catch (Throwable hFail) {
                 O_ACC_HEALTH_ID = -1;
             }
@@ -19237,6 +19389,12 @@ public final class CeHooks {
                 PP_LE_DEAD = vhOf(findField(
                         net.minecraft.world.entity.LivingEntity.class, "dead"));
             }
+            // b84: arm the write-epoch memo — every input is resolved by
+            // now (the accessor instances above; the DataItem accessor
+            // offset rides initDataOffsets). A null/failed input keeps
+            // EPOCH_ARMED false — the whole wire inert, the exact pre-b84
+            // shape.
+            rearmEpoch();
             // L63b: the shape-cache arrays (slot-indexed like the ARENA;
             // allocated once — the identity check tolerates stale entries,
             // probeRemove clears the slot to release the te ref).

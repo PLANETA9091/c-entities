@@ -573,6 +573,10 @@ pub unsafe extern "C" fn cplugin_init(
     // b15 edget floor: the SynchedEntityData accessor-read weave (the
     // stash/precompute/retransform dance — the class loads at boot).
     cplug_sdk::hooks::register_bytes(SYNCHED_CLASS, |_n, b| patch_synched(b));
+    // b84 stand-epoch: the DataItem write-funnel probe (the stash/
+    // precompute/retransform dance — the class loads with the first
+    // entity construction, pre-arm on every bench boot).
+    cplug_sdk::hooks::register_bytes(DATA_ITEM_CLASS, |_n, b| patch_data_item(b));
     cplug_sdk::hooks::register_bytes(SERVER_LEVEL_CLASS, |_n, b| patch_serverlevel(b));
     cplug_sdk::hooks::register_bytes(LIVING_ENTITY_CLASS, |_n, b| patch_livingentity(b));
     cplug_sdk::hooks::register_bytes(SERVER_ENTITY_CLASS, |_n, b| patch_serverentity(b));
@@ -949,6 +953,12 @@ fn arm_module() {
     // O_DI_VALUE offsets ride initMergeMirror inside precompute_item, and
     // the mirror's guards read them (a -1 keeps vanilla forever).
     precompute_synched(loader);
+    // b84 stand-epoch: the DataItem class loads with the first entity
+    // construction (the same moment as SynchedEntityData — pre-arm on
+    // every bench boot); the stash/precompute/retransform dance applies
+    // the setValue prefix probe at arm (the byte hook owns the late-load
+    // case).
+    precompute_data_item(loader);
     // B23/T1: the syncVelocity census precompute (the pre-arm-loaded lazy
     // classes — ApplyEntityImpulse rides the bootstrap enchant registry).
     precompute_sv_probes(loader);
@@ -5863,6 +5873,19 @@ const BASIC_LIST_CLASS: &str =
 /// getItem(acc).getValue(), two plain hops).
 const SYNCHED_CLASS: &str = "net/minecraft/network/syncher/SynchedEntityData";
 
+/// b84 stand-epoch: the DataItem class — the VALUE-WRITE funnel of the
+/// synced-data surface (javap 26.3: EVERY putfield of DataItem.value goes
+/// through DataItem.setValue — the 3-arg set's notEqual branch bc 23-26 and
+/// the private assignValue tail bc 92-97; markDirty/packDirty never write
+/// values). Loads with the first entity construction (pre-arm on every
+/// bench boot), so the stash/precompute/retransform dance applies the
+/// prefix probe at arm (the SynchedEntityData shape). The probe is
+/// stack-neutral (aload 0 + invokestatic CeHooks.edWriteBump(Object)V) and
+/// side-effect-free for vanilla: the bump only counts and bumps the global
+/// epoch when the item's accessor is one of the three boot-pinned stand
+/// accessors.
+const DATA_ITEM_CLASS: &str = "net/minecraft/network/syncher/SynchedEntityData$DataItem";
+
 /// PARITY ORDER (doc 36b): the ChunkEntitySlices.addEntity PREFIX probe —
 /// the exact vanilla re-append point. Woven INSTEAD of relying on the
 /// moveEntity prefix for the seq stamp: between removeEntity and addEntity
@@ -6320,6 +6343,101 @@ fn patch_synched_inner(bytes: &[u8]) -> Option<Vec<u8>> {
         Some(b) if !b.is_empty() => Some(b),
         _ => None,
     }
+}
+
+// ---------------------------------------------------------------------------
+// b84 stand-epoch: the DataItem.setValue prefix probe. The write-path
+// census: ONE global epoch bumps when the written accessor is one of the
+// three stand-classification accessors, so the standMirror L176 rows ride
+// the packed verdicts instead of re-reading the values every tick. The
+// probe target must stay (Ljava/lang/Object;)V — the erased DataItem value
+// type; the bridge is UNTYPED (no cast needed at the bytecode level; the
+// Java body does the accessor read through the b84 Unsafe pair). Refusal
+// keeps the class vanilla: the memo never arms (EPOCH_ARMED gates on the
+// Java side... the arm-bit report names it: sdEpochArm).
+// ---------------------------------------------------------------------------
+
+fn patch_data_item(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_data_item_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_data_item_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        let mut st = STASH.lock().ok()?;
+        st.entry(DATA_ITEM_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    let pre = PRECOMPUTED.lock().ok()?.get(DATA_ITEM_CLASS).cloned();
+    match pre {
+        Some(b) if !b.is_empty() => Some(b),
+        _ => None,
+    }
+}
+
+fn precompute_data_item(loader: jni::jobject) {
+    fn has_ascii(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|mut s| s.remove(DATA_ITEM_CLASS))
+    else {
+        // The class never booted pre-arm (no entity constructed yet) —
+        // the byte hook owns its first load. The honest no-op; the
+        // arm-bit line names it.
+        PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+        cplug_sdk::log::info(
+            "[c-entities] stand-epoch precompute guard: DataItem bytes not seen at boot",
+        );
+        set_java_int("sdEpochArm", 0);
+        return;
+    };
+    let mut bits: i32 = if has_ascii(&bytes, b"setValue") { 1 } else { 0 }
+        | if has_ascii(&bytes, b"(Ljava/lang/Object;)V") { 2 } else { 0 };
+    let len_in = bytes.len();
+    let res = cplug_sdk::jni_util::with_attached(|env| {
+        patch::insert_static_call_at_start(
+            bytes,
+            "setValue",
+            "(Ljava/lang/Object;)V",
+            HOOKS_CLASS,
+            "edWriteBump",
+            "(Ljava/lang/Object;)V",
+            &[(0, b'L')],
+        )
+    });
+    match res {
+        Some(Ok(b3)) if !b3.is_empty() => {
+            let woven = has_ascii(&b3, b"edWriteBump");
+            let passthrough = !woven && b3.len() == len_in;
+            if woven {
+                bits |= 4;
+                cplug_sdk::log::info(
+                    "[c-entities] stand-epoch DataItem.setValue probe woven",
+                );
+            } else if passthrough {
+                bits |= 16;
+            } else {
+                bits |= 4;
+            }
+            cplug_sdk::log::info(&format!("[c-entities] stand-epoch step done, bits={bits}"));
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(DATA_ITEM_CLASS, b3);
+            }
+        }
+        _ => {
+            bits |= 8;
+            cplug_sdk::log::info(&format!(
+                "[c-entities] stand-epoch step refused, bits={bits}"
+            ));
+        }
+    }
+    set_java_int("sdEpochArm", bits);
+    let _ = loader;
 }
 
 fn patch_item_inner(bytes: &[u8]) -> Option<Vec<u8>> {

@@ -40,6 +40,10 @@ on:
         description: "true = the b89 quiet-map ships its default armed shape on BOTH legs: CE_QMAP=1 via the EXTRA_ENV slot (the native batch's live/sit block summaries drive the walk-source switch — the Java pass skips the blocks whose every populated slot the batch paid — plus the sit-gate on the flat shape loads; the summary live word is the EXACT complement of the batch flag, over-marking safe, the b89 twin fuzz pins it); false = CE_QMAP=0 = the exact pre-b89 shape (the ARENA_NZ walk, the flat loads ungated, qm=0/0/0). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
+      sepoch:
+        description: "true = the b84 stand-mirror write-epoch memo ships its default armed shape on BOTH legs: CE_STAND_EPOCH=1 via the EXTRA_ENV slot (the woven DataItem.setValue prefix probe bumps ONE global epoch when the written accessor is one of the three boot-pinned stand accessors — DATA_CLIENT_FLAGS/DATA_NO_GRAVITY/DATA_HEALTH_ID — and the L176 stand row with a current epoch stamp rides the packed verdicts instead of the seven Unsafe loads + the unpack chains; javap 26.3: every value write funnels through DataItem.setValue, the boxed Byte/Boolean/Float are immutable so a value change implies a new ref); false = CE_STAND_EPOCH=0 = the exact pre-b84 shape (se=0/0/0). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -239,6 +243,11 @@ jobs:
             # input pins BOTH directions: true = CE_QMAP=1 explicit, false
             # = CE_QMAP=0 = the exact pre-b89 shape (qm=0/0/0).
             if [ "${CE_QMAP_INPUT:-true}" = "false" ]; then QMENV="CE_QMAP=0"; else QMENV="CE_QMAP=1"; fi
+            # b84 — the stand-mirror write-epoch memo A/B: the shipped jar
+            # default is ARMED (CE_STAND_EPOCH unset = armed); the input
+            # pins BOTH directions: true = CE_STAND_EPOCH=1 explicit, false
+            # = CE_STAND_EPOCH=0 = the exact pre-b84 shape (se=0/0/0).
+            if [ "${CE_SEPOCH_INPUT:-true}" = "false" ]; then SEENV="CE_STAND_EPOCH=0"; else SEENV="CE_STAND_EPOCH=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -284,7 +293,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -498,6 +507,34 @@ jobs:
                   else
                     QMSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "qm=[0-9]+/[0-9]+/[01]" || true)
                     [ "$QMSNAP" = "qm=0/0/0" ] || { echo "FATAL: qm counters dirty with the map off (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b84 — the stand-mirror write-epoch memo belt: the se=
+                  # snapshot (epochHit/bumps/arm) must exist and parse on
+                  # EVERY ON leg. Armed (sepoch=true, the default): the arm
+                  # bit MUST be 1 (a dead probe or a failed accessor pin
+                  # would ship the silent-zero surface — the L175 dead-port
+                  # lesson; the arm-bit line sdEpochArm in the log names the
+                  # weave step), and the mixed-200k legs MUST show
+                  # epochHit>0 — 40046 stands x ~300 ticks, the memo serves
+                  # the classification from the packed verdicts (the first
+                  # tick per stand rides the fill, every later tick the
+                  # memo). bumps shape-only (the writes are rare
+                  # steady-state; a fill-phase spike is legitimate). The
+                  # opt-out (sepoch=false) asserts se=0/0/0 — the counters
+                  # never move without the memo.
+                  if [ "${CE_SEPOCH_INPUT:-true}" != "false" ]; then
+                    SESNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "se=[0-9]+/[0-9]+/[01]" || true)
+                    case "$SESNAP" in
+                      se=*/*/1)
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$SESNAP" | grep -qE "^se=[1-9][0-9]*/" || { echo "FATAL: the b84 epoch memo empty on mixed-200k (r$r $SC snap=$SESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi ;;
+                      se=*) echo "FATAL: se= arm bit 0 but the env pins the memo armed (r$r $SC snap=$SESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: se= snapshot missing (r$r $SC snap=$SESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    SESNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "se=[0-9]+/[0-9]+/[01]" || true)
+                    [ "$SESNAP" = "se=0/0/0" ] || { echo "FATAL: se= counters dirty with the memo off (r$r $SC snap=$SESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must
