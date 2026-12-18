@@ -2585,6 +2585,13 @@ public final class CeHooks {
                 // memo serving the classification.
                 + " se=" + standEpochHit + "/" + edWriteBumps
                 + "/" + (EPOCH_ARMED ? 1 : 0)
+                // b85: the syncPosition pass-memo belt — hits/realReads/
+                // knocks/arm. The arm bit proves the probe woven (a silent
+                // refusal must be visible — the sdEpochArm lesson);
+                // hits>0 on the sit-bearing legs is the memo serving the
+                // SIT branch (the steady state is all-false flags).
+                + " sp=" + spMemoHits + "/" + spRealReads
+                + "/" + spKnockBumps + "/" + spArm
                 + " rest=" + dispRest + "/" + restExits + "/" + restSectKeeps
                 + " travel=" + travelChecks + "/" + travelQuiet + "/" + travelFail
                 + "/w" + travelWalk + "/n" + travelWalkNoMove
@@ -3362,6 +3369,11 @@ public final class CeHooks {
                 }
                 long[] fl0 = TT_FLAT;
                 if (fl0 != null) fl0[sm * 2] = 0;
+                // b85: the syncPosition stamp dies with the slot (the same
+                // lifecycle rule as the TT_REF release — a re-tracked slot
+                // starts unknown, the real read re-stamps).
+                int[] sp0 = SP_STAMP;
+                if (sp0 != null) sp0[sm] = 0;
                 Entity[] fe = FROZ_E;
                 if (fe != null) fe[sm] = null;
                 AT_E[sm & (AT_CAP - 1)] = null;
@@ -6945,6 +6957,33 @@ public final class CeHooks {
     public static volatile VarHandle PP_DI_ACC;
     private static volatile long[] SD_STAMP;
     public static long standEpochHit = 0, edWriteBumps = 0;
+    // b85: the syncPosition pass memo (CE_SP_MEMO=0 restores the exact
+    // pre-b85 read). The SIT branch's per-slot U.getByte(ent,
+    // O_ENT_SYNC_POS) is 69% of the ttlCachedPath site (7.74% of the f148
+    // window, ~45.5k reads/tick). THE EPOCH LICENSE (the patched-runtime
+    // javap census, paper-26.3): the ONLY runtime writers of
+    // Entity.syncPosition are Entity.restituteMovementAfterCollisions
+    // (iconst_1 + putfield — bc 270-272, the ONLY true-writer),
+    // ServerEntity.sendChanges (iconst_0 — bc 320-321, the tracker clear)
+    // and SteppedInterpolationTracker (iconst_0 — bc 60-61, the step
+    // clear) — the two clearers cannot break a false verdict. The woven
+    // restitute prefix (the edWriteBump shape) bumps the GLOBAL epoch per
+    // call; a per-slot stamp whose epoch equals the current one proves
+    // the flag STILL false (a real false read happened at that epoch, no
+    // true-writer ran since) — the byte read leaves the per-tick path. A
+    // true read kills the stamp (vanilla routes; the tracker's own chain
+    // clears the flag and the next read re-stamps). Slot tenancy: the
+    // TT_REF identity guard runs BEFORE the memo and probeRemove wipes
+    // the stamp with the slot. The int epoch wraps with a fill-reset
+    // (2^31 calls ≈ hours — the wrap pays one 4MB fill, sound).
+    public static final boolean SP_MEMO_ON =
+            !"0".equals(System.getenv("CE_SP_MEMO"));
+    public static volatile int[] SP_STAMP;
+    public static volatile int SP_KNOCK_EPOCH = 1;
+    public static int SP_MEMO_SCHEME = 0; // 1 = the probe is WOVEN
+    public static long spMemoHits = 0, spRealReads = 0, spKnockBumps = 0;
+    public static int spArm = 0;
+    public static boolean SPMEMO_OK = false;
 
     /** b84: the DataItem.setValue prefix probe — the write-path census.
      *  One accessor field load + three ref compares per write server-wide;
@@ -6973,6 +7012,41 @@ public final class CeHooks {
                 && ACC_FLAGS_OBJ != null
                 && ACC_NG_OBJ != null
                 && ACC_HEALTH_OBJ != null;
+    }
+
+    /** b85: the woven Entity.restituteMovementAfterCollisions prefix — the
+     *  ONLY true-writer of syncPosition (the census). One static read + one
+     *  increment per movement call; the int-epoch wrap pays one stamp fill
+     *  (the soundness license — a wrapped 0 must never equal a live stamp). */
+    public static void spKnockBump(Object self) {
+        if (SP_MEMO_SCHEME != 1) return;
+        spKnockBumps++;
+        int e = SP_KNOCK_EPOCH + 1;
+        if (e == 0) {
+            int[] sp0 = SP_STAMP;
+            if (sp0 != null) java.util.Arrays.fill(sp0, 0);
+            SP_KNOCK_EPOCH = 1;
+            return;
+        }
+        SP_KNOCK_EPOCH = e;
+    }
+
+    /** b85: the handle probe — O_ENT_SYNC_POS + O_ENT_ID resolved (the
+     *  L65/L75 offsets ride initDataOffsets), the stamp table allocated
+     *  (ARENA-sized, 0 = unknown). The Rust side installs the restitute
+     *  prefix probe when this proves and sets spMemoScheme=1 (the read-side
+     *  arm — a refused install keeps the exact pre-b85 read); spArm names
+     *  the arm state (0 unseen, 1 handles refused, 2 woven, 3 refused). */
+    public static void initSpMemo() {
+        try {
+            if (!SP_MEMO_ON) return;
+            if (U == null || O_ENT_SYNC_POS < 0 || O_ENT_ID < 0) return;
+            if (AMASK <= 0) return;
+            SP_STAMP = new int[AMASK + 1];
+            SPMEMO_OK = true;
+        } catch (Throwable t) {
+            lastErrorText = "initSpMemo: " + t;
+        }
     }
 
     /** b84: pack + stamp the derived verdicts at BOTH derivation points
@@ -20101,7 +20175,27 @@ public final class CeHooks {
                 }
                 } // B27: the non-mirror else — the exact pre-B27 chain
                 VarHandle vhSP = PP_ENT_SYNC_POS;
-                if (vhSP != null
+                // b85: the stamped false verdict — the epoch equals the
+                // stamp's (no restitute ran since the real false read;
+                // the census: nothing else can write true) — the byte
+                // read leaves the path. 0 = unknown (the conservative
+                // real read; the re-stamp happens on the false verdict).
+                int[] spSt = SP_STAMP;
+                if (SP_MEMO_SCHEME == 1 && spSt != null) {
+                    int st = spSt[m];
+                    if (st != 0 && st == SP_KNOCK_EPOCH) {
+                        spMemoHits++;
+                    } else {
+                        if (vhSP != null
+                                ? (boolean) vhSP.get(ent)
+                                : U.getByte(ent, O_ENT_SYNC_POS) != 0) {
+                            spSt[m] = 0; // the true verdict kills the stamp
+                            return false; // the syncPosition branch is live:
+                        }
+                        spRealReads++;
+                        spSt[m] = SP_KNOCK_EPOCH;
+                    }
+                } else if (vhSP != null
                         ? (boolean) vhSP.get(ent)
                         : U.getByte(ent, O_ENT_SYNC_POS) != 0) {
                     return false; // the syncPosition branch is live: addStep

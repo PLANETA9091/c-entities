@@ -4228,6 +4228,57 @@ fn apply_entity_frozen_and_probes(loader: jni::jobject, bytes: &[u8]) -> Option<
         );
         gated
     };
+    // b85: the syncPosition pass memo — the restitute prefix probe on the
+    // gated Entity bytes (the ONLY true-writer census: restitute
+    // bc 270-272 iconst_1+putfield; ServerEntity.sendChanges bc 320-321 and
+    // SteppedInterpolationTracker bc 60-61 ride iconst_0 — the clears
+    // cannot break a false verdict). The probe bumps the GLOBAL epoch per
+    // call; the SIT branch's per-slot stamp (SP_STAMP[m] == SP_KNOCK_EPOCH)
+    // proves the flag still false and the byte read leaves the per-tick
+    // path. centities.spmemo=false / a refused install keeps the exact
+    // pre-b85 read (spArm names the arm state).
+    let gated = if prove_handles("initSpMemo", "SPMEMO_OK") == Some(true) {
+        match cplug_sdk::jni_util::with_attached(|env| {
+            patch::insert_static_call_at_start(
+                gated.clone(),
+                "restituteMovementAfterCollisions",
+                "(Lnet/minecraft/world/level/block/state/BlockState;ZZLnet/minecraft/world/phys/Vec3;)V",
+                HOOKS_CLASS,
+                "spKnockBump",
+                "(Ljava/lang/Object;)V",
+                &[(0, b'L')],
+            )
+        }) {
+            Some(Ok(b2)) => {
+                set_java_int("spMemoScheme", 1);
+                set_java_int("spArm", 2);
+                cplug_sdk::log::info(
+                    "[c-entities] precomputed restitute knock prefix (the spMemo epoch)",
+                );
+                b2
+            }
+            Some(Err(e)) => {
+                set_java_int("spArm", 3);
+                cplug_sdk::log::info(&format!(
+                    "[c-entities] restitute prefix refused ({e}) — the vanilla byte read stays"
+                ));
+                gated
+            }
+            None => {
+                set_java_int("spArm", 3);
+                cplug_sdk::log::info(
+                    "[c-entities] restitute prefix attach failed — the vanilla byte read stays",
+                );
+                gated
+            }
+        }
+    } else {
+        set_java_int("spArm", 1);
+        cplug_sdk::log::info(
+            "[c-entities] spMemo handles refused (centities.spmemo) — the vanilla byte read stays",
+        );
+        gated
+    };
     // the existing rust probe prefixes (box/impulse probes), on the gated bytes
     match entity_probes(gated) {
         Ok(b) => Some(b),

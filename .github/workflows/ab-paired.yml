@@ -44,6 +44,10 @@ on:
         description: "true = the b84 stand-mirror write-epoch memo ships its default armed shape on BOTH legs: CE_STAND_EPOCH=1 via the EXTRA_ENV slot (the woven DataItem.setValue prefix probe bumps ONE global epoch when the written accessor is one of the three boot-pinned stand accessors — DATA_CLIENT_FLAGS/DATA_NO_GRAVITY/DATA_HEALTH_ID — and the L176 stand row with a current epoch stamp rides the packed verdicts instead of the seven Unsafe loads + the unpack chains; javap 26.3: every value write funnels through DataItem.setValue, the boxed Byte/Boolean/Float are immutable so a value change implies a new ref); false = CE_STAND_EPOCH=0 = the exact pre-b84 shape (se=0/0/0). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
+      spmemo:
+        description: "true = the b85 syncPosition pass-memo ships its default armed shape on BOTH legs: CE_SP_MEMO=1 via the EXTRA_ENV slot (the woven Entity.restituteMovementAfterCollisions prefix probe bumps ONE global epoch per call — the javap census: the ONLY true-writer of Entity.syncPosition, bc 270-272 iconst_1; the tracker's sendChanges and the SteppedInterpolationTracker clears ride iconst_0 and cannot break a false verdict — and the SIT branch's per-slot stamp SP_STAMP[m]==SP_KNOCK_EPOCH proves the flag still false, the U.getByte leaves the per-tick path, 69% of the ttlCachedPath site); false = CE_SP_MEMO=0 = the exact pre-b85 shape (sp=0/0/0/1). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -535,6 +539,36 @@ jobs:
                   else
                     SESNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "se=[0-9]+/[0-9]+/[01]" || true)
                     [ "$SESNAP" = "se=0/0/0" ] || { echo "FATAL: se= counters dirty with the memo off (r$r $SC snap=$SESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b85 — the syncPosition pass-memo belt: the sp= snapshot
+                  # (hits/realReads/knocks/arm) must exist and parse on
+                  # EVERY ON leg. Armed (spmemo=true, the default): the arm
+                  # bit MUST be 2 (the woven restitute prefix — the arm
+                  # states 0/1/3 name an unseen class, a refused handle
+                  # proof or a refused insert; any of them ships the silent
+                  # pre-b85 read — the sdEpochArm lesson), and the
+                  # sit-bearing legs (mixed-200k, mixed-150k, spread-100k)
+                  # MUST show hits>0 — the SIT cohort's flags are
+                  # steady-state false (the real read re-stamps once, every
+                  # later tick the memo serves the verdict without the
+                  # byte read). realReads shape-only (a knockback wave
+                  # legitimately re-reads). The opt-out (spmemo=false)
+                  # asserts sp=0/0/0/1 — the counters never move without
+                  # the memo and the handles probe declines (spArm=1 — the
+                  # read side rides the exact pre-b85 shape).
+                  if [ "${CE_SPMEMO_INPUT:-true}" != "false" ]; then
+                    SPNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sp=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
+                    case "$SPNAP" in
+                      sp=*/*/2)
+                        if [ "$SC" = "mixed-200k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ]; then
+                          echo "$SPNAP" | grep -qE "^sp=[1-9][0-9]*/" || { echo "FATAL: the b85 spMemo empty on a sit-bearing leg (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi ;;
+                      sp=*) echo "FATAL: sp= arm not woven but the env pins the memo armed (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: sp= snapshot missing (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    SPNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "sp=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
+                    [ "$SPNAP" = "sp=0/0/0/1" ] || { echo "FATAL: sp= counters dirty with the memo off (r$r $SC snap=$SPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must
