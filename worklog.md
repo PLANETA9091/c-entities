@@ -11775,3 +11775,50 @@ the re-rank by the FRESH window profile (the doctrine: every rung re-prices on t
 R6 serve-mirror (the tracker getObject+self share) vs R4b (the probe upgrade, ~0.5-1 ms) vs i0-a2
 (the item activation ownership) — by the numbers → A2 R6-core → A3 multi-session → the tail
 ladder T1-T4.
+
+## addendum 125 — THE B90 WINDOW PROFILE: THE TRACKER PHASE 46.6% — THE RE-RANK NAMES R6 (2026-12-18)
+
+THE PROFILE FLIGHT (50366338834, jfr=true, the same tree 4cef535c): GATE PASS off 735.34 / on
+100.96 / ratio 0.137 (the profiler tax rides BOTH legs; off 735.34 = the near-best regime of the
+era). sr=23601519/23601519/0/0/0 — the pair EXACT again, zero degrades (the SECOND independent
+confirmation of the registry's coherence). desync=0.
+
+THE QUANTILES (baseline.json, the 300-tick window): mean 100.96 / **p50 90.314** / p90 126.56 /
+**p95 161.30** / p99 296.58 / max 326.69 — **p50 90.31 WITH the jfr tax** (~2-6% both legs): the
+clean p50 ≈ 87-89. THE B90 PAIRED READ: the b84 consult (jfr=false) read p50 99.81 at off 748.72 —
+the b90 profile leg reads 90.31 at off 735.34 WITH the tax: **−10-13 ms of the median REAL**. THE
+20-TPS BAR: the taxed p50 90.31 → 50 = 1.80x; the clean ≈ 1.76x. The p95 161.30 (taxed) — the
+tail ladder's share.
+
+THE WINDOW SLICE (f148_window.py, the last 40s = the measure window, 2365 server-thread samples
+of 69024s..69167s rec window):
+```
+newTrackerTick$   31.88%  (self leaf 10.95 + the Unsafe getObject 9.94 + getDouble 8.20 pool
+                           feeding it — the ARENA per-slot chain)
+updatePlayerSkip  10.99%  (getDouble 78% — the ~44.5k calls/tick range reads)
+tickListForEach    8.50%  (the walk residue: items+mobs ~42.5k rows — HALVED by b90, was 18.47)
+trackerDispatch    3.72%
+itemTickFlush      3.55%
+nativeMobBoundary  3.26%
+mirror             2.83%   edGetMirror 1.69   spServeEntity$ 1.52   quietTailApply 1.35
+canSee$ 0.68  probeBox 0.63  vec3Cached 0.51  ttlCachedPath 0.51  batchUpsert 0.38
+standCheckActive   0.25%  ← THE REGISTRY ARM IS A PENNY (40k stands × the exact activation)
+no-hooks vanilla: AABB.intersects 7.06  ArrayList$Itr.next 1.52  isTickThread 0.80
+ActivationRange.activateEntity 0.72  ChunkEntitySlices.removeEntity 0.55  rehash 0.47
+copyOf 0.30  NBT-save ~0.5
+```
+
+THE RE-RANK: **the tracker phase whole ≈ 46.6%** (newTrackerTick$ 31.88 + updatePlayerSkip 10.99 +
+trackerDispatch 3.72 ≈ 42 ms of the ~90 ms p50) — THE dominant block, the walk self halved, the
+stand family GONE (the serve scatter's standMirror/standCache share left the top). THE QUEUE
+RE-NAMED BY THE NUMBERS: **R6 serve-mirror** (the ARENA→DirectBuffer bulk field copy: the tracker's
+per-slot x/y/z/yaw/pitch/flags reads ride the Unsafe getObject 9.94 + getDouble 8.20 pool — the
+native batch already crosses once per pass, the copy rides it; the Java chain reads the buffer) —
+the expected −8-12 ms → the p50 ~78-82; then the walk residue (i0-c: the tracker verdict share of
+N2I; the item/mob walk rows) → AABB R5-deep (7.06) → the serve scatter (mirror/edGetMirror/
+spServe/quietTailApply ≈ 7.4) → A2 R6-core two-phase → A3 multi-session → the tail ladder T1-T4.
+R4b (the probe upgrade) DROPS a rank: standCheckActive 0.25% + the guards inside it price <0.5 ms
+— the probes are a micro now, not a rung.
+
+THE LEDGER: b90 done (row 24) + the profile re-rank recorded. THE DOCTRINE STANDS: every rung
+re-prices on the fresh profile; the next session opens at R6 serve-mirror with these numbers.
