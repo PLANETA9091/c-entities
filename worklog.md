@@ -11597,3 +11597,56 @@ rows; the registry arm pays tickCount++/totalEntityAge++ only; the re-verify rid
 → A2 R6-core two-phase → A3 multi-session → the tail ladder T1-T4. THE 20-TPS BAR: p50 99.81 →
 50 = 1.99x remaining; the single-thread residue re-ranks on the next window profile. THE DOCTRINE
 STANDS.
+
+## addendum 122 — THE B85 RUNG: THE SYNCPOSITION PASS-MEMO — KEPT-INERT-BY-CONTENT + THE SETTER LESSON (2026-12-18)
+
+THE MECHANISM (the parallel session's c7692e8c, completed by fix1/fix2): the full census (1241
+classes of net/minecraft/world/entity/** + net/minecraft/server/level/**, BOTH the long and the
+short putfield forms) proves Entity.syncPosition has exactly ONE true-writer —
+Entity.restituteMovementAfterCollisions bc 270-272 (iconst_1+putfield; the write is CONDITIONAL
+inside the method, but the prefix probe on the METHOD ENTRY bumps the epoch per CALL —
+over-invalidation is the conservative direction, the conditional-writer blocker from addendum-121
+dissolves) — and two clear-writers riding iconst_0 (ServerEntity.sendChanges bc 323-324,
+SteppedInterpolationTracker bc 60-61) that cannot break a still-false verdict. The per-slot stamp
+SP_STAMP[sm] (4MB int[AMASK+1]) proves "a real false read happened at the current epoch and no
+restitute ran since" — the U.getByte leaves the per-tick path; the true read kills the stamp;
+probeRemove wipes the stamp with the slot; the int-epoch wrap pays one fill. The wire rides the
+exact b84 probe shape (restituteMovementAfterCollisions(BlockState;ZZVec3;)V ->
+CeHooks.spKnockBump(Object)V, aload 0).
+
+THE SETTER LESSON (fix1, a125dc04): the consult-1 flight (50316535661 on c7692e8c) FATAL'd with
+spm=0/0/0/0 — the forensic read of the server.log named it: "Exception in thread Thread-281
+java.lang.NoSuchMethodError: spMemoScheme / Thread-282 ...CeHooks;.spArm(I)V" — the set_java_int
+convention calls the METHOD named <name>(I)V (the edArm precedent, CeHooks line 562), and commit-1
+shipped only the FIELDS: both arm writes threw NoSuchMethodError (swallowed by set_java_int's
+describe+clear), SP_MEMO_SCHEME stayed 0, the woven restitute probe rode dead behind its own scheme
+gate, the read side never armed. The same fix added the b84 sdEpochArm setter (the field existed;
+the Rust bits call silently died — invisible because the belt never printed it; the b84
+FUNCTIONALITY unaffected — EPOCH_ARMED rides rearmEpoch() from Java). THE RULE: every new
+set_java_int target needs its (I)V setter in CeHooks, not just the field.
+
+THE BELT-TOKEN LESSON (fix1): the b85 gate grep matched THREE shapes on one hooks@ line — the
+spawner-roster sp= segment (shipped since b53), the new b85 sp= segment, and the "disp=" substring
+(di**sp=**) — the multi-line snapshot never matched the single-line case globs and the FATAL fired
+regardless of health. The new token spm= is unique; the gate + the sim + the SPNAP->SPMNAP var
+renamed with it.
+
+THE VERDICT (the consult-2 read, 50328482879 on ed380ff8): GATE PASS off 848.04 / on-mean 119.79 /
+ratio 0.141; the artifact quantiles ON p50 104.69 / p90 154.14 / p95 237.82 / p99 332.33; OFF p50
+828.16 = THE WORST off-regime of the era (+13.7% vs b88 729.25) — the paired median ratio
+104.69/828.16 = 0.1264 = THE ERA-BEST READ (b84 0.1333, b89b 0.134). THE CONTENT READ: arm=2
+verified (the probe woven, ~104 restitute calls/tick — pennies), hits=0/realReads=0 with sitN=0 —
+the SIT cohort has ZERO traffic through Java's ttlCachedPath at mixed-200k (the interp rows are
+all-live or ride the batch); the f148 getByte-69% attribution was a misattribution of the inlined
+frame (the sv self-heal + the identity/shape machinery — the b88 svLeft lesson again). THE RANK IS
+KEPT-INERT-BY-CONENT (the b88 precedent): the surface ships free, it prices when a workload carries
+non-live SIT rows through Java's cached path. desync=0, the spawns identical (140127/40046/19827),
+the items preserved (99692/140117), se=23.5M/0/1 (the b84 memo live). parity 12/12 GREEN (50324692135
+on a125dc04; 50332807159 dispatched on ed380ff8).
+
+THE LEDGER: b84 done (row 16, the era-best median AND ratio); b85 kept-inert-by-content (row 17).
+THE QUEUE (the f148 re-rank stands): R4 stand-registry (the walk stops visiting the 40k stand rows;
+the registry arm pays tickCount++/totalEntityAge++ only; the re-verify rides the b84 epoch + the
+mount probes + probeRemove) → n2m0 (doc 56) → N2I (doc 62) → A2 R6-core two-phase → A3
+multi-session → the tail ladder T1-T4. THE 20-TPS BAR: p50 99.81 → 50 = 1.99x remaining. THE
+DOCTRINE STANDS.
