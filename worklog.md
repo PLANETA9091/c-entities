@@ -11735,3 +11735,43 @@ THE QUEUE (unchanged order, the pipeline directive): n2i0-a (doc 62's STAY bit �
 pre-decided dispatch verdict; the walk's item rows consult ONE array read) → R4b (the probe
 upgrade: canTick/mount prefixes bump the epoch, the arm drops the live guards) → R6 serve-зеркало
 → A2 R6-core → A3 multi-session → the tail ladder T1-T4.
+
+## addendum 124 — THE B90 CONSULT VERDICT: GATE PASS, RATIO 0.127 = THE ERA-BEST MEAN-RATIO, −11.3 MS VS THE ERA PROPORTION (2026-12-18)
+
+THE CONSULT (run 50357392189 on 4cef535c, the stack qSweep+wvList+tbBatch+qmap+sepoch+spmemo+
+standReg, mixed-200k, jfr=false; the env line in the log names the full stack — CE_QSWEEP=1
+CE_WLIST=1 CE_TBATCH=1 CE_QMAP=1 CE_STAND_EPOCH=1 CE_SP_MEMO=1 CE_STAND_REG=1): GATE PASS
+off 859.47 / on-mean 109.42 / **ratio 0.127 in-pair = THE ERA-BEST MEAN-RATIO** (the b85
+consult-2 read 0.141 = 119.79/848.04; b84 0.147 = 111.92/758.89 — all mean-based, the gate's
+paired-medians shape). THE PAIRED EFFECT: the era-proportional on-mean at this off regime ≈ 120.7
+(the slope 0.0792 on-mean per off-ms from the b84→b85-c2 flight pair: Δoff 99.32 → Δon 7.87; off
+859.47 = +11.43 vs 848.04) — the read 109.42 = **−11.3 ms vs proportion**: the −3-5 ms expectation
+EXCEEDED (the walk row + the accept virtual + the woven dispatch prologue + the instanceof chain +
+the memo reads + the stamp chain all left 40k rows, the light arm pays back ~15-20 ns/stand).
+
+THE BELT WITNESS: **sr=23881841/23881841/0/0/0 — the pair EXACT** (arm == walkSkips bit-for-bit;
+the progressive-certification arithmetic: 40046 stands × ~596 ticks ≈ 23.88M — the spawn stream
+certifies during the 400-tick fill, the registry covers every certified pass from the next one),
+**flips=0, bad=0, rearm=0** — a live guard NEVER flipped, a registry row was ALWAYS a stand, and
+the epoch NEVER bumped whole-flight (the latch never degraded; the b84 zero-bump read stands).
+se=314/0/1 — the b84 memo now classifies ONCE per stand (the 21.68M memo hits of the b84 consult
+were EATEN by the certification: the registry supersedes the per-tick classification, the memo
+remains for the re-certify passes). The full belt healthy: tsk=7410052/26977987/0/ok, tb=47.9M/
+30.0M/17.9M/17.8M/106k/0/2.0M, wv=792/0/22845143/0/1 + wvl=65449569/0/22845143/1 (the diet live),
+nmp=7474651/1605574/1 (the n2m0 mob wire LIVE at 200k — 7.47M native mob ticks), csm/flm/rinf/sv
+all ok, desync=0, st=cacheBad 0, ds=0 (zero despawns — the items PRESERVED).
+
+THE GATES: parity 12/12 GREEN (50357384529 on 4cef535c) + module success (50357384492). THE
+QUANTILE GAP: the artifact range-fetch stalled on the mid-blob ranges (the sandbox environment —
+the tail + CD ranges answered, the entry ranges hung; the fetcher is FIXED in this commit: the
+CD-size read from the central directory — the streaming-writer local headers carry 0/data-
+descriptor sizes — + a fresh signed URL per retry, the SAS expiry named). The gate is the
+CONTRACTUAL read (paired-medians margin 1.05); the p50/p95 enrichment re-reads with the profile
+flight (50366338834, jfr=true, dispatched on the same tree).
+
+THE LEDGER: b90 done (row 24). THE 20-TPS BAR: the mean-based read −11.3 ms from proportion; the
+honest single-thread end moved ~95-97 (the p50 confirmation rides the profile flight). THE QUEUE:
+the re-rank by the FRESH window profile (the doctrine: every rung re-prices on the new profile) —
+R6 serve-mirror (the tracker getObject+self share) vs R4b (the probe upgrade, ~0.5-1 ms) vs i0-a2
+(the item activation ownership) — by the numbers → A2 R6-core → A3 multi-session → the tail
+ladder T1-T4.

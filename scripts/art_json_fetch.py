@@ -25,24 +25,40 @@ except urllib.error.HTTPError as e:
 assert url, "no redirect location"
 
 class RangedFile:
-    def __init__(self, url):
-        self.url = url
-        r = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
+    def __init__(self, art):
+        self.art = art
+        self.url = self._issue()
+        r = urllib.request.Request(self.url, headers={"Range": "bytes=0-0"})
         with urllib.request.urlopen(r) as resp:
             self.size = int(resp.headers["Content-Range"].split("/")[-1])
+    def _issue(self):
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/PLANETA9091/c-entities/actions/artifacts/{self.art}/zip",
+            headers={"Authorization": f"Bearer {TOKEN}"})
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        op = urllib.request.build_opener(NoRedirect)
+        try:
+            op.open(req)
+            raise SystemExit("no redirect")
+        except urllib.error.HTTPError as e:
+            return e.headers.get("Location")
     def read_range(self, a, b):
         import time
         for attempt in range(6):
+            url = self.url if attempt == 0 else self._issue()
+            self.url = url  # a fresh signed URL beats the SAS expiry
             try:
-                r = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}"})
+                r = urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})
                 with urllib.request.urlopen(r, timeout=30) as resp:
                     return resp.read()
             except Exception as e:
-                print("  range retry", attempt, a, b, e)
-                time.sleep(3)
+                print("  range retry", attempt, a, b, e, flush=True)
+                time.sleep(2)
         raise SystemExit("range failed")
 
-f = RangedFile(url)
+f = RangedFile(ART)
 print("blob size:", f.size)
 
 # EOCD: prefer the zip64 record (the >4GB archive), fall back to classic
@@ -107,7 +123,7 @@ for name, (method, csize, usize, lho) in entries.items():
                     if cs == 0xFFFFFFFF:
                         cs = struct.unpack("<Q", body[bp:bp + 8])[0]; bp += 8
                 epos += 4 + esz
-        data = f.read_range(lho + 30 + nl + el, lho + 30 + nl + el + cs - 1)
+        data = f.read_range(lho + 30 + nl + el, lho + 30 + nl + el + csize - 1)
         if method == 0:
             raw = data
         elif method == 8:
