@@ -2050,10 +2050,13 @@ mod b33_site_tests {
     #[cfg(debug_assertions)] // debug_assert! is a debug-build guard; the
     // release profile compiles it out (the release safety net is the
     // modulo indexing, tested by b33_site_index_modulo... above)
-    #[should_panic(expected = "exceeds the 23-slot ALLOC_SITE table")]
+    #[should_panic(expected = "exceeds the 24-slot ALLOC_SITE table")]
     fn b33_enter_debug_assert_fires_on_out_of_range_id() {
-        // the loud guard: any id >= 23 is misuse — the debug build fails
+        // the loud guard: any id >= 24 is misuse — the debug build fails
         // the test binary BEFORE the allocator ever sees the bad id.
+        // (the b95 grow-BOTH-sides miss: the table 23->24 — the s23 row
+        // = the activation serve's allocations — the test string rode
+        // the old 23; the first non-[skip ci] push in the era caught it.)
         let _g = SiteGuard::enter(32);
     }
 
