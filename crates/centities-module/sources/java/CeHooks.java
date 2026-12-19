@@ -21931,11 +21931,13 @@ public final class CeHooks {
     // consume lands the rows at the EXACT serial counter positions
     // (ibN/fastN advance in walk order interleaved with the serial chains
     // — the L152 row-cohort, the L119 drain stamps and the counters ride
-    // the CONSUME, not the precompute). CE_WLANE=0 = the exact pre-b97
-    // b93 fork shape (the shipped default until the verdict — the
-    // b92-phase-1/b94/b95 consultable opt-in precedent).
+    // the CONSUME, not the precompute). THE B97 VERDICT: KEPT, −9.2 ms
+    // paired (the cross-flight same-sha instrument), the era-best
+    // mean-ratio 0.119 — the shipped default ARMED per the b85-b91
+    // convention (CE_WLANE=0 = the exact pre-b97 b93 fork shape, the
+    // opt-out stays consultable).
     public static final boolean CE_WLANE =
-            "1".equals(System.getenv("CE_WLANE"));
+            !"0".equals(System.getenv("CE_WLANE"));
     public static final int WF_MIN = 8192;
     static final int VF_SERIAL = 0, VF_DONE = 1, VF_DESPAWN = 2, VF_BELT = 3,
             VF_FLANE = 4; // b97: the worker's precomputed dispatch-lane row
