@@ -22048,7 +22048,17 @@ public final class CeHooks {
         // b96 A3-α: the census rides THIS loop (the worker's own segment
         // rows — zero extra row visits; the live positions the mirror
         // stamps are the same reads the β/γ/δ assignment bases on).
+        // b96-FIX: the racc accumulator RESETS at the segment head (the
+        // WF_ACC assign-per-fork shape) — the consult-1 (50525139229)
+        // census totals grew QUADRATICALLY (the merge re-added the
+        // never-reset accumulators every fork: 23.3e9 counted vs ~258M
+        // expected; the counter VALUES inflated, the paired legs and the
+        // parity untouched — the counters are output-inert). The reset
+        // makes the merge read the per-fork values exactly like WF_ACC.
         final long[] racc = RG_ACC != null ? RG_ACC[w] : null;
+        if (racc != null) {
+            for (int k = 0; k < 18; k++) racc[k] = 0;
+        }
         final double[] rgpx = RG_PX;
         final double[] rgpz = RG_PZ;
         final int seg = (n + RV_N - 1) / RV_N;
