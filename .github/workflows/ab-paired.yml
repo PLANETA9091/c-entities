@@ -67,7 +67,7 @@ on:
       pushGate:
         description: "true = the b94 R5-DEEP PUSH-GATE RE-CALIBRATION pins CE_PUSH_GATE=16 on BOTH legs via the EXTRA_ENV slot (the fresh b91 ON-leg profile named the push query's vanilla-body route as the AABB.intersects 5.02% floor: the density gate at 96 declined the ~77-pushable-row cells at mixed-200k -> the vanilla body -> the mirror route -> the moonrise section scan walked EVERY row of the covered sections at the full AABB-filter floor; at gate 16 the kernel serves those cells from the PUSHABLE-ONLY index (the exact vanilla scan order, the cell sort cache) and the rows==0 cells get the EMPTY-CELL FAST VERDICT — the exact vanilla no-op scan-free (the ADDENDUM-18g empty-roster semantics: numCollisions untouched, the delta unchanged); false = CE_PUSH_GATE=96 = the shipped pre-b94 gate (the addendum-18 break-even constant). Default true — the rung's armed shape"
         required: false
-        default: 'true'
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
