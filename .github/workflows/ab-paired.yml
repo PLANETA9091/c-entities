@@ -60,6 +60,10 @@ on:
         description: "true = the b92 A2 R6-core phase-1 tracker VERDICT fork arms on BOTH legs: CE_R6CORE=1 via the EXTRA_ENV slot (doc 68 §1a phase A: the qm walk's post-bitmap rows — the cached-path/te-resolve/fast-exit/fast-path cluster, PURE reads + per-slot disjoint writes — drain to 3 workers (CE_R6CORE_N pins 2..4); the tick thread applies the dispatch tails IN RING ORDER post-join; the mutations never leave the tick thread — the b81c storm is structurally impossible). THE PHASE-2 VERDICT: KEPT — the arm-counter shim (RV_CNT_MODE silences the arms' shared bumps across the drain window) removed the shared-counter cache-line ping-pong that cost phase-1 +2.4..+4.85 ms (the two-flight record: the same-regime cross off 732/on 105.81 vs the era 735.34/on 100.96); the phase-2 consult (50472690867, jfr=false): GATE PASS off 842.19 / on 105.93 / ratio 0.126 = THE ERA-BEST mean-ratio — the proportional 108.8-109.4 → -3 ms PAIRED WIN; parity 12/12 GREEN (50474135823); the fork LIVE: r6=9975591/495463/9480128/0/ok, err=0; the shipped jar default is ARMED; false = CE_R6CORE=0 = the exact pre-b92 serial shape (r6=0/0/0/0/off). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
+      wfork:
+        description: "true = the b93 PHASE-3 WALK-VERDICT FORK arms on BOTH legs: CE_WFORK=1 via the EXTRA_ENV slot (doc 68 §1a phase B — THE FORK IS REUSED: the SAME RV pool serves TWO bursts per tick — burst 1 the b92 tracker ring, burst 2 the WALK verdict segments; the wvl dense list partitions into contiguous segments — each worker stamps the per-entry verdict byte and runs the PURE row bodies (the quiet fused bumps, the wire/stand checks) inline; the tick thread applies the effectful rows IN WALK ORDER (the despawn tails, the belt clears, the dispatch chains, the mob sight rows, the accepts); the workers read ONLY pass-stable inputs — the quiet route decision IS the prep verdict (no async bit read — the drift class empty); zero shared-counter bumps under the fork (the b92 ping-pong class structurally absent); the worker throw = the FATAL belt class). false = CE_WFORK=0 = the exact pre-b93 walk (wf=0/0/0/0/0/0/off). Default true — the shipped jar default is armed; requires the RV pool (r6core=true) — the reuse story"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -125,6 +129,7 @@ jobs:
           CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
+          CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -288,6 +293,12 @@ jobs:
             # directions via the EXTRA_ENV slot on BOTH legs (the pairing
             # rule; the OFF leg never loads the module, inert there).
             if [ "${CE_R6CORE_INPUT:-true}" = "false" ]; then R6ENV="CE_R6CORE=0"; else R6ENV="CE_R6CORE=1"; fi
+            # b93 phase-3 — THE WALK-VERDICT FORK rides the SAME EXTRA_ENV
+            # slot pattern (the b92 precedent): the input pins BOTH
+            # directions on BOTH legs; the fork requires the RV pool, so
+            # wfork=true with r6core=false keeps the exact serial walk (the
+            # pool absent — rvWalkFork returns null, the wf= shape off).
+            if [ "${CE_WFORK_INPUT:-true}" = "false" ]; then WENV="CE_WFORK=0"; else WENV="CE_WFORK=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -333,7 +344,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -688,6 +699,30 @@ jobs:
                         [ "$R6NAP" = " r6=0/0/0/0/off" ] || { echo "FATAL: r6 counters dirty with the fork off (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: r6= snapshot missing (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b93 - the PHASE-3 walk-verdict fork belt: the wf= snapshot
+                  # (forked/done/desp/belt/serial/err + the state). The token
+                  # carries the LEADING-SPACE anchor (the b85 lesson). Armed
+                  # (wfork=true + the RV pool): the state MUST be ok (err=0 —
+                  # a worker abort is the FATAL class) and the mixed-200k legs
+                  # MUST show forked>0 (the wvl rows ride the fork — a zero
+                  # names a dead fork). wfork=false asserts the clean shape
+                  # 0/0/0/0/0/0/off (the exact pre-b93 walk). wfork=true with
+                  # r6core=false rides the off shape too (the pool absent —
+                  # the reuse story requires CE_R6CORE armed).
+                  WFNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " wf=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
+                  case "$WFNAP" in
+                    *"wf="*)
+                      if [ "${CE_WFORK_INPUT:-true}" != "false" ] && [ "${CE_R6CORE_INPUT:-true}" != "false" ]; then
+                        echo "$WFNAP" | grep -q "/BAD" && { echo "FATAL: wf err>0 - the walk fork aborted a worker (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        echo "$WFNAP" | grep -q "/ok" || { echo "FATAL: wf state not ok while wfork=true (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$WFNAP" | grep -qE "wf=[1-9][0-9]*/" || { echo "FATAL: the walk fork empty on mixed-200k (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$WFNAP" = " wf=0/0/0/0/0/0/off" ] || { echo "FATAL: wf counters dirty with the fork off (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: wf= snapshot missing (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must

@@ -2678,6 +2678,14 @@ public final class CeHooks {
                 // FATAL class (a worker throw = the honest witness).
                 + " r6=" + rvEnqTotal + "/" + rvSkip + "/" + rvApplied + "/" + rvErr
                 + (rvErr > 0 ? "/BAD" : (RV_N > 0 ? "/ok" : "/off"))
+                // b93: the walk-verdict fork belt — forked/done/desp/belt/
+                // serial + the error class. The armed shape asserts forked>0
+                // on the goal-scale leg (the wvl rows ride the fork); BAD =
+                // a worker abort (the honest witness — the pass died).
+                + " wf=" + wfForked + "/" + wfDone + "/" + wfDesp + "/"
+                + wfBelt + "/" + wfSerial + "/" + wfErr
+                + (wfErr > 0 ? "/BAD"
+                        : (CE_WFORK && RV_N > 0 ? "/ok" : "/off"))
                 + " tpar=" + tpEnq + "/" + tpRan + "/" + tpReplay + "/" + tpDrop
                 + "/" + tpErr
                 + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
@@ -12777,6 +12785,137 @@ public final class CeHooks {
                             wvlEntries += wvlN;
                             int wlq = 0;
                             int wld = 0;
+                            // b93: THE WALK-VERDICT FORK — the phase A runs
+                            // on the RV pool (the burst 2 reuse), the phase
+                            // B below applies the effectful rows in walk
+                            // order. The exact serial loop stays verbatim
+                            // in the else (the third-copy license b49/b89b).
+                            final boolean wfGo = CE_WFORK && RV_N > 0
+                                    && !tloOn && wvlN >= WF_MIN
+                                    && !DISP_TRACE_ON;
+                            byte[] wfv = null;
+                            if (wfGo) {
+                                wfv = rvWalkFork(wvl, wvlN, mir,
+                                        TL_MIRROR_IDS, TL_MIRROR_TYPE,
+                                        srGo, mobRoute, wDq);
+                                if (wfv != null) {
+                                    wlq += WF_OUT[0];
+                                }
+                            }
+                            if (wfv != null) {
+                                int wfd = 0, wfde = 0, wfb = 0, wfs = 0;
+                                for (int i = 0; i < wvlN; i++) {
+                                    final int packed = wvl[i];
+                                    final int p = packed >>> 2;
+                                    final byte vb = wfv[i];
+                                    final int cls = vb & 31;
+                                    if (cls == VF_DONE) {
+                                        wfd++;
+                                        continue;
+                                    }
+                                    Entity e = mir[p];
+                                    if (e == null) continue;
+                                    final int ty = vb >>> 5;
+                                    final int eid = TL_MIRROR_IDS[p];
+                                    if (cls == VF_DESPAWN) {
+                                        wfde++;
+                                        quietFuseDespawn((ItemEntity) e,
+                                                eid & AMASK);
+                                        continue; // the despawn tail owns the visit
+                                    }
+                                    if (cls == VF_BELT) {
+                                        wfb++;
+                                        quietFuseBelt(eid & AMASK, eid);
+                                        continue;
+                                    }
+                                    wfs++;
+                                    if (ty == 1) {
+                                        final int kind = packed & 3;
+                                        if (kind != 0) {
+                                            wld++;
+                                            wvFast++;
+                                            if (itemDispatchItem(
+                                                    (ItemEntity) e, eid,
+                                                    true, kind)) {
+                                                continue;
+                                            }
+                                        }
+                                        if (wDq != null) {
+                                            int q = eid & AMASK;
+                                            if ((wDq[q >> 6]
+                                                    & (1L << (q & 63))) != 0) {
+                                                if (QUIET_REV[q]
+                                                        == WORLD_REV) {
+                                                    quietSkips++;
+                                                    if (DISP_TRACE_ON) dispDiag(e, "quiet");
+                                                    if (CE_QUIET_FUSE) {
+                                                        ItemEntity ie = (ItemEntity) e;
+                                                        quietFuse++;
+                                                        int tc = ie.tickCount + 1;
+                                                        ie.tickCount = tc;
+                                                        ie.totalEntityAge =
+                                                                ie.totalEntityAge + 1;
+                                                        int ag = ie.age + 1;
+                                                        ie.age = ag;
+                                                        if (((tc + eid) & 3) == 0
+                                                                && QUIET_FR != null
+                                                                && O_ENT_DELTA > 0
+                                                                && U != null) {
+                                                            quietFuseDelta(ie, q);
+                                                        }
+                                                        if (VH_READY
+                                                                && O_DESPAWN_RATE >= 0
+                                                                && ag >= despawnRateMirror(
+                                                                        ie, q)) {
+                                                            quietFuseDespawn(ie, q);
+                                                            continue;
+                                                        }
+                                                        if ((tc & 255) == 0) {
+                                                            quietFuseBelt(q, eid);
+                                                        }
+                                                    }
+                                                    continue;
+                                                }
+                                                if (dispatchQuietSkip(
+                                                        (ItemEntity) e, eid)) {
+                                                    continue;
+                                                }
+                                            }
+                                            if (itemDispatchWalk(
+                                                    (ItemEntity) e, eid)) {
+                                                continue;
+                                            }
+                                        } else if (itemDispatchWalk(
+                                                (ItemEntity) e, eid)) {
+                                            continue;
+                                        }
+                                    } else if (ty == 2 && mobRoute) {
+                                        net.minecraft.world.entity.Mob m =
+                                                (net.minecraft.world.entity.Mob) e;
+                                        if (m.getPassengers().isEmpty()) {
+                                            if (NM_RES != null
+                                                    && NM_RES[eid & AMASK] != 0) {
+                                                nmSkipped++;
+                                                walkMobNative++;
+                                                continue;
+                                            }
+                                            if (nativeMobTick(m, eid)) {
+                                                walkMobNative++;
+                                                continue;
+                                            }
+                                        }
+                                    } else if (ty == 3 && srGo
+                                            && SR_BYTE[eid & AMASK] != 0) {
+                                        srWalkSkips++;
+                                        continue;
+                                    }
+                                    consumer.accept(e);
+                                }
+                                wfDone += wfd;
+                                wfDesp += wfde;
+                                wfBelt += wfb;
+                                wfSerial += wfs;
+                            } else {
                             for (int i = 0; i < wvlN; i++) {
                                 final int packed = wvl[i];
                                 final int p = packed >>> 2;
@@ -12931,6 +13070,7 @@ public final class CeHooks {
                                 }
                                 consumer.accept(e);
                             }
+                            } // the b93 serial-loop else close
                             wvlQuiet += wlq;
                             wvlDisp += wld;
                         } else {
@@ -21187,6 +21327,7 @@ public final class CeHooks {
             long[] fus = new long[n];
             long[] exs = new long[n];
             long[] fis = new long[n];
+            long[][] wfa = new long[n][];
             Thread[] ws = new Thread[n];
             RV_DONE = new java.util.concurrent.atomic.AtomicInteger(0);
             RV_TICK_THREAD = Thread.currentThread();
@@ -21198,6 +21339,7 @@ public final class CeHooks {
                 tes[w] = new Object[cap];
                 chs[w] = new Object[cap];
                 vers[w] = new byte[cap];
+                wfa[w] = new long[7]; // the b93 walk-verdict accumulators
                 ws[w] = new Thread(() -> rvWorkerLoop(ww), "ce-r6-w" + w);
                 ws[w].setDaemon(true);
                 ws[w].start();
@@ -21205,6 +21347,7 @@ public final class CeHooks {
             RV_SID = sids; RV_EN = ens; RV_TE = tes; RV_CH = chs;
             RV_VER = vers; RV_CNT = cnts;
             RV_FUSE_L = fus; RV_EXIT_L = exs; RV_FILL_L = fis;
+            WF_ACC = wfa;
             RV_W = ws;
         }
     }
@@ -21251,6 +21394,22 @@ public final class CeHooks {
         while (!RV_SHUTDOWN) {
             java.util.concurrent.locks.LockSupport.park();
             if (RV_SHUTDOWN) return;
+            // b93: the burst dispatch — the SAME pool serves the tracker
+            // ring (burst 1, the b92 shape) and the walk-verdict segments
+            // (burst 2, the phase-3). The bursts never overlap (the tick
+            // thread drives both, one at a time).
+            if (RV_BURST == 2) {
+                try {
+                    rvWalkSegment(w);
+                } catch (Throwable wt2) {
+                    if (RV_WORKER_ERR == null) RV_WORKER_ERR = wt2;
+                }
+                if (RV_DONE.incrementAndGet() == RV_W.length
+                        && RV_TICK_THREAD != null) {
+                    java.util.concurrent.locks.LockSupport.unpark(RV_TICK_THREAD);
+                }
+                continue;
+            }
             int[] sids = RV_SID[w];
             Object[] ens = RV_EN[w];
             Object[] tes = RV_TE[w];
@@ -21473,6 +21632,247 @@ public final class CeHooks {
         if (RV_WORKER_ERR != null) rvErr++;
         RV_CNT_MODE = false; // the serial paths count again
         rvEnqCount = 0;
+    }
+
+    // ==================================================================
+    // b93 PHASE-3: THE WALK-VERDICT FORK (doc 68 §1a phase B — the user
+    // directive "фаза-3: форк переиспользуется для walk-вердиктов"). THE
+    // FORK IS REUSED: the SAME RV worker pool serves TWO bursts per tick —
+    // burst 1 = the tracker verdict ring (b92, the tracker phase), burst
+    // 2 = the WALK verdict segments (THIS rung, the entity walk which
+    // precedes the tracker phase). NO per-row ring: the wvl dense list is
+    // partitioned into CONTIGUOUS SEGMENTS; each worker walks its segment
+    // (the phase A), stamps a per-entry verdict byte, and runs the PURE
+    // row bodies inline; the tick thread (the phase B, IN WALK ORDER)
+    // runs the effectful rows only: the despawn tails, the belt clears,
+    // the dispatch chains (the shared batch order), the mob sight rows,
+    // the accepts.
+    // EXACTNESS: the workers read ONLY pass-stable inputs — the roster
+    // arrays (mir/ids/tys: written at the TL add choke points + compact;
+    // compact is walk-end ONLY and runs AFTER the fork wait; mid-walk
+    // probeRemove clears the alive bit, never the refs), the NM_RES byte
+    // (the server thread is its only writer — parked during the drain),
+    // the SR_BYTE registry (the epoch latch checked at walk start), the
+    // entity fields (the tick thread parked between the release and the
+    // join — the b91 freshness license), the wv packed kind (the native
+    // prep crossing, pre-walk). The quiet rows' route decision = THE PREP
+    // VERDICT ITSELF (the packed kind 3 — no async bit read at all: the
+    // async-input drift class is EMPTY for the forked rows). The kind
+    // 0/1/2 rows keep the SERIAL body on the tick thread (the fallback's
+    // bit read rides the apply — the serial shape's own read placement;
+    // the async wake landing in the widened window is the accepted
+    // apply-window ledger — the row still gets ticked this pass by one of
+    // the two exact bodies). The per-entity writes (the quiet bumps) are
+    // disjoint by the roster uniqueness (the cohort theorem — the verdict
+    // = f(pass snapshot) for ANY interleaving). The despawn/belt rows
+    // STAMP and run on the tick thread IN WALK ORDER (the exact serial
+    // order of the tails preserved; the despawn path skips the belt clear
+    // exactly as the serial arm does).
+    // COUNTERS: the workers NEVER touch the shared counters — per-worker
+    // accumulators merge at the wait into the serial totals (quietSkips,
+    // wvQuiet, quietFuse, nmSkipped, walkMobNative, srWalkSkips,
+    // despMirHits/despMirFills — the informational totals stay
+    // serial-equivalent); the phase-B bodies bump the serial counters
+    // exactly as before. THE B92 PING-PONG CLASS IS STRUCTURALLY ABSENT:
+    // zero shared-counter bumps under the fork.
+    // The worker throw = the FATAL class: the wait surfaces
+    // RV_WORKER_ERR and aborts the pass (the honest witness — the exact
+    // pre-b93 walk aborts the pass on the same throw; both flight-failing).
+    // GATES: CE_WFORK=0 = the exact pre-b93 walk (the kill switch); the
+    // shipped default ARMED per the b85-b91 convention (a rejection flips
+    // it — the b82a/b81c/b92-phase-1 precedent). The fork rides ONLY the
+    // wvl dense-list walk (the goal-scale shape; the bitmap/raw fallback
+    // walks keep the exact serial route — the b92 precedent), the TLO
+    // dump ticks keep the exact walk (the dual-hash witness), DISP_TRACE
+    // keeps the exact walk. The floor WF_MIN=8192 keeps the parity legs
+    // honest while the 20k-items leg exercises the fork (the
+    // output-exactness gate at the small scale — the b92 RV_MIN precedent).
+    // The fork requires the RV pool (CE_R6CORE armed) — the reuse story.
+    // Belt: wf=forked/done/desp/belt/serial + ok/BAD/off, FATAL on BAD.
+    // ==================================================================
+    public static final boolean CE_WFORK =
+            !"0".equals(System.getenv("CE_WFORK"));
+    public static final int WF_MIN = 8192;
+    static final int VF_SERIAL = 0, VF_DONE = 1, VF_DESPAWN = 2, VF_BELT = 3;
+    private static byte[] WF_VERD;             // per wvl entry: (ty<<5)|verdict
+    private static final int[] WF_OUT = new int[2]; // [0]=the merged quiet count
+    private static volatile int[] WF_LIST;
+    private static volatile int WF_N;
+    private static volatile Entity[] WF_MIR;
+    private static volatile int[] WF_IDS;
+    private static volatile byte[] WF_TYS;
+    private static volatile boolean WF_SRGO;
+    private static volatile boolean WF_MOBROUTE;
+    private static volatile long[] WF_DQ;
+    private static volatile int RV_BURST;      // 0=idle 1=tracker ring 2=walk verdicts
+    private static long[][] WF_ACC;            // per worker: 7 merged counters
+    public static long wfForked = 0, wfDone = 0, wfDesp = 0, wfBelt = 0,
+            wfSerial = 0, wfErr = 0;
+
+    /** The walk's fork: partition the wvl list, run the phase A on the RV
+     *  workers, wait, merge the counters, return the verdict array (null
+     *  = the exact serial walk — the pool absent or the abort). */
+    private static byte[] rvWalkFork(int[] wvl, int wvlN, Entity[] mir,
+            int[] ids, byte[] tys, boolean srGo, boolean mobRoute,
+            long[] wDq) {
+        rvEnsure();
+        if (RV_N <= 0 || RV_W == null) return null;
+        byte[] verd = WF_VERD;
+        if (verd == null || verd.length < wvlN) {
+            verd = new byte[Math.max(wvlN, 65536)];
+            WF_VERD = verd;
+        }
+        WF_LIST = wvl;
+        WF_N = wvlN;
+        WF_MIR = mir;
+        WF_IDS = ids;
+        WF_TYS = tys;
+        WF_SRGO = srGo;
+        WF_MOBROUTE = mobRoute;
+        WF_DQ = wDq;
+        WF_OUT[0] = 0;
+        RV_DONE.set(0);
+        RV_WORKER_ERR = null;
+        RV_BURST = 2;
+        for (int w = 0; w < RV_N; w++) {
+            java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
+        }
+        while (RV_DONE.get() < RV_N) {
+            java.util.concurrent.locks.LockSupport.parkNanos(
+                    Thread.currentThread(), 200_000L);
+        }
+        RV_BURST = 0;
+        long qsk = 0, qf = 0, nms = 0, wmn = 0, srw = 0, dh = 0, df = 0;
+        for (int w = 0; w < RV_N; w++) {
+            long[] a = WF_ACC[w];
+            qsk += a[0]; qf += a[1]; nms += a[2]; wmn += a[3];
+            srw += a[4]; dh += a[5]; df += a[6];
+        }
+        quietSkips += qsk;
+        wvQuiet += qsk;
+        quietFuse += qf;
+        nmSkipped += nms;
+        walkMobNative += wmn;
+        srWalkSkips += srw;
+        despMirHits += dh;
+        despMirFills += df;
+        WF_OUT[0] = (int) qsk;
+        wfForked += wvlN;
+        wfDone += qsk + srw + nms; // the completed rows (quiet + stands + wire)
+        if (RV_WORKER_ERR != null) {
+            wfErr++;
+            throw new IllegalStateException("ce-wfork: worker abort",
+                    RV_WORKER_ERR);
+        }
+        return verd;
+    }
+
+    /** The worker's phase-A segment: the wvl rows [st, en) — the verdict
+     *  stamp + the quiet fused bodies (the pure parts). The transcription
+     *  is the walk's own arms verbatim (the same order within the row;
+     *  the row order within the segment = the walk order). */
+    private static void rvWalkSegment(int w) {
+        final int[] wvl = WF_LIST;
+        final int n = WF_N;
+        final Entity[] mir = WF_MIR;
+        final int[] ids = WF_IDS;
+        final byte[] tys = WF_TYS;
+        final byte[] verd = WF_VERD;
+        final boolean srGo = WF_SRGO;
+        final boolean mobRoute = WF_MOBROUTE;
+        final long[] wDq = WF_DQ;
+        final int seg = (n + RV_N - 1) / RV_N;
+        final int st = w * seg;
+        final int en = Math.min(st + seg, n);
+        long qsk = 0, qf = 0, nms = 0, wmn = 0, srw = 0, dh = 0, df = 0;
+        for (int i = st; i < en; i++) {
+            final int packed = wvl[i];
+            final int p = packed >>> 2;
+            final Entity e = mir[p];
+            if (e == null) {
+                verd[i] = (byte) ((0 << 5) | VF_DONE);
+                continue;
+            }
+            final int eid = ids[p];
+            final byte ty = tys[p];
+            if (ty == 1) {
+                final int kind = packed & 3;
+                if (kind == 3) {
+                    // the quiet arm — the walk's wv quiet arm verbatim
+                    // (the counters ride the accumulators).
+                    qsk++;
+                    final ItemEntity ie = (ItemEntity) e;
+                    final int q = eid & AMASK;
+                    qf++;
+                    final int tc = ie.tickCount + 1;
+                    ie.tickCount = tc;
+                    ie.totalEntityAge = ie.totalEntityAge + 1;
+                    final int ag = ie.age + 1;
+                    ie.age = ag;
+                    if (((tc + eid) & 3) == 0 && QUIET_FR != null
+                            && O_ENT_DELTA > 0 && U != null) {
+                        quietFuseDelta(ie, q);
+                    }
+                    if (VH_READY && O_DESPAWN_RATE >= 0) {
+                        // despawnRateMirror inline (the mirror counters ride
+                        // the accumulators — the serial semantics per slot).
+                        final byte[] ok = DESP_OK;
+                        int dr;
+                        if (ok != null && ok[q] != 0) {
+                            dh++;
+                            dr = DESP_VAL[q];
+                        } else {
+                            dr = U.getInt(ie, O_DESPAWN_RATE);
+                            if (ok != null) {
+                                DESP_VAL[q] = dr;
+                                ok[q] = 1;
+                                df++;
+                            }
+                        }
+                        if (ag >= dr) {
+                            verd[i] = (byte) ((1 << 5) | VF_DESPAWN);
+                            continue; // the despawn tail owns the visit
+                        }
+                    }
+                    if ((tc & 255) == 0) {
+                        verd[i] = (byte) ((1 << 5) | VF_BELT);
+                        continue;
+                    }
+                    verd[i] = (byte) ((1 << 5) | VF_DONE);
+                    continue;
+                }
+                verd[i] = (byte) ((1 << 5) | VF_SERIAL);
+                continue;
+            }
+            if (ty == 2 && mobRoute) {
+                final net.minecraft.world.entity.Mob m =
+                        (net.minecraft.world.entity.Mob) e;
+                // the byte-path verdict only (the sight consult runs on the
+                // tick thread — nativeMobAdd + NM_BYID are serial shapes).
+                if (m.getPassengers().isEmpty() && NM_RES != null
+                        && NM_RES[eid & AMASK] != 0) {
+                    nms++;
+                    wmn++;
+                    verd[i] = (byte) ((2 << 5) | VF_DONE);
+                    continue;
+                }
+                verd[i] = (byte) ((2 << 5) | VF_SERIAL);
+                continue;
+            }
+            if (ty == 3 && srGo) {
+                if (SR_BYTE[eid & AMASK] != 0) {
+                    srw++;
+                    verd[i] = (byte) ((3 << 5) | VF_DONE);
+                    continue;
+                }
+                verd[i] = (byte) ((3 << 5) | VF_SERIAL);
+                continue;
+            }
+            verd[i] = (byte) ((ty << 5) | VF_SERIAL);
+        }
+        final long[] a = WF_ACC[w];
+        a[0] = qsk; a[1] = qf; a[2] = nms; a[3] = wmn;
+        a[4] = srw; a[5] = dh; a[6] = df;
     }
 
     /** Replacement body of ChunkMap.newTrackerTick() — the byte-exact
