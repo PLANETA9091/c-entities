@@ -11908,3 +11908,34 @@ license — the seenBy add/remove + the pairing served natively, the AsyncCatche
 NOT CALLING the guarded Java methods) — doc 68 §2/§1c stands; the one-thread residue
 (R5-deep AABB 5.02, the serve scatter ~7.4, the walk residue) prices -8-12 ms combined — the
 bridge rungs while A3 designs. THE 20-TPS BAR: p50 92.78 (taxed) / ~87-89 (clean) → 50 = the ~1.8x.
+
+## addendum 128a — THE B92 PHASE-2: THE ARM-COUNTER SHIM — THE PING-PONG CAUGHT, KEPT AT THE ERA-BEST RATIO (2026-12-19)
+
+THE PHASE-2 FIX (a1f05ac2): the verdict's named mechanism (a) — the arms' shared bump lines
+(ttlFuseChecks ×2, ttlDeclChunk/Seen/Se/Trk/Interp×3/Hard/Sync in ttlFastPath, ttlFuseChecks +
+the ttlCache/ttlMin pair + ttlCache in ttlCachedPath — 13 shim sites) are cache-line ping-ponged
+across the cores when the fork runs (34k rows/pass × ~3-4 bumps — the four cores invalidate each
+other per bump). THE SHIM: RV_CNT_MODE (volatile) stands across the drain window ONLY; the arms
+SKIP the shared bumps while it stands (the informational totals shrink under the fork — the r6=
+counters carry the witness; the serial paths count exactly as before — RV_CNT_MODE false outside
+the window).
+
+THE PHASE-2 CONSULT (50472690867, r6core=true opt-in, jfr=false, mixed-200k): GATE PASS off 842.19 /
+on 105.93 / **ratio 0.126 = THE ERA-BEST MEAN-RATIO** (the band 0.127-0.137; the previous best b90
+0.127). The off 842.19 = the WORST off-regime of the era → the proportional on 108.8-109.4 (the
+slope 0.0792 from the b90/b91 anchors) → **−3 ms PAIRED WIN** (the phase-1's +4.85 at the same
+regime instrument — the shim recovered ~8 ms of ping-pong). THE BELT: r6=9975591/495463/9480128/0/ok
+— err=0, the fork live. PARITY 12/12 GREEN (50474135823, dispatched at the baseline-results auto
+commit 4b56f868 — the code identical to a1f05ac2; the [skip ci] had suppressed the push parity).
+
+THE VERDICT: **KEPT — the shipped default ARMED restored** (CE_R6CORE unset = armed, the input
+default true — the b85-b91 convention for the KEPT rungs). THE RUNG LEDGER: A2 R6-core phase-1
+(the verdict fork) = the first architectural rung of the ladder TAKEN at −3 ms paired; the phase-1
+record (the +4.85 two-flight regression) stays in row 26 as the mechanism lesson: the Java-side
+parallelism over this build is LIVE when the shared counters shim.
+
+THE QUEUE (the fresh re-rank): the fork's structure is reusable for the WALK verdicts (the
+tickListForEach cluster 4.48+1.61 — the same fork shape, the mob-row/stamp verdicts) — the phase-3
+candidate; R5-deep AABB (5.02) + the serve scatter (~7.4) stay the bridge rungs; A3 multi-session
+(the region shards) remains the 20-TPS-bar rung (the p50 105.93 taxed at the worst regime → the
+clean ~100-104 → 50 = ~2x). THE 5-MS NORTH STAR stands.

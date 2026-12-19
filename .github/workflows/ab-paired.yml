@@ -57,9 +57,9 @@ on:
         required: false
         default: 'true'
       r6core:
-        description: "true = the b92 A2 R6-core phase-1 tracker VERDICT fork arms on BOTH legs: CE_R6CORE=1 via the EXTRA_ENV slot (doc 68 §1a phase A: the qm walk's post-bitmap rows — the cached-path/te-resolve/fast-exit/fast-path cluster, PURE reads + per-slot disjoint writes — drain to 3 workers (CE_R6CORE_N pins 2..4); the tick thread applies the dispatch tails IN RING ORDER post-join; the mutations never leave the tick thread — the b81c storm is structurally impossible). THE B92 VERDICT (the two-flight record): the paired read +2.4..+4.85 ms REGRESSION — the same-regime instrument (consult-2 jfr off 732.00/on 105.81/ratio 0.145 vs the b90 window profile jfr off 735.34/on 100.96/ratio 0.137) + the slope extrapolation (consult-1 jfr-free off 615.76/on 95.67 vs the proportional 90.9-93.3) — the probable mechanism: the arms' shared-counter cache-line ping-pong across the cores (34k rows/pass x ~3-4 bumps) + the join poll slices + the ring bookkeeping; parity 12/12 GREEN (the output-exactness held both flights); err=0 both flights, the fork LIVE (r6=27.27M/509k/26.76M/0/ok — 98.1% APPLY). The rejected rung ships INERT-BY-CONTENT (the b82a/b81c precedent — default false, the flight-graded opt-in stays consultable); false = CE_R6CORE unset = the exact pre-b92 serial shape (r6=0/0/0/0/off). Default false"
+        description: "true = the b92 A2 R6-core phase-1 tracker VERDICT fork arms on BOTH legs: CE_R6CORE=1 via the EXTRA_ENV slot (doc 68 §1a phase A: the qm walk's post-bitmap rows — the cached-path/te-resolve/fast-exit/fast-path cluster, PURE reads + per-slot disjoint writes — drain to 3 workers (CE_R6CORE_N pins 2..4); the tick thread applies the dispatch tails IN RING ORDER post-join; the mutations never leave the tick thread — the b81c storm is structurally impossible). THE PHASE-2 VERDICT: KEPT — the arm-counter shim (RV_CNT_MODE silences the arms' shared bumps across the drain window) removed the shared-counter cache-line ping-pong that cost phase-1 +2.4..+4.85 ms (the two-flight record: the same-regime cross off 732/on 105.81 vs the era 735.34/on 100.96); the phase-2 consult (50472690867, jfr=false): GATE PASS off 842.19 / on 105.93 / ratio 0.126 = THE ERA-BEST mean-ratio — the proportional 108.8-109.4 → -3 ms PAIRED WIN; parity 12/12 GREEN (50474135823); the fork LIVE: r6=9975591/495463/9480128/0/ok, err=0; the shipped jar default is ARMED; false = CE_R6CORE=0 = the exact pre-b92 serial shape (r6=0/0/0/0/off). Default true — the shipped jar default is armed"
         required: false
-        default: 'false'
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -124,7 +124,7 @@ jobs:
           CE_TPAR_INPUT: ${{ github.event.inputs.tpar || 'false' }}
           CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
-          CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'false' }}
+          CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -280,15 +280,14 @@ jobs:
             # the EXTRA_ENV slot on BOTH legs (the pairing rule; the OFF leg
             # never loads the module, inert there).
             if [ "${CE_SMIRROR_INPUT:-true}" = "false" ]; then SMENV="CE_SMIRROR=0"; else SMENV="CE_SMIRROR=1"; fi
-            # b92 - the A2 R6-core phase-1 tracker verdict fork: THE B92
-            # VERDICT REJECTED THE RUNG (the paired read +2.4..+4.85 ms —
-            # the same-regime instrument + the slope extrapolation; the
-            # record lives in the input description + targets 1c). The
-            # shipped jar default is INERT (CE_R6CORE unset = the exact
-            # pre-b92 serial shape); the input=true pins CE_R6CORE=1 on
-            # BOTH legs (the pairing rule; the OFF leg never loads the
-            # module, inert there) — the flight-graded opt-in.
-            if [ "${CE_R6CORE_INPUT:-false}" = "true" ]; then R6ENV="CE_R6CORE=1"; else R6ENV=""; fi
+            # b92 - the A2 R6-core phase-1 tracker verdict fork: PHASE-2 KEPT
+            # (the arm-counter shim removed the shared-counter cache-line
+            # ping-pong — the paired read -3 ms, ratio 0.126 = the ERA-BEST
+            # mean-ratio, parity 12/12 GREEN; the shipped jar default is
+            # ARMED (CE_R6CORE unset = armed)); the input pins BOTH
+            # directions via the EXTRA_ENV slot on BOTH legs (the pairing
+            # rule; the OFF leg never loads the module, inert there).
+            if [ "${CE_R6CORE_INPUT:-true}" = "false" ]; then R6ENV="CE_R6CORE=0"; else R6ENV="CE_R6CORE=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -679,7 +678,7 @@ jobs:
                   R6NAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " r6=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
                   case "$R6NAP" in
                     *"r6="*)
-                      if [ "${CE_R6CORE_INPUT:-false}" = "true" ]; then
+                      if [ "${CE_R6CORE_INPUT:-true}" != "false" ]; then
                         echo "$R6NAP" | grep -q "/BAD" && { echo "FATAL: r6 err>0 - the verdict fork took a worker throw (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         echo "$R6NAP" | grep -q "/ok" || { echo "FATAL: r6 state not ok while r6core=true (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
