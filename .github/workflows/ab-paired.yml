@@ -69,9 +69,9 @@ on:
         required: false
         default: 'false'
       actQuery:
-        description: "true = the b95 ACTIVATION QUERY SERVE arms on BOTH legs: CE_ACTQ=1 via the EXTRA_ENV slot (the re-priced R5-deep: 89% of the mirror leaf 5.43% = the paper activation's per-player getEntities(null, maxBB, lambda-TRUE) — javap 26.3 lambda$activateEntities$0: iconst_1; ireturn = THE CONSTANT-TRUE PREDICATE — a PURE BOX QUERY ~4.4k candidates/tick; the native serve = the shared index query (EVERY entity) + the exact f64 trim on the probe-stamped scan-time boxes (the L119 pattern; the activation phase runs at the tick HEAD — the stored boxes ARE the view the vanilla scan reads) + the Java-side removal hygiene (the ARENA full-id resolve + the RM_BIT belt) + the predicate applied per resolved ref (the exact lambda call sequence); the serve BYPASSES THE ROUTER ENTIRELY (the b94 lesson: no EMA sample shift); the overflow refuses — the vanilla body serves); false = CE_ACTQ=0 = the exact pre-b95 shape (aq=0/0/0/off). Default true — the shipped jar default is armed"
+        description: "true = the b95 ACTIVATION QUERY SERVE arms on BOTH legs: CE_ACTQ=1 via the EXTRA_ENV slot (the re-priced R5-deep: 89% of the mirror leaf 5.43% = the paper activation's per-player getEntities(null, maxBB, lambda-TRUE) — javap 26.3 lambda$activateEntities$0: iconst_1; ireturn = THE CONSTANT-TRUE PREDICATE — a PURE BOX QUERY ~4.4k candidates/tick; the native serve = the shared index query (EVERY entity) + the exact f64 trim on the probe-stamped scan-time boxes (the L119 pattern; the activation phase runs at the tick HEAD — the stored boxes ARE the view the vanilla scan reads) + the Java-side removal hygiene (the ARENA full-id resolve + the RM_BIT belt) + the predicate applied per resolved ref (the exact lambda call sequence); the serve BYPASSES THE ROUTER ENTIRELY (the b94 lesson: no EMA sample shift); the overflow refuses — the vanilla body serves); false = CE_ACTQ=0 = the exact pre-b95 shape (aq=0/0/0/off). THE B95 VERDICT: OTBROSHENO PO CHISLAM — the consult 50508622096 (the invokeExact fix tree b25086f7): GATE PASS off 771.89 / on 121.18 / ratio 0.157 OUT OF BAND = +39 ms paired vs the b93 proportional ~82 at the comparable regime; the serve LIVE (aq=339/500/2853) but the ROUTER DESTABILIZED AGAIN (fastMs 109->893, bigbox 4/173k->1193/29.4M, cand->73.5k, l109->73k) — THE GENERALIZED LESSON: any change to the getEntities traffic the router samples shifts the per-cell EMA equilibrium and the ON leg pays it; the shape stays consultable (env=1), the shipped default is OFF. Default false — the shipped jar default is inert-by-content"
         required: false
-        default: 'true'
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -139,7 +139,7 @@ jobs:
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
           CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'false' }}
-          CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'true' }}
+          CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -319,7 +319,7 @@ jobs:
             # pattern (the b92 precedent): the input pins BOTH directions on
             # BOTH legs. The serve bypasses the router entirely (the b94
             # lesson); the refusals route the exact vanilla-shape path.
-            if [ "${CE_ACTQ_INPUT:-true}" = "false" ]; then AQENV="CE_ACTQ=0"; else AQENV="CE_ACTQ=1"; fi
+            if [ "${CE_ACTQ_INPUT:-false}" = "false" ]; then AQENV="CE_ACTQ=0"; else AQENV="CE_ACTQ=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -774,7 +774,7 @@ jobs:
                   case "$AQNAP" in
                     *"aq="*)
                       echo "$AQNAP" | grep -q "/BAD" && { echo "FATAL: aq BAD (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      if [ "${CE_ACTQ_INPUT:-true}" != "false" ]; then
+                      if [ "${CE_ACTQ_INPUT:-false}" != "false" ]; then
                         echo "$AQNAP" | grep -q "/ok" || { echo "FATAL: aq state not ok while actQuery=true (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
                           echo "$AQNAP" | grep -qE "aq=[1-9][0-9]*/" || { echo "FATAL: the activation serve empty on mixed-200k (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }

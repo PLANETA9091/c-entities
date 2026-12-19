@@ -2913,7 +2913,7 @@ public final class CeHooks {
     // anchor, the b85 lesson).
     // ==================================================================
     public static final boolean ACTQ_ON =
-            !"0".equals(System.getenv("CE_ACTQ"));
+            "1".equals(System.getenv("CE_ACTQ"));
     private static volatile java.lang.invoke.MethodHandle MH_MAXBB;
     private static volatile boolean ACTQ_HANDLE_OK;
     public static long actQServed = 0, actQRefused = 0, actQMiss = 0;
