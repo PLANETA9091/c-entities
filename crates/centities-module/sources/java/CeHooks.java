@@ -2954,10 +2954,18 @@ public final class CeHooks {
         int wid = worldId(sl);
         if (wid < 0) return null;
         try {
-            Object maxbb = MH_MAXBB.invokeExact();
+            // b95-fix: the handle's type after the unreflectGetter+asType is
+            // ()AABB — the invokeExact call site must declare the EXACT type
+            // (the Object-target call threw WrongMethodTypeException on the
+            // FIRST invocation, killed the latch, and refused 100% of the
+            // queries — the honest FATAL the consult caught, run
+            // 50506879788: aq=0/826/0).
+            AABB maxbb = (AABB) MH_MAXBB.invokeExact();
             if (maxbb != box) return null; // the activation query's ref pin
         } catch (Throwable t) {
             ACTQ_HANDLE_OK = false;
+            lastError = System.nanoTime();
+            lastErrorText = "actQPin: " + t;
             return null;
         }
         flushIfPending();
