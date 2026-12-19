@@ -11977,3 +11977,23 @@ THE GENERALIZED LESSON (the systemic ledger): **the per-cell EMA router is a fra
 THE VERDICT: **OTBROSHENO PO CHISLAM** — the shipped default flips inert-by-content (CE_ACTQ unset = the exact pre-b95 shape; env=1 arms the consultable opt-in; the input actQuery default false — the b82a/b81c/b92-phase-1/b94 precedent). The rung's own mechanism is correct and parity-exact — the rank stays documented for the post-router-fix re-flight.
 
 THE SESSION LEDGER (the many-steps directive): b93 PHASE-3 KEPT (the era-best ratio 0.105, −18.4 ms paired, the fork reused for the walk verdicts — the second architectural rung TAKEN); b94 OTBROSHENO (the push-gate premise mis-attributed; the empty-cell verdict kept parity-exact); the serve-россыпь closed by the re-census (the R4b precedent); b95 OTBROSHENO (the serve works; the router fragility discovered and named — the systemic lesson priced); doc 69 (the A3 multi-session design) landed. THE FRESH SHAPE: p50 83.78 at off 795 (ratio 0.105) → **THE 20-TPS BAR = 1.68x**. THE QUEUE: the router-freeze micro-rung (the destabilization cure) → A3 multi-session (the region shards, doc 69) — the 20-TPS-bar rung → the tail ladder T1-T4.
+
+### Addendum 132 — b96 A3-α: перепись регионов (doc 69 §2 A3-α) — задача 30
+
+Директива пользователя 2026-12-20: «A3 multi-session — та ступень, где живёт планка 20 TPS → хвост
+T1–T4 к p95 ≤50». Очередь b95-вердикта: A3 multi-session (регион-шарды) — ранг планки. Ступень
+открывает A3-α (перепись, поведение-нейтрально): карта регионов = чистая функция позиции
+(cx=Mth.floor(px)>>4; rg=((cx>>shift)&1)|(((cz>>shift)&1)<<1), K=4, CE_REGION_SHIFT пин 1..6,
+дефолт 3), перепись едет на walk-вердикт форке (b93 фаза-A): воркеры читают живые позиции своих
+сегментных строк, штампуют слот-зеркало RG_PX/RG_PZ (основа назначения β/γ/δ), считают когорты
+для shift 2..5 (rgA=), EDGE-когорту (регион при px±16 отличается = кросс-регион объём δ) и твин
+каждой 64-й строки через независимый f64-маршрут (×0.0625 power-of-two без округления; расхождение
+= дрейф проводки = FATAL). Записи воркеров: дизъюнктные per-slot слова + per-worker аккумуляторы
+(слияние на join — форма b93, ping-pong класс отсутствует). Пояс rg=r0/r1/r2/r3/edges/twin +
+rgA=16-чисел; вход regionCen (default false, оба направления). Батарея: javac EXIT 0 против
+mojang-mapped paper-26.3 (Temurin 25 --release 17); permethod 429 IDENTICAL / 5 CHANGED accounted
+/ 2 ADDED (rgOf, rgATable) / 0 REMOVED; JNI-WIRE GUARD 27=27 (Rust-дифф пуст); симы b96 10/10 +
+все регрессии зелёные; YAML parse OK. Ожидание: цена опт-ина ~0.3-0.5 мс/тик на воркерах;
+продукт = таблица баланса (выбор RG_SHIFT+K для β/γ/δ) + EDGE-объём + позиционное зеркало.
+Полёт: regionCen=true, mixed-200k, jfr=false — вердикт читает гейт PASS + таблицу баланса +
+твин-ноль + ON p50 против эра-бэнда (0.105-0.157).

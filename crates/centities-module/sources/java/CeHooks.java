@@ -2699,6 +2699,21 @@ public final class CeHooks {
                 + wfBelt + "/" + wfSerial + "/" + wfErr
                 + (wfErr > 0 ? "/BAD"
                         : (CE_WFORK && RV_N > 0 ? "/ok" : "/off"))
+                // b96 A3-α: the region census belt — the per-region cohorts
+                // at the shipped RG_SHIFT / the edge cohort / the twin
+                // errors + the state. ok = the census live + twin clean;
+                // BAD = a twin mismatch (the FATAL class — the plumbing
+                // drift); arm = armed but the fork never ran (the census
+                // rides the fork only); off = CE_REGION unset/0. rgA= the
+                // full shift-scan table (the balance readout).
+                + " rg=" + RG_C[(RG_SHIFT - 2) * 4]
+                + "/" + RG_C[(RG_SHIFT - 2) * 4 + 1]
+                + "/" + RG_C[(RG_SHIFT - 2) * 4 + 2]
+                + "/" + RG_C[(RG_SHIFT - 2) * 4 + 3]
+                + "/" + rgEdges + "/" + rgTwinErr
+                + (rgTwinErr > 0 ? "/BAD"
+                        : (CE_REGION ? (rgTicks > 0 ? "/ok" : "/arm") : "/off"))
+                + " rgA=" + rgATable()
                 + " tpar=" + tpEnq + "/" + tpRan + "/" + tpReplay + "/" + tpDrop
                 + "/" + tpErr
                 + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
@@ -21486,6 +21501,10 @@ public final class CeHooks {
             long[] exs = new long[n];
             long[] fis = new long[n];
             long[][] wfa = new long[n][];
+            long[][] rga = CE_REGION ? new long[n][] : null;
+            if (rga != null) {
+                for (int w = 0; w < n; w++) rga[w] = new long[18];
+            }
             Thread[] ws = new Thread[n];
             RV_DONE = new java.util.concurrent.atomic.AtomicInteger(0);
             RV_TICK_THREAD = Thread.currentThread();
@@ -21506,6 +21525,7 @@ public final class CeHooks {
             RV_VER = vers; RV_CNT = cnts;
             RV_FUSE_L = fus; RV_EXIT_L = exs; RV_FILL_L = fis;
             WF_ACC = wfa;
+            RG_ACC = rga;
             RV_W = ws;
         }
     }
@@ -21867,6 +21887,81 @@ public final class CeHooks {
     public static long wfForked = 0, wfDone = 0, wfDesp = 0, wfBelt = 0,
             wfSerial = 0, wfErr = 0;
 
+    // ==================================================================
+    // b96 A3-α (doc 69 §2 A3-α): THE REGION CENSUS — behavior-neutral,
+    // opt-in (CE_REGION=1 arms; unset/0 = the exact pre-b96 shape — the
+    // b47/b85 passive-counter license: the counters ride the belt but the
+    // census work never runs unless armed). The region map = the pure
+    // position function (doc 69 §1):
+    //   cx = Mth.floor(px) >> 4;  cz = Mth.floor(pz) >> 4;
+    //   rg = ((cx >> shift) & 1) | (((cz >> shift) & 1) << 1)   // K=4 grid
+    // The census rides the walk-verdict fork (the phase-A burst): each
+    // worker reads the LIVE positions of its own segment rows (the same
+    // rows the phase-A bodies run — zero extra row visits), stamps the
+    // slot-keyed position mirror RG_PX/RG_PZ (the assignment basis the
+    // β/γ/δ rungs read — "новый регион на следующий тик", the doc 69
+    // ledger-class), counts the cohorts per region for shifts 2..5 (the
+    // balance table the shift choice reads), counts the EDGE cohort (the
+    // rows whose region at px±RG_EDGE differs = the cross-region commit
+    // volume A3-δ pays), and twins every 64th row through the INDEPENDENT
+    // route (the exact f64 multiply by 0.0625 — the power-of-two scaling
+    // is rounding-free, the floor-then-shift vs multiply-then-floor pair
+    // must agree; a mismatch = the plumbing drift = the FATAL class).
+    // The workers write ONLY disjoint per-slot mirror words + the
+    // per-worker accumulators (merged at the join — the b93 accumulator
+    // shape; the shared-counter ping-pong class structurally absent).
+    // Belt: rg=<r0>/<r1>/<r2>/<r3>/<edges>/<twin>/(ok|BAD|arm|off) at the
+    // shipped RG_SHIFT + rgA= the full shift-2..5 table (16 counts, the
+    // balance readout the shift choice makes on). Cost: ~10-15 ns/row on
+    // the workers (parallel) ≈ 0.3-0.5 ms/tick wall at 110k rows — the
+    // opt-in price (the doc's ~0.2-0.5 ms band).
+    // ==================================================================
+    public static final boolean CE_REGION =
+            "1".equals(System.getenv("CE_REGION"));
+    public static final int RG_SHIFT;
+    public static final int RG_K = 4;
+    public static final double RG_EDGE = 16.0;
+    static {
+        int sh = 3;
+        try {
+            String s = System.getenv("CE_REGION_SHIFT");
+            if (s != null) {
+                int v = Integer.parseInt(s.trim());
+                if (v >= 1 && v <= 6) sh = v;
+            }
+        } catch (Throwable t) {
+            // the default stands
+        }
+        RG_SHIFT = sh;
+    }
+    private static final double[] RG_PX = CE_REGION ? new double[ARENA.length] : null;
+    private static final double[] RG_PZ = CE_REGION ? new double[ARENA.length] : null;
+    private static long[][] RG_ACC;            // per worker: 18 counters
+    public static final long[] RG_C = new long[16]; // shifts 2..5 × regions 0..3
+    public static long rgEdges = 0, rgTwinErr = 0, rgTicks = 0;
+
+    /** The region map — the pure position function (doc 69 §1). The
+     *  arithmetic shift = floorDiv for the negatives (the Mth.floor
+     *  anchor); the K=4 grid = the two low bits of (chunk >> shift). */
+    private static int rgOf(double px, double pz, int shift) {
+        final int cx = net.minecraft.util.Mth.floor(px) >> 4;
+        final int cz = net.minecraft.util.Mth.floor(pz) >> 4;
+        return ((cx >> shift) & 1) | (((cz >> shift) & 1) << 1);
+    }
+
+    /** The rgA= table: the 16 merged cohort counts (shifts 2..5 × regions
+     *  0..3), the census balance readout the shift choice makes on. "-"
+     *  when the census never ran (the off shape). */
+    private static String rgATable() {
+        if (rgTicks == 0) return "-";
+        StringBuilder sb = new StringBuilder(96);
+        for (int k = 0; k < 16; k++) {
+            if (k > 0) sb.append('/');
+            sb.append(RG_C[k]);
+        }
+        return sb.toString();
+    }
+
     /** The walk's fork: partition the wvl list, run the phase A on the RV
      *  workers, wait, merge the counters, return the verdict array (null
      *  = the exact serial walk — the pool absent or the abort). */
@@ -21906,6 +22001,17 @@ public final class CeHooks {
             qsk += a[0]; qf += a[1]; nms += a[2]; wmn += a[3];
             srw += a[4]; dh += a[5]; df += a[6];
         }
+        if (RG_ACC != null) {
+            // b96: the census merge (the join window — the same single-
+            // writer shape the WF_ACC merge rides; the tick thread only).
+            for (int w = 0; w < RV_N; w++) {
+                long[] a = RG_ACC[w];
+                for (int k = 0; k < 16; k++) RG_C[k] += a[k];
+                rgEdges += a[16];
+                rgTwinErr += a[17];
+            }
+            rgTicks++;
+        }
         quietSkips += qsk;
         wvQuiet += qsk;
         quietFuse += qf;
@@ -21939,6 +22045,12 @@ public final class CeHooks {
         final boolean srGo = WF_SRGO;
         final boolean mobRoute = WF_MOBROUTE;
         final long[] wDq = WF_DQ;
+        // b96 A3-α: the census rides THIS loop (the worker's own segment
+        // rows — zero extra row visits; the live positions the mirror
+        // stamps are the same reads the β/γ/δ assignment bases on).
+        final long[] racc = RG_ACC != null ? RG_ACC[w] : null;
+        final double[] rgpx = RG_PX;
+        final double[] rgpz = RG_PZ;
         final int seg = (n + RV_N - 1) / RV_N;
         final int st = w * seg;
         final int en = Math.min(st + seg, n);
@@ -21950,6 +22062,34 @@ public final class CeHooks {
             if (e == null) {
                 verd[i] = (byte) ((0 << 5) | VF_DONE);
                 continue;
+            }
+            if (racc != null) {
+                // the census body (the b96 shape): the live position, the
+                // mirror stamp (disjoint per-slot), the shift table, the
+                // edge cohort, the twin. The arithmetic shift = floorDiv
+                // (the Mth.floor anchor); the twin route multiplies by the
+                // exact 0.0625 (power-of-two, rounding-free) — the pair
+                // must agree.
+                final double px = e.getX(), pz = e.getZ();
+                rgpx[p] = px; rgpz[p] = pz;
+                final int cx = net.minecraft.util.Mth.floor(px) >> 4;
+                final int cz = net.minecraft.util.Mth.floor(pz) >> 4;
+                racc[((cx >> 2) & 1) | (((cz >> 2) & 1) << 1)]++;
+                racc[4 + (((cx >> 3) & 1) | (((cz >> 3) & 1) << 1))]++;
+                racc[8 + (((cx >> 4) & 1) | (((cz >> 4) & 1) << 1))]++;
+                racc[12 + (((cx >> 5) & 1) | (((cz >> 5) & 1) << 1))]++;
+                final int r0 = ((cx >> RG_SHIFT) & 1)
+                        | (((cz >> RG_SHIFT) & 1) << 1);
+                final int rE = rgOf(px + RG_EDGE, pz + RG_EDGE, RG_SHIFT);
+                final int rW = rgOf(px - RG_EDGE, pz - RG_EDGE, RG_SHIFT);
+                if (rE != r0 || rW != r0) racc[16]++;
+                if ((i & 63) == 0) {
+                    final int cxB = (int) Math.floor(px * 0.0625);
+                    final int czB = (int) Math.floor(pz * 0.0625);
+                    final int rB = ((cxB >> RG_SHIFT) & 1)
+                            | (((czB >> RG_SHIFT) & 1) << 1);
+                    if (rB != r0) racc[17]++;
+                }
             }
             final int eid = ids[p];
             final byte ty = tys[p];

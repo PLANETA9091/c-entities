@@ -72,6 +72,10 @@ on:
         description: "true = the b95 ACTIVATION QUERY SERVE arms on BOTH legs: CE_ACTQ=1 via the EXTRA_ENV slot (the re-priced R5-deep: 89% of the mirror leaf 5.43% = the paper activation's per-player getEntities(null, maxBB, lambda-TRUE) — javap 26.3 lambda$activateEntities$0: iconst_1; ireturn = THE CONSTANT-TRUE PREDICATE — a PURE BOX QUERY ~4.4k candidates/tick; the native serve = the shared index query (EVERY entity) + the exact f64 trim on the probe-stamped scan-time boxes (the L119 pattern; the activation phase runs at the tick HEAD — the stored boxes ARE the view the vanilla scan reads) + the Java-side removal hygiene (the ARENA full-id resolve + the RM_BIT belt) + the predicate applied per resolved ref (the exact lambda call sequence); the serve BYPASSES THE ROUTER ENTIRELY (the b94 lesson: no EMA sample shift); the overflow refuses — the vanilla body serves); false = CE_ACTQ=0 = the exact pre-b95 shape (aq=0/0/0/off). THE B95 VERDICT: OTBROSHENO PO CHISLAM — the consult 50508622096 (the invokeExact fix tree b25086f7): GATE PASS off 771.89 / on 121.18 / ratio 0.157 OUT OF BAND = +39 ms paired vs the b93 proportional ~82 at the comparable regime; the serve LIVE (aq=339/500/2853) but the ROUTER DESTABILIZED AGAIN (fastMs 109->893, bigbox 4/173k->1193/29.4M, cand->73.5k, l109->73k) — THE GENERALIZED LESSON: any change to the getEntities traffic the router samples shifts the per-cell EMA equilibrium and the ON leg pays it; the shape stays consultable (env=1), the shipped default is OFF. Default false — the shipped jar default is inert-by-content"
         required: false
         default: 'false'
+      regionCen:
+        description: "true = the b96 A3-α REGION CENSUS arms on BOTH legs: CE_REGION=1 via the EXTRA_ENV slot (doc 69 §2 A3-α — the behavior-neutral census rides the walk-verdict fork: each phase-A worker reads its own segment rows' LIVE positions, stamps the slot-keyed position mirror RG_PX/RG_PZ (the assignment basis the β/γ/δ rungs read — \"новый регион на следующий тик\", the doc 69 ledger-class), counts the cohorts per region for shifts 2..5 (rgA= the balance table — the shift choice reads it), counts the EDGE cohort (the rows whose region at px±16 differs — the cross-region commit volume A3-δ pays) and twins every 64th row through the independent f64 route (the power-of-two multiply is rounding-free; a mismatch = the plumbing drift = the FATAL class); the workers write only disjoint per-slot words + per-worker accumulators merged at the join — the b93 accumulator shape). false = CE_REGION=0 = the exact pre-b96 shape (rg=0/0/0/0/0/0/off, the census work never runs — the b47/b85 passive-counter license). Default false — the census is opt-in only (the doc 69 harness-first discipline: the census rides the consult flights)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -140,6 +144,7 @@ jobs:
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
           CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'false' }}
           CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'false' }}
+          CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -320,6 +325,13 @@ jobs:
             # BOTH legs. The serve bypasses the router entirely (the b94
             # lesson); the refusals route the exact vanilla-shape path.
             if [ "${CE_ACTQ_INPUT:-false}" = "false" ]; then AQENV="CE_ACTQ=0"; else AQENV="CE_ACTQ=1"; fi
+            # b96 A3-α — THE REGION CENSUS rides the SAME EXTRA_ENV slot
+            # pattern (the b95 precedent): the input pins BOTH directions
+            # on BOTH legs. The census is behavior-neutral (the b47/b85
+            # passive-counter license) — the work never runs without the
+            # arm (CE_REGION unset/0 = the exact pre-b96 shape; the belt
+            # prints rg=.../off with zero counters).
+            if [ "${CE_REGION_INPUT:-false}" = "false" ]; then RGENV="CE_REGION=0"; else RGENV="CE_REGION=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -365,7 +377,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -783,6 +795,31 @@ jobs:
                         [ "$AQNAP" = " aq=0/0/0/off" ] || { echo "FATAL: aq counters dirty with the serve off (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: aq= snapshot missing (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b96 — the region census belt: the rg= snapshot (the
+                  # cohorts at the shipped shift / edges / twin + the
+                  # state). The token carries the LEADING-SPACE anchor (the
+                  # b85 lesson). Armed (regionCen=true): the state MUST be
+                  # ok on the module leg AND the mixed-200k leg MUST show
+                  # the cohorts populated (the fork rides the census — a
+                  # zero total names a dead fork ride) and the twin MUST be
+                  # zero (the FATAL class — /BAD fails the flight via the
+                  # state check). regionCen=false asserts the clean shape
+                  # 0/0/0/0/0/0/off (the exact pre-b96 shape — the counters
+                  # never move without the arm).
+                  RGNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " rg=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|arm|off|BAD)" || true)
+                  case "$RGNAP" in
+                    *"rg="*)
+                      echo "$RGNAP" | grep -q "/BAD" && { echo "FATAL: rg BAD (twin mismatch) (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_REGION_INPUT:-false}" != "false" ]; then
+                        echo "$RGNAP" | grep -q "/ok" || { echo "FATAL: rg state not ok while regionCen=true (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$RGNAP" | grep -qE " rg=0/0/0/0/" && { echo "FATAL: the region census empty on mixed-200k (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$RGNAP" = " rg=0/0/0/0/0/0/off" ] || { echo "FATAL: rg counters dirty with the census off (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: rg= snapshot missing (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must
