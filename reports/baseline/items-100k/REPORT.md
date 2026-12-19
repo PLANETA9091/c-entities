@@ -6,31 +6,31 @@ Server: `26.3-277-1f0289c (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 100000 (items 100000 / stands 0 / zombies 0) (merge shrink: 63007 -> 63007) |
+| entities spawned | 100000 (items 100000 / stands 0 / zombies 0) (merge shrink: 63004 -> 63004) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 95.809 / 112.953 / 180.356 / 258.506 |
-| MSPT mean, ms | 102.550 |
-| TPS estimate (1000/p50) | 10.4 |
-| heap used / max, MB | 2577.4 / 4096.0 |
+| MSPT p50 / p90 / p99 / max, ms | 96.912 / 122.477 / 193.643 / 259.790 |
+| MSPT mean, ms | 104.211 |
+| TPS estimate (1000/p50) | 10.3 |
+| heap used / max, MB | 951.6 / 4096.0 |
 | measured ticks | 1200 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 7.13% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
-| 2 | 6.94% | `java.util.HashMap.getNode(Object) line: 586` |
-| 3 | 5.85% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 4 | 5.50% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1286` |
-| 5 | 3.57% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.flushStep() line: 70` |
-| 6 | 3.31% | `net.minecraft.world.entity.Entity.setOldPos(Vec3) line: 2409` |
-| 7 | 2.58% | `net.minecraft.world.entity.Entity.moonrise$getTrackedEntity() line: 542` |
-| 8 | 1.91% | `net.minecraft.network.syncher.SynchedEntityData.getItem(EntityDataAccessor) line: 49` |
-| 9 | 1.78% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 10 | 1.72% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
-| 11 | 1.64% | `net.minecraft.world.phys.Vec3.add(double, double, double) line: 123` |
-| 12 | 1.54% | `net.minecraft.world.entity.Entity.setSharedFlag(int, boolean) line: 3874` |
-| 13 | 1.36% | `java.util.Arrays.copyOf(Object[], int) line: 3478` |
-| 14 | 1.33% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks() line: 1420` |
-| 15 | 1.25% | `it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap$ValuesCollection.forEach(Consumer) line: 698` |
+| 1 | 9.37% | `java.util.HashMap.getNode(Object) line: 586` |
+| 2 | 7.48% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
+| 3 | 4.84% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 4 | 4.21% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.flushStep() line: 70` |
+| 5 | 3.79% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1288` |
+| 6 | 3.33% | `net.minecraft.network.syncher.SynchedEntityData.getItem(EntityDataAccessor) line: 49` |
+| 7 | 2.61% | `net.minecraft.world.entity.Entity.setOldPos(Vec3) line: 2409` |
+| 8 | 1.66% | `net.minecraft.world.phys.Vec3.add(double, double, double) line: 123` |
+| 9 | 1.66% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
+| 10 | 1.65% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
+| 11 | 1.61% | `net.minecraft.world.entity.Entity.setDeltaMovement(Vec3) line: 5079` |
+| 12 | 1.40% | `net.minecraft.world.entity.Entity.getOnPos(float) line: 1575` |
+| 13 | 1.29% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
+| 14 | 1.13% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 162` |
+| 15 | 1.11% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks() line: 1420` |
 
