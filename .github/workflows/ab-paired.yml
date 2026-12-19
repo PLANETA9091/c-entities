@@ -64,6 +64,10 @@ on:
         description: "true = the b93 PHASE-3 WALK-VERDICT FORK arms on BOTH legs: CE_WFORK=1 via the EXTRA_ENV slot (doc 68 §1a phase B — THE FORK IS REUSED: the SAME RV pool serves TWO bursts per tick — burst 1 the b92 tracker ring, burst 2 the WALK verdict segments; the wvl dense list partitions into contiguous segments — each worker stamps the per-entry verdict byte and runs the PURE row bodies (the quiet fused bumps, the wire/stand checks) inline; the tick thread applies the effectful rows IN WALK ORDER (the despawn tails, the belt clears, the dispatch chains, the mob sight rows, the accepts); the workers read ONLY pass-stable inputs — the quiet route decision IS the prep verdict (no async bit read — the drift class empty); zero shared-counter bumps under the fork (the b92 ping-pong class structurally absent); the worker throw = the FATAL belt class). false = CE_WFORK=0 = the exact pre-b93 walk (wf=0/0/0/0/0/0/off). Default true — the shipped jar default is armed; requires the RV pool (r6core=true) — the reuse story"
         required: false
         default: 'true'
+      pushGate:
+        description: "true = the b94 R5-DEEP PUSH-GATE RE-CALIBRATION pins CE_PUSH_GATE=16 on BOTH legs via the EXTRA_ENV slot (the fresh b91 ON-leg profile named the push query's vanilla-body route as the AABB.intersects 5.02% floor: the density gate at 96 declined the ~77-pushable-row cells at mixed-200k -> the vanilla body -> the mirror route -> the moonrise section scan walked EVERY row of the covered sections at the full AABB-filter floor; at gate 16 the kernel serves those cells from the PUSHABLE-ONLY index (the exact vanilla scan order, the cell sort cache) and the rows==0 cells get the EMPTY-CELL FAST VERDICT — the exact vanilla no-op scan-free (the ADDENDUM-18g empty-roster semantics: numCollisions untouched, the delta unchanged); false = CE_PUSH_GATE=96 = the shipped pre-b94 gate (the addendum-18 break-even constant). Default true — the rung's armed shape"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -130,6 +134,7 @@ jobs:
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
+          CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -299,6 +304,12 @@ jobs:
             # wfork=true with r6core=false keeps the exact serial walk (the
             # pool absent — rvWalkFork returns null, the wf= shape off).
             if [ "${CE_WFORK_INPUT:-true}" = "false" ]; then WENV="CE_WFORK=0"; else WENV="CE_WFORK=1"; fi
+            # b94 R5-deep — THE PUSH-GATE RE-CALIBRATION: the input pins the
+            # gate VALUE on BOTH legs (true = 16, the rung's armed shape;
+            # false = 96 = the shipped pre-b94 addendum-18 constant). The
+            # gate value rides the EXTRA_ENV slot on BOTH legs (the pairing
+            # rule; the OFF leg never loads the module, inert there).
+            if [ "${CE_PUSHGATE_INPUT:-true}" = "false" ]; then PGENV="CE_PUSH_GATE=96"; else PGENV="CE_PUSH_GATE=16"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -344,7 +355,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -723,6 +734,24 @@ jobs:
                         [ "$WFNAP" = " wf=0/0/0/0/0/0/off" ] || { echo "FATAL: wf counters dirty with the fork off (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: wf= snapshot missing (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b94 - the R5-deep push-gate belt: the pg= snapshot
+                  # (the empty-cell fast serves / the density-gate declines
+                  # + the state). The token carries the LEADING-SPACE anchor
+                  # (the b85 lesson). Shape-only (the b35 lesson: assert the
+                  # SHAPE, never the workload — the serve/decline split is
+                  # workload- and gate-value-dependent); /BAD never prints
+                  # (the push belt has no FATAL class — the declines route
+                  # the exact vanilla body by design). The module-armed legs
+                  # assert /ok (PUSH_ON is the shipped system property).
+                  PGNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " pg=[0-9]+/[0-9]+/(ok|off|BAD)" || true)
+                  case "$PGNAP" in
+                    *"pg="*)
+                      echo "$PGNAP" | grep -q "/BAD" && { echo "FATAL: pg BAD (r$r $SC snap=$PGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "$M" = "on" ]; then
+                        echo "$PGNAP" | grep -q "/ok" || { echo "FATAL: pg state not ok on the module leg (r$r $SC snap=$PGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: pg= snapshot missing (r$r $SC snap=$PGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must

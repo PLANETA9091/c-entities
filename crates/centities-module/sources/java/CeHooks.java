@@ -2611,6 +2611,11 @@ public final class CeHooks {
                 + " push=" + pushChecks + "/" + pushNative + "/" + pushMirror
                 + "/" + pushCramming + "/" + pushSelfDelta
                 + "/" + pushPairs + "/" + pushPairMiss
+                // b94 R5-deep: the push-gate belt — the empty-cell fast
+                // serves / the density-gate declines + the gate state. The
+                // LEADING-SPACE anchor (the b85 lesson).
+                + " pg=" + pushEmptyServes + "/" + pushGateDeclines
+                + (PUSH_ON && cplugReady ? "/ok" : "/off")
                 + " ord=" + ordSkip + "/" + ordWork
                 + " l106=" + ordStructSkip + "/" + mViewBlew + "/" + (ORD_STRUCT_ON ? 1 : 0)
                 + " tracker=" + trackerChecks + "/" + trackerFast + "/" + trackerVanilla
@@ -6311,6 +6316,7 @@ public final class CeHooks {
     public static int PUSH_DIAG_N = 0;
     // L15b: PLAIN (per push, 25k/tick on mobs-25k) — see the mergeChecks note.
     public static long pushChecks = 0, pushNative = 0, pushMirror = 0,
+            pushGateDeclines = 0, pushEmptyServes = 0,
             pushCramming = 0, pushSelfDelta = 0, pushPairs = 0, pushPairMiss = 0;
     /** ADDENDUM-18: the scan-stage witnesses (set by n_push for BOTH the
      *  served and the declined passes). PUSH_RAW = the raw pre-filter
@@ -6538,9 +6544,15 @@ public final class CeHooks {
                         MH_NCOL.invokeExact((Entity) le, ncolMirror);
                     } catch (Throwable ignore) { /* vanilla counter stays */ }
                 }
+                if (((res >>> 54) & 0x7) == 1) {
+                    pushGateDeclines++; // the b94 density-gate refusal (the vanilla body route)
+                }
                 return false;
             }
             pushNative++;
+            if ((res & (1L << 57)) != 0L) {
+                pushEmptyServes++; // the b94 empty-cell fast verdict (the scan-free no-op serve)
+            }
             int ncolNew = (int) ((res >>> 22) & 0xFFFF_FFFFL);
             int nonPass = (int) ((res >>> 2) & 0xF_FFFFL);
             // self writeback — the same calls the vanilla body would have

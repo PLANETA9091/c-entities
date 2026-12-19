@@ -7948,6 +7948,26 @@ thread_local! {
         std::cell::RefCell::new(pushcore::PushOut::default());
 }
 
+/// b94 R5-DEEP: the density-gate floor. The shipped default is the
+/// addendum-18 constant (96 — the L12-era break-even measurement); the
+/// env pin CE_PUSH_GATE re-calibrates it for the flight (the fresh
+/// profile named the vanilla-body route's section-scan floor: the
+/// covered cells hold ~77 pushable rows at mixed-200k — the kernel's
+/// pushable-only cell walk is the cheaper route well below the old
+/// floor, and the empty-cell fast verdict serves the zero-row cells
+/// scan-free). Values >100_000 are rejected (the belt would never see
+/// the gate).
+fn push_gate_min() -> usize {
+    static G: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *G.get_or_init(|| {
+        std::env::var("CE_PUSH_GATE")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|v| *v <= 100_000)
+            .unwrap_or(pushcore::GATE_MIN)
+    })
+}
+
 /// Compute one `LivingEntity.pushEntities()` natively. Returns the packed
 /// verdict (bit0 ok, bit1 cramming, bits 2..21 non-passenger hits,
 /// bits 22..53 numCollisions); the full post-tick delta is written into the
@@ -8000,17 +8020,22 @@ pub extern "system" fn n_push(
                 self_player != 0,
                 max_ec,
                 cramming,
-                pushcore::GATE_MIN,
+                push_gate_min(),
                 cur_tick as u64,
                 real_ncol,
                 diag != 0,
                 &mut o,
             );
             if o.ok {
+                // b94: bit 57 = the EMPTY-CELL fast verdict (the zero
+                // pushable-row serve — the exact vanilla no-op; the Java
+                // belt counts it).
+                let empty_bit = if o.empty { 1i64 << 57 } else { 0i64 };
                 (1i64)
                     | ((o.cramming as i64) << 1)
                     | (((o.non_passengers.max(0) as i64) & 0xF_FFFF) << 2)
                     | (((o.ncol.max(0) as i64) & 0xFFFF_FFFF) << 22)
+                    | empty_bit
             } else {
                 // ADDENDUM-18: the decline reason (1=density gate,
                 // 2=crammed route) rides bits 54..56 so the KPX line can

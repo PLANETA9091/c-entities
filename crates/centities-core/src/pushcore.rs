@@ -352,7 +352,25 @@ pub fn push_tick(
     // and the density-gate rows, packed back by n_push for the KPX lines.
     out.raw = 0;
     out.drows = rows as u32;
-    if rows < gate_min {
+    // b94 R5-DEEP — THE EMPTY-CELL FAST VERDICT. Zero pushable rows in the
+    // covered cells ⟹ the vanilla body's roster is provably EMPTY (the
+    // predicate rejects every non-pushable row — the items/stands the
+    // section scan would still walk at the full section floor are exactly
+    // the rows the pushable-only index does NOT hold). The exact vanilla
+    // outcome is the no-op: the roster empty ⟹ the counter body gated off
+    // (ADDENDUM-18g: numCollisions UNTOUCHED — the writeback carries the
+    // UNCHANGED real field), the delta unchanged (the writeback carries
+    // the mirror's own values — the L42 probe rebase idempotent), ok=true.
+    // The sort-cache checks + the cell queries die with the scan; the tail
+    // below runs identically over zero records. THE EXACTNESS CHAIN: the
+    // index's pushable view is the flight-graded L12 mirror (the flags
+    // refresh per box/add event), the covered-cell census is the SAME
+    // arithmetic the density gate has used since addendum-18, and the
+    // cell extent (box ± max_half_span + MARGIN) covers the vanilla
+    // section walk's box (the margin is the f32-prefilter slack).
+    let empty_fast = rows == 0;
+    out.empty = empty_fast;
+    if rows < gate_min && !empty_fast {
         out.reason = 1; // the density gate declined — the KPX line names it
         return; // out.ok stays false -> the caller routes vanilla
     }
@@ -440,7 +458,12 @@ pub fn push_tick(
     recs.clear();
 
     let mut crammed = false;
+    // b94: the empty-cell fast verdict skips the whole scan (the detect
+    // walk, the sort-cache checks, the cell queries) — the records stay
+    // empty and the apply pass + the tail run the exact zero-candidate
+    // semantics (ADDENDUM-18g) below.
     'detect: {
+        if !empty_fast {
         for cz in cz0..=cz1 {
             for cx in cx0..=cx1 {
                 let key = crate::cell_key_pub(world, cx, cz);
@@ -570,6 +593,7 @@ pub fn push_tick(
                 }
             }
         }
+        } // if !empty_fast (the b94 empty-cell skip)
     }
     let scan_raw = out.raw;
     pc.replay = recs;
@@ -816,6 +840,12 @@ pub struct PushOut {
     pub dx: f64,
     pub dy: f64,
     pub dz: f64,
+    /// b94 R5-deep: the EMPTY-CELL fast verdict — zero pushable rows in
+    /// the covered cells (the density-gate census already ran); the kernel
+    /// served the exact vanilla no-op (the empty roster: numCollisions
+    /// untouched per ADDENDUM-18g, the delta unchanged) without walking
+    /// the sort caches or the cell queries. The Java belt counts it.
+    pub empty: bool,
     /// the delta change contributed this call (diagnostics)
     pub ddx: f64,
     pub ddy: f64,
