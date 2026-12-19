@@ -4361,11 +4361,14 @@ public final class CeHooks {
     // the exact pre-b98 machinery for a 128-sample window and re-freezes
     // (the b95 destabilization class is structurally absent: the route
     // CANNOT re-balance under a traffic change, it can only thaw on the
-    // measured refuse evidence). Kill switch CE_RFREEZE unset/0 = the
-    // exact pre-b98 router (the shipped default until the verdict — the
-    // b92-phase-1/b94/b95/b97-consult opt-in precedent).
+    // measured refuse evidence). THE B98 VERDICT: KEPT — the consult-2
+    // (50549401203) rf=3/0/0/5408/ok, the frozen routes = the hysteresis's
+    // own steady-state decisions, the own effect = noise ±4-6 (by
+    // construction), the product = the stability (the b95 destabilization
+    // class structurally absent) — the shipped default ARMED per the
+    // b85-b91 convention (CE_RFREEZE=0 = the exact pre-b98 router).
     public static final boolean CE_RFREEZE =
-            "1".equals(System.getenv("CE_RFREEZE"));
+            !"0".equals(System.getenv("CE_RFREEZE"));
     private static final byte[] RF_ROUTE = new byte[GWORLDS * GBUCKETS];
     private static final long[] RF_REFUSES = new long[GWORLDS * GBUCKETS];
     private static final long[] RF_FASTQ = new long[GWORLDS * GBUCKETS];
