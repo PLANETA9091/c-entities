@@ -21108,9 +21108,12 @@ public final class CeHooks {
     // totals; the FATAL classes sit outside the fork surface); the
     // walk-level counters (ttlFuse/ttlExit/ttlFill) ride the per-worker
     // accumulators merged at the drain.
-    // GATES: CE_R6CORE=0 = the exact pre-b92 shape (the kill switch; the
-    // shipped default is ARMED per the b85-b91 convention). CE_R6CORE_N
-    // pins the worker count (2..4, default 3 — the CE_TPAR=3 precedent).
+    // GATES: CE_R6CORE=1 = the fork armed; unset/0 = the exact pre-b92
+    // shape. THE SHIPPED DEFAULT IS INERT-BY-CONTENT (the b92 verdict:
+    // the paired read +3-5 ms — the two-flight record in targets 1c; the
+    // b82a/b81c precedent — the rejected rung ships default-OFF, the
+    // flight-graded opt-in stays consultable). CE_R6CORE_N pins the
+    // worker count (2..4, default 3 — the CE_TPAR=3 precedent).
     // The fork rides ONLY the qm walk (the b89b live-slot list — the
     // goal-scale shape); the bitmap/raw fallback walks keep the exact
     // serial route. The floor RV_MIN=8192 keeps the parity-scale legs
@@ -21119,7 +21122,7 @@ public final class CeHooks {
     // Belt: r6=enq/skip/applied/err + ok/BAD/off, FATAL on err.
     // ==================================================================
     public static final boolean CE_R6CORE =
-            !"0".equals(System.getenv("CE_R6CORE"));
+            "1".equals(System.getenv("CE_R6CORE"));
     public static final int RV_N;
     public static final int RV_MIN = 8192;
     private static final Object RV_LOCK = new Object();
@@ -21156,6 +21159,9 @@ public final class CeHooks {
             // the default stands
         }
         RV_N = CE_R6CORE ? n : 0;
+        // (CE_R6CORE: "1" arms; unset/0 = the exact pre-b92 shape — the
+        // b92 verdict ships the fork inert-by-content, the consultable
+        // opt-in rides the input.)
     }
 
     private static void rvEnsure() {

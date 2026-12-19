@@ -11846,3 +11846,65 @@ THE FIX (d6dd8615): the walk pins BOTH SM_CUR_SID and SM_CUR_ENT (=ar[sid], the 
 THE CONSULT-2 (50394314995, the profile flight jfr=true — the consult flight died on the Maven-Central 429 flake, the infra class): GATE PASS off 775.91 / on-mean 103.57 / ratio 0.133 — IN THE ERA BAND; the era-proportional at this off-regime ≈ 104.2 → the paired read −0.6 = NEUTRAL in the belt noise; p50 92.78 vs the proportional 93.5. THE PROFILE CONFIRMS THE TARGETED SITES DIED: entId GONE from the top-60 (was 4.04%), getDouble 4.98→0.37, updatePlayerSkip-frames 1.64%, the Unsafe pool 16.3→11.1. THE BELT: sm=15911456/2024315/0/ok — the serve LIVE at an 88.6% hit rate, bad=0. THE VERDICT: KEPT (in-band, the mechanism correct, parity 12/12 GREEN 50394307565) — the honest net ≈ 0 (the cache's own cost — the posRef hop + the mover fills + the arrays — ate the −4-6 expectation). The rung's instrument recorded; the tracker-position reads are DEAD as a class.
 
 THE RE-RANK (the fresh full-flight top): Unsafe.getObject 6.23 (the serve pool's te→e hops + the other ref serves), newTrackerTick$ self 5.97, AABB 5.02 (R5-deep), itemTickFlush 4.76, tickListForEach 4.48 (the walk residue — the N2I/i0 items), trackerDispatch 1.71. THE QUEUE: the serve-pool squeeze (micro) → N2I/i0-c → R5-deep AABB → A2 R6-core (doc 68) → A3 multi-session → the tail T1-T4. THE 20-TPS BAR: p50 92.78 (taxed) → 50 = 1.86x.
+
+## addendum 128 — THE B92 FLIGHT: A2 R6-CORE PHASE-1, THE VERDICT FORK — REJECTED BY THE PAIRED NUMBER (2026-12-19, the many-steps directive in force)
+
+THE SESSION OPENED at the re-ranked top of the queue (the serve-pool squeeze) — the census moved the
+session to the STRUCTURAL rung instead: the one-thread micro-rungs (the te-pin ~0.3-0.5 ms, the
+stand-arm slimming ~0.4, the getByte pool) are all noise-level vs the era band ±5 ms; the honest
+math pins the single-thread end at ~85-88 (b91 landed ~87-89 clean — AT the floor). THE A2 R6-CORE
+phase-1 (doc 68 §1a) implemented in ONE session step:
+
+THE VERDICT FORK: the qm walk's post-bitmap rows (the cached-path/te-resolve/fast-exit/fast-path
+cluster — ~34k rows/tick at mixed-200k) enqueue to 3 RV workers (the TPAR pool pattern: the ring
+buffers, park/unpark, the drain join, the abort reset); the worker transcribes the walk's OWN chain
+verbatim (the same arm functions, the same order — the L15b purity license covers the reads, the
+per-entity/per-slot disjoint writes ride the cohort theorem: the verdict = f(pass snapshot) for ANY
+interleaving; the b91 freshness license pins the fields for the whole pass — the tick thread is
+parked between the release and the join); the APPLY rows (the ring carries te+chunk) run the
+dispatch tails (the SM pins + moonrise$tick + sendChanges + the L70 recapture) IN RING ORDER on the
+tick thread AFTER the join, INSIDE the SM_PASS_ARM window (the serve machine works for the forked
+rows). THE B81C STORM IS STRUCTURALLY IMPOSSIBLE: no AsyncCatcher-guarded method runs on a worker —
+the mutations never leave the tick thread. The fork rides the qm walk ONLY (the goal-scale shape);
+the floor RV_MIN=8192 keeps the 20k-items parity leg exercising the fork; the worker throw = the
+FATAL belt class; the walk-level counters ride per-worker accumulators merged at the drain (the
+arm-level counters racy-under-fork — informational, documented).
+
+THE BATTERY: javac EXIT 0 (twice — pre/post the default flip); permethod 5 ADDED
+(rvEnsure/rvEnq/rvWorkerLoop/rvDrainApply/lambda) / 0 REMOVED / 3 CHANGED accounted; the belt sims
+b92 9/9 (the NEW matrix incl. the sm=/r6= token-collision case — the b85 lesson) + b91 9/9 + b90 +
+b89 20/0 + b85 6+6 + b84 12/0 + b81 10/0; YAML parse OK.
+
+THE FLIGHTS (the tree aaff40fb, the full stack + r6core, mixed-200k):
+- CONSULT-1 (50469592452, jfr=false): GATE PASS off 615.76 / on 95.67 / ratio 0.155. The off regime
+  = the BEST of the era (the band 646-897) — the extrapolation unreliable: the proportional on
+  90.9-93.3 (the slope 0.0792 / the scaling) → +2.4..+4.8.
+- CONSULT-2 (50470893781, jfr=true): GATE PASS off 732.00 / on 105.81 / ratio 0.145. THE DECISIVE
+  CROSS-INSTRUMENT: the b90 window-profile flight (the era tree, jfr=true) read off 735.34 / on
+  100.96 / ratio 0.137 at THE SAME off-regime (732≈735) → **+4.85 ms paired regression at the
+  identical regime**. The ratios 0.145-0.155 sit outside the era band 0.127-0.137.
+- PARITY 12/12 GREEN (50469590801, the push-trigger parity ALSO fired at the same SHA — the double
+  confirmation; the push filter works again): the output exactness held on BOTH flights, including
+  the 20k-items leg the fork exercised.
+- THE FORK IS LIVE AND CORRECT: r6=27271742/509801/26761941/0/ok (enq ~34k/tick, err=0, **98.1%
+  APPLY** — the verdict reads parallelized, the skips penny-small: the arms almost always bow to
+  the dispatch at the goal-scale workload).
+
+THE VERDICT: **ОТБРОШЕНО ПО ЧИСЛАМ** (the b82a/b81c precedents) — the paired regression +2.4..+4.85
+ms. THE PROBABLE MECHANISM: (a) the arms' shared-counter cache-line ping-pong across the cores
+(34k rows/pass × ~3-4 bumps of the ttlDecl*/ttlFuseChecks lines — the four cores invalidate each
+other per bump); (b) the join poll 200µs slices; (c) the ring bookkeeping 34k × (enq + apply);
+(d) the APPLY rows' double fetch (the worker warms, the tick thread re-reads). The kill switch:
+CE_R6CORE=1 arms; unset/0 = the exact pre-b92 shape — **THE SHIPPED DEFAULT IS INERT-BY-CONTENT**
+(the fix commit; the b82a/b81c precedent — the rejected rung ships default-OFF, the flight-graded
+opt-in stays consultable).
+
+THE QUEUE RE-RANK (the honest math after the b92 number): the Java-side parallelism over this Paper
+build measured a REGRESSION twice now (the b81c storm 1.5× vanilla, the b92 ping-pong +4.85) — the
+verdict-fork shape's ceiling (the per-worker counter shims) is −1-3 ms at best; the REAL ladder to
+the 20-TPS bar: **A3 multi-session** (the region shards over the moonrise regionization — the
+write-sets disjoint, the commit phase serial) + **the NATIVE updatePlayer mutation path** (the b81c
+license — the seenBy add/remove + the pairing served natively, the AsyncCatcher guards bypassed BY
+NOT CALLING the guarded Java methods) — doc 68 §2/§1c stands; the one-thread residue
+(R5-deep AABB 5.02, the serve scatter ~7.4, the walk residue) prices -8-12 ms combined — the
+bridge rungs while A3 designs. THE 20-TPS BAR: p50 92.78 (taxed) / ~87-89 (clean) → 50 = the ~1.8x.
