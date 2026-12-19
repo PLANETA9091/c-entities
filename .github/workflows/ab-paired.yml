@@ -56,6 +56,10 @@ on:
         description: "true = the b91 tracker serve-mirror ships its default armed shape on BOTH legs: CE_SMIRROR=1 via the EXTRA_ENV slot (the native tracker batch captures the decided live slots' x/z into the slot-keyed mirror on the rayon pool — the SAME pass stamps the fresh bitmap — and the updatePlayerSkip entity-side read serves the mirror instead of chasing the entity's position Vec3 COLD per call (~44.5k calls/tick at mixed-200k, the f148 window's getDouble 78% share of the site); the serve gates: the qm-walk pass context + the full-id ARENA belt + the per-slot fresh bit; a failed capture leaves the bit unset — the exact live shape serves); false = CE_SMIRROR=0 = the exact pre-b91 shape (sm=0/0/0/off/w0). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
+      r6core:
+        description: "true = the b92 A2 R6-core phase-1 tracker VERDICT fork arms on BOTH legs: CE_R6CORE unset (armed) via the EXTRA_ENV slot (doc 68 §1a phase A: the qm walk's post-bitmap rows — the cached-path/te-resolve/fast-exit/fast-path cluster, PURE reads + per-slot disjoint writes — drain to 3 workers (CE_R6CORE_N pins 2..4); the tick thread applies the dispatch tails (the SM pins + moonrise$tick + sendChanges + the L70 recapture) IN RING ORDER post-join; the mutations never leave the tick thread — the b81c replay storm is structurally impossible: no AsyncCatcher-guarded method runs on a worker; the worker chain is the walk's own arm chain verbatim, the cohort theorem: the verdict = f(pass snapshot) for ANY interleaving; the fork rides the qm walk only, floor 8192 — the 20k-items parity leg still exercises it); false = CE_R6CORE=0 = the exact pre-b92 serial shape (r6=0/0/0/off). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -120,6 +124,7 @@ jobs:
           CE_TPAR_INPUT: ${{ github.event.inputs.tpar || 'false' }}
           CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
+          CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -275,6 +280,11 @@ jobs:
             # the EXTRA_ENV slot on BOTH legs (the pairing rule; the OFF leg
             # never loads the module, inert there).
             if [ "${CE_SMIRROR_INPUT:-true}" = "false" ]; then SMENV="CE_SMIRROR=0"; else SMENV="CE_SMIRROR=1"; fi
+            # b92 - the A2 R6-core phase-1 tracker verdict fork: the shipped
+            # jar default ARMS (CE_R6CORE unset = armed); the input pins
+            # BOTH directions via the EXTRA_ENV slot on BOTH legs (the
+            # pairing rule; the OFF leg never loads the module, inert there).
+            if [ "${CE_R6CORE_INPUT:-true}" = "false" ]; then R6ENV="CE_R6CORE=0"; else R6ENV=""; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -320,7 +330,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -653,6 +663,29 @@ jobs:
                     SMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sm=[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)/w[0-9]+" || true)
                     [ "$SMNAP" = " sm=0/0/0/off/w0" ] || { echo "FATAL: sm counters dirty with the mirror off (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
+                  # b92 - the A2 R6-core verdict fork belt: the r6= snapshot
+                  # (enq/skip/applied/err + the state). The token carries
+                  # the LEADING-SPACE anchor. Armed (r6core=true, the
+                  # default): the state MUST be ok (err=0 — a worker throw
+                  # is the FATAL class) and the mixed-200k legs MUST show
+                  # enq>0 (the qm walk's post-bitmap rows ride the fork — a
+                  # zero names a dead fork: the arm never fired, the floor
+                  # swallowed the list, or the drain never ran). The opt-out
+                  # (r6core=false) asserts the clean shape 0/0/0/off.
+                  R6NAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " r6=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
+                  case "$R6NAP" in
+                    *"r6="*)
+                      if [ "${CE_R6CORE_INPUT:-true}" != "false" ]; then
+                        echo "$R6NAP" | grep -q "/BAD" && { echo "FATAL: r6 err>0 - the verdict fork took a worker throw (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        echo "$R6NAP" | grep -q "/ok" || { echo "FATAL: r6 state not ok while r6core=true (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$R6NAP" | grep -qE "r6=[1-9][0-9]*/" || { echo "FATAL: the r6 fork empty on mixed-200k (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$R6NAP" = " r6=0/0/0/0/off" ] || { echo "FATAL: r6 counters dirty with the fork off (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: r6= snapshot missing (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must
                   # exist and parse on EVERY ON leg. The counter is passive

@@ -2672,6 +2672,12 @@ public final class CeHooks {
                 // the b81c fallback — fine by design); BAD = a REAL worker
                 // chain throw or a mid-walk abort drop — either must FAIL
                 // the flight, the rinf= lesson)
+                // b92: the verdict fork belt — enq/skip/applied/err. The
+                // armed shape asserts enq>0 on the goal-scale leg (the qm
+                // walk's post-bitmap rows ride the fork); err=0 is the
+                // FATAL class (a worker throw = the honest witness).
+                + " r6=" + rvEnqTotal + "/" + rvSkip + "/" + rvApplied + "/" + rvErr
+                + (rvErr > 0 ? "/BAD" : (RV_N > 0 ? "/ok" : "/off"))
                 + " tpar=" + tpEnq + "/" + tpRan + "/" + tpReplay + "/" + tpDrop
                 + "/" + tpErr
                 + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
@@ -21072,6 +21078,387 @@ public final class CeHooks {
         tparEnqCount = 0;
     }
 
+    // ==================================================================
+    // b92 — A2 R6-CORE PHASE-1: THE TRACKER VERDICT FORK (the qm walk).
+    // doc 68 §1a, phase A only: the per-row VERDICT computation — the
+    // cached-path / te-resolve / fast-exit / fast-path cluster (PURE reads
+    // + per-slot/per-entity DISJOINT writes) — drains to the RV workers;
+    // the tick thread applies the dispatch tails (the SM pins +
+    // moonrise$tick + sendChanges + the L70 recapture) for the APPLY rows
+    // IN RING ORDER after the join. THE B81C STORM IS STRUCTURALLY
+    // IMPOSSIBLE: no AsyncCatcher-guarded method (updatePlayer/removePlayer)
+    // runs on a worker — the workers only run the verdict arms (the L15b
+    // purity license: every read is pure; the writes are per-entity
+    // disjoint — the SIT 2-write shape, the syncVelocity consumption, the
+    // tickCount RMW) — the cohort theorem: the verdict = f(pass snapshot)
+    // for ANY interleaving. The fields are final for the pass (the b91
+    // freshness license: the tracker phase moves no entity; the tick
+    // thread is parked between the release and the join — no concurrent
+    // mutation).
+    // EXACTNESS: the worker transcribes the walk's own chain verbatim
+    // (the SAME arm functions, the SAME order); an APPLY row's declines
+    // re-derive identically post-join (stable fields), so the apply runs
+    // the dispatch ONLY (the te/chunk ride the ring — the same objects
+    // the live reads return). The dispatch chains never leave the tick
+    // thread (PHASE B serial — the mutations, the pairing, the packets).
+    // THE WORKER THROW = the FATAL belt class (the honest witness; the
+    // exact pre-b92 shape aborts the pass on the same throw — both are
+    // flight-failing paths; the happy path is bit-exact). The arm-level
+    // counters (ttlDecl*/ttlFuseChecks) are racy-under-fork (informational
+    // totals; the FATAL classes sit outside the fork surface); the
+    // walk-level counters (ttlFuse/ttlExit/ttlFill) ride the per-worker
+    // accumulators merged at the drain.
+    // GATES: CE_R6CORE=0 = the exact pre-b92 shape (the kill switch; the
+    // shipped default is ARMED per the b85-b91 convention). CE_R6CORE_N
+    // pins the worker count (2..4, default 3 — the CE_TPAR=3 precedent).
+    // The fork rides ONLY the qm walk (the b89b live-slot list — the
+    // goal-scale shape); the bitmap/raw fallback walks keep the exact
+    // serial route. The floor RV_MIN=8192 keeps the parity-scale legs
+    // honest while the 20k-items parity leg still exercises the fork
+    // (the output-exactness gate at the small scale).
+    // Belt: r6=enq/skip/applied/err + ok/BAD/off, FATAL on err.
+    // ==================================================================
+    public static final boolean CE_R6CORE =
+            !"0".equals(System.getenv("CE_R6CORE"));
+    public static final int RV_N;
+    public static final int RV_MIN = 8192;
+    private static final Object RV_LOCK = new Object();
+    private static int[][] RV_SID;          // per worker: the enqueued slots
+    private static Object[][] RV_EN;        // per worker: the entities
+    private static Object[][] RV_TE;        // per worker: the resolved te (APPLY rows)
+    private static Object[][] RV_CH;        // per worker: the chunk (APPLY rows)
+    private static byte[][] RV_VER;         // per worker: 0=SKIP 1=APPLY 2=RETRY
+    private static int[] RV_CNT;            // per worker: the current pass count
+    private static long[] RV_FUSE_L;        // per worker: ttlFuse accumulator
+    private static long[] RV_EXIT_L;        // per worker: ttlExit accumulator
+    private static long[] RV_FILL_L;        // per worker: ttlFill accumulator
+    private static Thread[] RV_W;
+    private static Thread RV_TICK_THREAD;
+    private static java.util.concurrent.atomic.AtomicInteger RV_DONE;
+    private static volatile Throwable RV_WORKER_ERR;
+    private static volatile boolean RV_SHUTDOWN;
+    private static volatile boolean RV_TM;  // the pass's tmTick (the cached-path arg)
+    private static int rvEnqCount;          // the current pass enqueue total
+    public static long rvEnqTotal = 0, rvSkip = 0, rvApplied = 0, rvErr = 0;
+    public static volatile String rvErrText = "";
+
+    public static final int RV_SKIP = 0, RV_APPLY = 1, RV_RETRY = 2;
+
+    static {
+        int n = 3;
+        try {
+            String s = System.getenv("CE_R6CORE_N");
+            if (s != null) {
+                int v = Integer.parseInt(s.trim());
+                if (v >= 2 && v <= 4) n = v;
+            }
+        } catch (Throwable t) {
+            // the default stands
+        }
+        RV_N = CE_R6CORE ? n : 0;
+    }
+
+    private static void rvEnsure() {
+        if (RV_SID != null) return;
+        synchronized (RV_LOCK) {
+            if (RV_SID != null) return;
+            int n = RV_N;
+            if (n <= 0) return;
+            int[][] sids = new int[n][];
+            Object[][] ens = new Object[n][];
+            Object[][] tes = new Object[n][];
+            Object[][] chs = new Object[n][];
+            byte[][] vers = new byte[n][];
+            int[] cnts = new int[n];
+            long[] fus = new long[n];
+            long[] exs = new long[n];
+            long[] fis = new long[n];
+            Thread[] ws = new Thread[n];
+            RV_DONE = new java.util.concurrent.atomic.AtomicInteger(0);
+            RV_TICK_THREAD = Thread.currentThread();
+            for (int w = 0; w < n; w++) {
+                final int ww = w;
+                final int cap = 65536;
+                sids[w] = new int[cap];
+                ens[w] = new Object[cap];
+                tes[w] = new Object[cap];
+                chs[w] = new Object[cap];
+                vers[w] = new byte[cap];
+                ws[w] = new Thread(() -> rvWorkerLoop(ww), "ce-r6-w" + w);
+                ws[w].setDaemon(true);
+                ws[w].start();
+            }
+            RV_SID = sids; RV_EN = ens; RV_TE = tes; RV_CH = chs;
+            RV_VER = vers; RV_CNT = cnts;
+            RV_FUSE_L = fus; RV_EXIT_L = exs; RV_FILL_L = fis;
+            RV_W = ws;
+        }
+    }
+
+    /** The walk's enqueue (tick thread, the qm walk only): the row's
+     *  verdict work moves to the drain; the walk's serial residue for
+     *  the row is ZERO (the bitmap arms already ran inline). */
+    private static void rvEnq(int sid, Entity ent) {
+        rvEnsure();
+        int w = rvEnqCount % RV_N;
+        int i = RV_CNT[w];
+        if (i + 1 > RV_SID[w].length) {
+            int nc = RV_SID[w].length * 2;
+            int[] ns = new int[nc];
+            System.arraycopy(RV_SID[w], 0, ns, 0, RV_SID[w].length);
+            RV_SID[w] = ns;
+            Object[] ne = new Object[nc];
+            System.arraycopy(RV_EN[w], 0, ne, 0, RV_EN[w].length);
+            RV_EN[w] = ne;
+            Object[] nt = new Object[nc];
+            System.arraycopy(RV_TE[w], 0, nt, 0, RV_TE[w].length);
+            RV_TE[w] = nt;
+            Object[] nh = new Object[nc];
+            System.arraycopy(RV_CH[w], 0, nh, 0, RV_CH[w].length);
+            RV_CH[w] = nh;
+            byte[] nv = new byte[nc];
+            System.arraycopy(RV_VER[w], 0, nv, 0, RV_VER[w].length);
+            RV_VER[w] = nv;
+        }
+        RV_SID[w][i] = sid;
+        RV_EN[w][i] = ent;
+        RV_VER[w][i] = RV_SKIP; // the default; the worker stamps the truth
+        RV_CNT[w] = i + 1;
+        rvEnqCount++;
+    }
+
+    /** The worker's verdict chain — the qm walk's own chain verbatim
+     *  (21511-21648 semantics): the cached path, the B25 te hoist + the
+     *  hop, the fast exit, the chunk read, the fast path + the warm skip
+     *  or the fill. Every arm call is the SAME function the serial shape
+     *  calls; every write is per-slot/per-entity disjoint. An APPLY row
+     *  carries the resolved te + chunk on the ring. */
+    private static void rvWorkerLoop(int w) {
+        while (!RV_SHUTDOWN) {
+            java.util.concurrent.locks.LockSupport.park();
+            if (RV_SHUTDOWN) return;
+            int[] sids = RV_SID[w];
+            Object[] ens = RV_EN[w];
+            Object[] tes = RV_TE[w];
+            Object[] chs = RV_CH[w];
+            byte[] vs = RV_VER[w];
+            int n = RV_CNT[w];
+            for (int i = 0; i < n; i++) {
+                try {
+                    int sid = sids[i];
+                    net.minecraft.world.entity.Entity ent =
+                            (net.minecraft.world.entity.Entity) ens[i];
+                    // the cached path (the exact arm; ttlFuse rides the
+                    // per-worker accumulator — the walk's 21512 bump).
+                    if (ttlCachedPath(ent, sid, RV_TM)) {
+                        RV_FUSE_L[w]++;
+                        continue; // SKIP
+                    }
+                    // the B25 te hoist + the hop (21525-21539 verbatim).
+                    Object te = null;
+                    Object[] rffH = TT_REF;
+                    long[] flfH = TT_FLAT;
+                    if (flfH != null && rffH != null
+                            && flfH[sid * 2] != 0
+                            && rffH[sid * 5 + 2] == ent) {
+                        te = rffH[sid * 5];
+                    }
+                    if (te == null) {
+                        te = (O_ENT_TRACKED >= 0 && U != null)
+                                ? (PP_ENT_TRACKED != null
+                                        ? PP_ENT_TRACKED.get(ent)
+                                        : U.getObject(ent, O_ENT_TRACKED))
+                                : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
+                                        .moonrise$getTrackedEntity();
+                    }
+                    if (te == null) continue;     // vanilla bc 46-51 — SKIP
+                    // the fast exit (21543 verbatim).
+                    if (trackerFastExit(ent, te)) {
+                        RV_EXIT_L[w]++;
+                        continue; // SKIP
+                    }
+                    // the chunk read (21547 verbatim).
+                    Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                            .moonrise$getChunkData().nearbyPlayers;
+                    // the fast path (21549 verbatim).
+                    if (ttlFastPath(ent, te, chunk)) {
+                        RV_FUSE_L[w]++;
+                        // the warm skip or the fill (21564-21646 verbatim).
+                        Object[] rff0 = TT_REF;
+                        long[] flf0 = TT_FLAT;
+                        if (rff0 != null && flf0 != null
+                                && flf0[sid * 2] != 0
+                                && rff0[sid * 5 + 2] == ent) {
+                            flf0[sid * 2 + 1] = U.getInt(rff0[sid * 5 + 1],
+                                    O_SE_TICKCOUNT);
+                            continue; // SKIP
+                        }
+                        try { // fill: cache the structural verdicts + refs
+                            net.minecraft.server.level.ServerEntity se0 =
+                                    (net.minecraft.server.level.ServerEntity) U.getObject(te, O_TE_SE);
+                            Object interp = O_SE_INTERP > 0
+                                    ? U.getObject(se0, O_SE_INTERP) : null;
+                            Object[] rff = TT_REF;
+                            long[] flf = TT_FLAT;
+                            int ob = sid * 5;
+                            rff[ob] = te;
+                            rff[ob + 1] = se0;
+                            rff[ob + 2] = ent;
+                            // L70: the mirror stamp (the post-RMW truth).
+                            flf[sid * 2 + 1] = U.getInt(se0, O_SE_TICKCOUNT);
+                            final boolean ubs = ubsEmpty(ent);
+                            flf[sid * 2] = TT_OK
+                                    | (ubs ? TT_UBS : 0);
+                            if (interp instanceof
+                                            net.minecraft.world.entity
+                                                    .SteppedInterpolationTracker
+                                    && O_SIT_STEPS >= 0 && O_SIT_DELTA >= 0
+                                    && O_SIT_TICKS >= 0 && O_ENT_SYNC_POS >= 0) {
+                                rff[ob + 3] = interp;
+                                Object steps0 = U.getObject(interp, O_SIT_STEPS);
+                                rff[ob + 4] = steps0;
+                                final boolean sital0 =
+                                        steps0 instanceof java.util.ArrayList;
+                                final boolean sitn0 = sital0
+                                        && SIT_MIRROR_SCHEME == 1
+                                        && SITN_ARR != null
+                                        && O_SIT_ENT >= 0
+                                        && O_ARR_SIZE >= 0 && U != null;
+                                final int sitSize0 = sitn0
+                                        ? U.getInt(steps0, O_ARR_SIZE) : 0;
+                                if (sitn0) {
+                                    SITN_ARR[sid] = sitSize0;
+                                }
+                                flf[sid * 2] = TT_OK | TT_SIT
+                                        | (sital0 ? TT_SITAL : 0L)
+                                        | (sitn0 ? TT_SITN : 0L)
+                                        | (sitSize0 != 0 ? TT_SITLIVE : 0L)
+                                        | (ubs ? TT_UBS : 0);
+                            }
+                            RV_FILL_L[w]++;
+                        } catch (Throwable fillFail) {
+                            TT_REF[sid * 5] = null;
+                        }
+                        continue; // SKIP
+                    }
+                    // APPLY: the ring carries the resolved te + chunk; the
+                    // tick thread runs the dispatch tail post-join.
+                    tes[i] = te;
+                    chs[i] = chunk;
+                    vs[i] = RV_APPLY;
+                } catch (Throwable wt) {
+                    // the FATAL belt class (the honest witness): the exact
+                    // pre-b92 shape aborts the pass on the same throw; the
+                    // fork marks the row RETRY (dropped at the apply) and
+                    // the belt FATALs the flight.
+                    vs[i] = RV_RETRY;
+                    if (RV_WORKER_ERR == null) RV_WORKER_ERR = wt;
+                    if (rvErrText.isEmpty()) {
+                        StackTraceElement[] st = wt.getStackTrace();
+                        StringBuilder sb = new StringBuilder(256);
+                        sb.append(wt.getClass().getName());
+                        String msg = wt.getMessage();
+                        if (msg != null) sb.append("(").append(msg.replace(' ', '_'));
+                        sb.append(":");
+                        for (int k = 0; k < st.length && k < 4; k++) {
+                            sb.append(k == 0 ? " " : "|")
+                                    .append(st[k].getClassName())
+                                    .append('.')
+                                    .append(st[k].getMethodName())
+                                    .append(':')
+                                    .append(st[k].getLineNumber());
+                        }
+                        rvErrText = sb.toString();
+                    }
+                }
+            }
+            if (RV_DONE.incrementAndGet() == RV_W.length
+                    && RV_TICK_THREAD != null) {
+                java.util.concurrent.locks.LockSupport.unpark(RV_TICK_THREAD);
+            }
+        }
+    }
+
+    /** The pass-exit drain + the phase-B apply: release, join, merge the
+     *  counters, then the tick thread runs the APPLY rows' dispatch tails
+     *  IN RING ORDER (the walk order — the slot-order license since b32:
+     *  the per-slot tracker effects are slot-independent) with the SM
+     *  pins armed (the window covers the whole pass — the serve machine
+     *  works for the forked rows). Runs on the tick thread. */
+    private static void rvDrainApply() {
+        if (rvEnqCount == 0) return;
+        int n = RV_N;
+        rvEnqTotal += rvEnqCount;
+        RV_DONE.set(0);
+        RV_WORKER_ERR = null;
+        for (int w = 0; w < n; w++) {
+            java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
+        }
+        while (RV_DONE.get() < n) {
+            java.util.concurrent.locks.LockSupport.parkNanos(
+                    Thread.currentThread(), 200_000L);
+        }
+        long skipDelta = 0, applyDelta = 0;
+        for (int w = 0; w < n; w++) {
+            Object[] tes = RV_TE[w];
+            Object[] chs = RV_CH[w];
+            byte[] vs = RV_VER[w];
+            int[] sids = RV_SID[w];
+            Object[] ens = RV_EN[w];
+            int c = RV_CNT[w];
+            for (int i = 0; i < c; i++) {
+                byte v = vs[i];
+                if (v == RV_APPLY) {
+                    applyDelta++;
+                    // 21657-21681 verbatim: the dispatch tail (the SM pins,
+                    // moonrise$tick, the sendChanges gate, the L70 recapture).
+                    int sid = sids[i];
+                    Object te = tes[i];
+                    Object ent = ens[i];
+                    Object chunk = chs[i];
+                    SM_CUR_SID = sid;
+                    SM_CUR_ENT = ent;
+                    ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                            .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                    // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
+                    // entity's chunk is entity-ticking — NO negation.
+                    if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                            .moonrise$hasPlayers()
+                            || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                    .moonrise$getChunkStatus()
+                                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                .sendChanges();
+                    }
+                    // L70: the decline tick ran the REAL sendChanges (its own
+                    // tickCount++ inside) — re-capture so the mirror never
+                    // forks from the real counter while armed.
+                    long[] flc = TT_FLAT;
+                    Object[] rfc = TT_REF;
+                    if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                        Object se2 = U.getObject(te, O_TE_SE);
+                        if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                            flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                        }
+                    }
+                } else if (v == RV_RETRY) {
+                    rvErr++;
+                } else {
+                    skipDelta++;
+                }
+            }
+            // the per-worker accumulators merge + reset
+            ttlFuse += RV_FUSE_L[w]; RV_FUSE_L[w] = 0;
+            ttlExit += RV_EXIT_L[w]; RV_EXIT_L[w] = 0;
+            ttlFill += RV_FILL_L[w]; RV_FILL_L[w] = 0;
+            RV_CNT[w] = 0;
+        }
+        rvSkip += skipDelta;
+        rvApplied += applyDelta;
+        if (RV_WORKER_ERR != null) rvErr++;
+        rvEnqCount = 0;
+    }
+
     /** Replacement body of ChunkMap.newTrackerTick() — the byte-exact
      *  vanilla loop (javap-anchored) with the L30 fused fast path and the
      *  L63b cached fast path (fill = the L30 probe; hit = the cache). */
@@ -21368,6 +21755,14 @@ public final class CeHooks {
                 final boolean qmArmed = tbLive && CE_QMAP && qmList != null;
                 final int qmSitFloor = tbLive ? TB_OUT[7] : 0;
                 int qmWalkPass = 0;
+                // b92: the verdict fork arm — the qm walk's post-bitmap rows
+                // (the cached-path/te/fast-exit/fast-path cluster) drain to
+                // the RV workers; the dispatch tails apply post-join in
+                // ring order. CE_R6CORE=0 / the TPAR fork armed / the small
+                // list = the exact pre-b92 serial route.
+                final boolean rvGo = RV_N > 0 && TPAR_N == 0
+                        && qmLiveCount >= RV_MIN;
+                if (rvGo) RV_TM = tmTick;
                 // b91: the pass context — the mirror serve fires only while
                 // THIS pass's capture stands (tbLive: a vetoed batch leaves
                 // the previous pass's bits — STALE — the serve must not
@@ -21508,6 +21903,14 @@ public final class CeHooks {
                 }
                 ent = ar[sid];
                 if (ent == null) continue;
+                if (rvGo) {
+                    // b92: the verdict fork — the row's cached-path/te/
+                    // fast-exit/fast-path cluster runs at the drain (the
+                    // workers; the fields are final for the pass); the
+                    // dispatch tail applies post-join IN RING ORDER.
+                    rvEnq(sid, ent);
+                    continue;
+                }
                 if (ttlCachedPath(ent, sid, tmTick)) {
                     ttlFuse++;
                     continue;
@@ -21691,6 +22094,13 @@ public final class CeHooks {
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING));
                 }
                     }
+                if (rvGo) {
+                    // b92: the fork drain + the phase-B apply — the APPLY
+                    // rows' dispatch tails run IN RING ORDER on the tick
+                    // thread, INSIDE the SM_PASS_ARM window (the serve
+                    // machine works for the forked rows).
+                    rvDrainApply();
+                }
                 } else {
                     // the exact pre-b89 shape: the ARENA_NZ block walk
                     // verbatim (every populated slot, the flat loads
@@ -22329,6 +22739,14 @@ public final class CeHooks {
                 tpDrop += tparEnqCount;
                 for (int w = 0; w < TPAR_N; w++) TPAR_CNT[w] = 0;
                 tparEnqCount = 0;
+            }
+            if (RV_SID != null && rvEnqCount > 0) {
+                // b92: the pass aborted mid-walk — the forked rows were
+                // never drained (the serial shape would not have served
+                // them either: they sit after the throwing row). The stale
+                // refs are overwritten at the next pass; the count resets.
+                for (int w = 0; w < RV_N; w++) RV_CNT[w] = 0;
+                rvEnqCount = 0;
             }
             setIterating(cmObj, false);
         }
