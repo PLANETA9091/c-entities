@@ -4370,6 +4370,7 @@ public final class CeHooks {
     private static final long[] RF_REFUSES = new long[GWORLDS * GBUCKETS];
     private static final long[] RF_FASTQ = new long[GWORLDS * GBUCKETS];
     private static final int[] RF_TRAINED = new int[GWORLDS * GBUCKETS];
+    private static final byte[] RF_THAWED = new byte[GWORLDS * GBUCKETS];
     static long rfFrozen = 0, rfThaw = 0, rfFastQ = 0, rfMirQ = 0;
 
     /** b98: the refuse-side thaw check (the escape hatch). */
@@ -4381,6 +4382,7 @@ public final class CeHooks {
             RF_REFUSES[gi] = 0;
             RF_FASTQ[gi] = 0;
             RF_TRAINED[gi] = 0;
+            RF_THAWED[gi] = 1;
             rfThaw++;
             FAST_LATCH[gi] = 0;
             CHEAP_STREAK[gi] = 0;
@@ -4464,15 +4466,19 @@ public final class CeHooks {
                 fast = MIRR_N[gi] >= 8 && FAST_EMA[gi] * 4 < MIRR_EMA[gi] * 5; // hysteresis
             }
         }
-        // b98: THE FREEZE — the training window complete hardens the route:
-        // the same decision this query would take, computed ONCE. The window
-        // = 128 priced samples (fast + timed-mirror) with BOTH route boot-
-        // straps landed (FAST_N>=16, MIRR_N>=64) — the post-thaw re-freeze
-        // rides the same uniform window (RF_TRAINED resets at the thaw).
+        // b98: THE FREEZE — the training complete hardens the route: the
+        // same decision this query would take, computed ONCE. The initial
+        // freeze fires when BOTH route bootstraps landed (FAST_N>=16,
+        // MIRR_N>=64 — the L4 machinery's own "known cell" thresholds; the
+        // b98 consult-1 read: the 128-sample window never fired — the
+        // mixed-200k cells price SLOWLY, ~26 fast + ~82 mirror samples per
+        // flight, because the hysteresis keeps the mirror route and the
+        // backoff throttles the fast probes); a post-thaw re-freeze waits
+        // for the 64-sample re-train window instead (RF_THAWED pins it).
         if (CE_RFREEZE && RF_ROUTE[gi] == 0
-                && RF_TRAINED[gi] >= 128
                 && FAST_N[gi] >= 16
-                && MIRR_N[gi] >= MIRR_KNOWN_MIN * 4) {
+                && MIRR_N[gi] >= MIRR_KNOWN_MIN * 4
+                && (RF_THAWED[gi] == 0 || RF_TRAINED[gi] >= 64)) {
             RF_ROUTE[gi] = (byte) (fast ? 1 : 2);
             rfFrozen++;
         }
