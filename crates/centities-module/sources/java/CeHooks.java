@@ -21921,6 +21921,31 @@ public final class CeHooks {
     public static final int RG_SHIFT;
     public static final int RG_K = 4;
     public static final double RG_EDGE = 16.0;
+    // b96-fix2: THE SAMPLED CENSUS — the consult-1/2 reads priced the
+    // per-row live-position census at ~18-28 ms/tick (the Entity.getX
+    // leaf 15.61% of the jfr window, the pool machinery doubled — the
+    // 110k scattered Vec3 chases per tick on the workers are
+    // unaffordable). The census body runs on EVERY RG_CEN_MASK+1-th row
+    // (default 8): the balance ratios survive the sample exactly (the
+    // per-region proportions from ~13.7k sampled rows/tick at 110k),
+    // the mirror refreshes per sampled slot (the assignment basis
+    // converges over the mask window — the schedule, not the output —
+    // the doc 69 ledger-class), and the cost lands in the doc's
+    // ~0.2-0.5 ms opt-in band.
+    public static final int RG_CEN_MASK;
+    static {
+        int m = 7;
+        try {
+            String s = System.getenv("CE_REGION_CEN_MASK");
+            if (s != null) {
+                int v = Integer.parseInt(s.trim());
+                if (v >= 1 && v <= 63 && ((v + 1) & v) == 0) m = v;
+            }
+        } catch (Throwable t) {
+            // the default stands
+        }
+        RG_CEN_MASK = m;
+    }
     static {
         int sh = 3;
         try {
@@ -22073,13 +22098,13 @@ public final class CeHooks {
                 verd[i] = (byte) ((0 << 5) | VF_DONE);
                 continue;
             }
-            if (racc != null) {
-                // the census body (the b96 shape): the live position, the
-                // mirror stamp (disjoint per-slot), the shift table, the
-                // edge cohort, the twin. The arithmetic shift = floorDiv
-                // (the Mth.floor anchor); the twin route multiplies by the
-                // exact 0.0625 (power-of-two, rounding-free) — the pair
-                // must agree.
+            if (racc != null && (i & RG_CEN_MASK) == 0) {
+                // the census body (the b96 shape, SAMPLED per b96-fix2:
+                // every RG_CEN_MASK+1-th row — the balance ratios exact
+                // from the sample, the mirror refreshes per sampled slot).
+                // The arithmetic shift = floorDiv (the Mth.floor anchor);
+                // the twin route multiplies by the exact 0.0625 (power-of-
+                // two, rounding-free) — the pair must agree.
                 final double px = e.getX(), pz = e.getZ();
                 rgpx[p] = px; rgpz[p] = pz;
                 final int cx = net.minecraft.util.Mth.floor(px) >> 4;
