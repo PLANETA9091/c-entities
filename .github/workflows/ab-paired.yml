@@ -65,9 +65,13 @@ on:
         required: false
         default: 'true'
       pushGate:
-        description: "true = the b94 R5-DEEP PUSH-GATE RE-CALIBRATION pins CE_PUSH_GATE=16 on BOTH legs via the EXTRA_ENV slot (the fresh b91 ON-leg profile named the push query's vanilla-body route as the AABB.intersects 5.02% floor: the density gate at 96 declined the ~77-pushable-row cells at mixed-200k -> the vanilla body -> the mirror route -> the moonrise section scan walked EVERY row of the covered sections at the full AABB-filter floor; at gate 16 the kernel serves those cells from the PUSHABLE-ONLY index (the exact vanilla scan order, the cell sort cache) and the rows==0 cells get the EMPTY-CELL FAST VERDICT — the exact vanilla no-op scan-free (the ADDENDUM-18g empty-roster semantics: numCollisions untouched, the delta unchanged); false = CE_PUSH_GATE=96 = the shipped pre-b94 gate (the addendum-18 break-even constant). Default true — the rung's armed shape"
+        description: "true = the b94 R5-DEEP PUSH-GATE RE-CALIBRATION pins CE_PUSH_GATE=16 on BOTH legs via the EXTRA_ENV slot (THE B94 VERDICT: OTBROSHENO PO CHISLAM — the consult 50503371107 read ratio 0.157 OUT OF BAND at the worst off-regime, +35 ms paired — the rung's own effect penny-zero (pg=0/513, the empty cells never fired), the kernel-served pushes destabilized the router EMAs (the fast route exploded: fastMs 109→2521, the s16 allocations 8.6M) and the premise was mis-attributed — the push route = 11% of the mirror leaf, THE ACTIVATION = 89%); the empty-cell verdict STAYS (parity-exact, twice GREEN at the shipped defaults); false = CE_PUSH_GATE=96 = the shipped pre-b94 gate (the inert-by-content shape, the input default false — the b82a/b81c/b92-phase-1 precedent: the rejected rung ships default-OFF, the flight-graded opt-in stays consultable)"
         required: false
         default: 'false'
+      actQuery:
+        description: "true = the b95 ACTIVATION QUERY SERVE arms on BOTH legs: CE_ACTQ=1 via the EXTRA_ENV slot (the re-priced R5-deep: 89% of the mirror leaf 5.43% = the paper activation's per-player getEntities(null, maxBB, lambda-TRUE) — javap 26.3 lambda$activateEntities$0: iconst_1; ireturn = THE CONSTANT-TRUE PREDICATE — a PURE BOX QUERY ~4.4k candidates/tick; the native serve = the shared index query (EVERY entity) + the exact f64 trim on the probe-stamped scan-time boxes (the L119 pattern; the activation phase runs at the tick HEAD — the stored boxes ARE the view the vanilla scan reads) + the Java-side removal hygiene (the ARENA full-id resolve + the RM_BIT belt) + the predicate applied per resolved ref (the exact lambda call sequence); the serve BYPASSES THE ROUTER ENTIRELY (the b94 lesson: no EMA sample shift); the overflow refuses — the vanilla body serves); false = CE_ACTQ=0 = the exact pre-b95 shape (aq=0/0/0/off). Default true — the shipped jar default is armed"
+        required: false
+        default: 'true'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -134,7 +138,8 @@ jobs:
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
-          CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'true' }}
+          CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'false' }}
+          CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'true' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -309,7 +314,12 @@ jobs:
             # false = 96 = the shipped pre-b94 addendum-18 constant). The
             # gate value rides the EXTRA_ENV slot on BOTH legs (the pairing
             # rule; the OFF leg never loads the module, inert there).
-            if [ "${CE_PUSHGATE_INPUT:-true}" = "false" ]; then PGENV="CE_PUSH_GATE=96"; else PGENV="CE_PUSH_GATE=16"; fi
+            if [ "${CE_PUSHGATE_INPUT:-false}" = "false" ]; then PGENV="CE_PUSH_GATE=96"; else PGENV="CE_PUSH_GATE=16"; fi
+            # b95 — THE ACTIVATION QUERY SERVE rides the SAME EXTRA_ENV slot
+            # pattern (the b92 precedent): the input pins BOTH directions on
+            # BOTH legs. The serve bypasses the router entirely (the b94
+            # lesson); the refusals route the exact vanilla-shape path.
+            if [ "${CE_ACTQ_INPUT:-true}" = "false" ]; then AQENV="CE_ACTQ=0"; else AQENV="CE_ACTQ=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -355,7 +365,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -752,6 +762,27 @@ jobs:
                         echo "$PGNAP" | grep -q "/ok" || { echo "FATAL: pg state not ok on the module leg (r$r $SC snap=$PGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: pg= snapshot missing (r$r $SC snap=$PGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b95 - the ACTIVATION QUERY SERVE belt: the aq= snapshot
+                  # (served/refused/miss + the state). The token carries the
+                  # LEADING-SPACE anchor (the b85 lesson). Armed (actQuery=
+                  # true): the state MUST be ok and the mixed-200k leg MUST
+                  # show served>0 (the per-player query rides the serve — a
+                  # zero names a dead serve). actQuery=false asserts the
+                  # clean shape 0/0/0/off (the exact pre-b95 shape).
+                  AQNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " aq=[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
+                  case "$AQNAP" in
+                    *"aq="*)
+                      echo "$AQNAP" | grep -q "/BAD" && { echo "FATAL: aq BAD (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_ACTQ_INPUT:-true}" != "false" ]; then
+                        echo "$AQNAP" | grep -q "/ok" || { echo "FATAL: aq state not ok while actQuery=true (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$AQNAP" | grep -qE "aq=[1-9][0-9]*/" || { echo "FATAL: the activation serve empty on mixed-200k (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$AQNAP" = " aq=0/0/0/off" ] || { echo "FATAL: aq counters dirty with the serve off (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: aq= snapshot missing (r$r $SC snap=$AQNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must

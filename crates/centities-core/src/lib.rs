@@ -65,7 +65,7 @@ fn hist_bucket(sz: usize) -> usize {
     let b = 64 - sz.max(1).leading_zeros() as usize;
     b.min(31)
 }
-pub static ALLOC_SITE: [std::sync::atomic::AtomicU64; 23] = [
+pub static ALLOC_SITE: [std::sync::atomic::AtomicU64; 24] = [
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
@@ -78,8 +78,13 @@ pub static ALLOC_SITE: [std::sync::atomic::AtomicU64; 23] = [
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
     // b42 (the wave15.1 slice-3 tracker batch): the 23rd row — the batch
-    // entry's own attribution (s22 in the Java allocLine reader, which grew
-    // 22->23 rows in the SAME commit, the pin's grow-BOTH-sides rule).
+    // crossing's allocations attribute here (s22 in the Java allocLine
+    // reader, which grew 22->23 rows in the SAME commit, the pin's
+    // grow-BOTH-sides rule).
+    std::sync::atomic::AtomicU64::new(0),
+    // b95: the 24th row — the ACTIVATION QUERY SERVE (n_activation_scan);
+    // the grow-BOTH-sides rule: the Java allocLine s-segment grew to 24
+    // in the same commit.
     std::sync::atomic::AtomicU64::new(0),
 ];
 thread_local! {
@@ -99,15 +104,15 @@ impl SiteGuard {
     // table length (the attribution aliases instead of crashing).
     #[inline]
     pub fn enter(site: u32) -> SiteGuard {
-        debug_assert!(site <= 22, "site id {} exceeds the 23-slot ALLOC_SITE table (0..22) — renumber to a free id in 0..22 (the flight-102 lesson: the OOB panic fired INSIDE GlobalAlloc::alloc and the double-panic aborted the process)", site);
+        debug_assert!(site <= 23, "site id {} exceeds the 24-slot ALLOC_SITE table (0..23) — renumber to a free id in 0..23 (the flight-102 lesson: the OOB panic fired INSIDE GlobalAlloc::alloc and the double-panic aborted the process)", site);
         SITE_CUR.with(|c| { let p = c.get(); c.set(site); SiteGuard(p) })
     }
 }
 // b33 shape pin: ALLOC_SITE.len() is the Java allocLine contract (the s-
-// segment reads Java indices 3..26 = 23 sites since b42; n_alloc_stats
+// segment reads Java indices 3..27 = 24 sites since b95; n_alloc_stats
 // pushes ALLOC_SITE.iter() verbatim). Growing the Rust table alone would
 // corrupt the hooks@ belt line shape — grow BOTH sides together, never one.
-const _: () = assert!(ALLOC_SITE.len() == 23, "ALLOC_SITE is shape-pinned to the Java allocLine reader (23 sites = Java indices 3..26) — grow BOTH sides together (b42 grew 22->23 for the tracker batch's s22 row)");
+const _: () = assert!(ALLOC_SITE.len() == 24, "ALLOC_SITE is shape-pinned to the Java allocLine reader (24 sites = Java indices 3..27) — grow BOTH sides together (b42 grew 22->23 for the tracker batch's s22 row; b95 grew 23->24 for the activation-serve s23 row)");
 impl Drop for SiteGuard {
     fn drop(&mut self) { SITE_CUR.with(|c| c.set(self.0)); }
 }

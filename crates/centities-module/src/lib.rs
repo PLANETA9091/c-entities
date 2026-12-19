@@ -5525,6 +5525,16 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
         "(IDDDDDJ[J)I",
         itemcore::n_merge_scan as *const c_void
     );
+    // b95: the ACTIVATION QUERY SERVE — the paper activation's per-player
+    // getEntities(null, maxBB, lambda-TRUE) served natively (the shared
+    // index query + the exact f64 trim; the predicate is a CONSTANT TRUE
+    // — javap lambda$activateEntities$0 — the pure box query). s23 in
+    // ALLOC_SITE (the table grew 23->24 BOTH sides in this commit).
+    push!(
+        "nativeActivationScan",
+        "(IDDDDDD[J)I",
+        itemcore::n_activation_scan as *const c_void
+    );
     push!(
         "nativeItemInvalidate",
         "(II[I[I[I)V",

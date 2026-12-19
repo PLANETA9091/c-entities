@@ -2488,17 +2488,17 @@ public final class CeHooks {
             nativeAllocStats(ALLOC_STATS);
             StringBuilder sb = new StringBuilder(64);
             sb.append(ALLOC_STATS[0]).append('/').append(ALLOC_STATS[2]);
-            for (int i = 3; i < 26; i++) {
+            for (int i = 3; i < 27; i++) {
                 long v = ALLOC_STATS[i];
                 if (v > 1_000_000 || v < -1_000_000) {
                     sb.append(" s").append(i - 3).append('=').append(v);
                 }
             }
             sb.append(" h");
-            for (int i = 26; i < ALLOC_STATS.length - 2; i++) {
+            for (int i = 27; i < ALLOC_STATS.length - 2; i++) {
                 long v = ALLOC_STATS[i];
                 if (v > 1_000_000) {
-                    sb.append(' ').append(1L << (i - 26)).append(':').append(v >> 20).append('M');
+                    sb.append(' ').append(1L << (i - 27)).append(':').append(v >> 20).append('M');
                 }
             }
             sb.append(" idx=").append(ALLOC_STATS[ALLOC_STATS.length - 3])
@@ -2616,6 +2616,14 @@ public final class CeHooks {
                 // LEADING-SPACE anchor (the b85 lesson).
                 + " pg=" + pushEmptyServes + "/" + pushGateDeclines
                 + (PUSH_ON && cplugReady ? "/ok" : "/off")
+                // b95: the activation-query-serve belt — served/refused/
+                // miss + the state. The LEADING-SPACE anchor (the b85
+                // lesson). The armed shape asserts served>0 on the
+                // goal-scale leg (the per-player query rides the serve);
+                // BAD = the handle latch died mid-flight (actQRefused
+                // exploding names it on the gate side).
+                + " aq=" + actQServed + "/" + actQRefused + "/" + actQMiss
+                + (ACTQ_ON && cplugReady ? "/ok" : "/off")
                 + " ord=" + ordSkip + "/" + ordWork
                 + " l106=" + ordStructSkip + "/" + mViewBlew + "/" + (ORD_STRUCT_ON ? 1 : 0)
                 + " tracker=" + trackerChecks + "/" + trackerFast + "/" + trackerVanilla
@@ -2818,6 +2826,20 @@ public final class CeHooks {
             Entity source, AABB box, Predicate<? super Entity> predicate) {
         if (ACTIVE) {
             try {
+                // b95: THE ACTIVATION QUERY SERVE — the paper activation's
+                // per-player pure box query (the constant-true predicate,
+                // the maxBB ref pin) served natively; the serve bypasses
+                // the router ENTIRELY (the b94 lesson: no EMA sample
+                // shift — no route destabilization). A refusal routes
+                // the exact vanilla-shape router path below.
+                if (ACTQ_ON && INDEXING && cplugReady && source == null) {
+                    List<Entity> act = activationServe(level, box, predicate);
+                    if (act != null) {
+                        actQServed++;
+                        return act;
+                    }
+                    actQRefused++;
+                }
                 int gi = gateCell(level, box);
                 if (gi >= 0 && wantFast(gi)) {
                     long t0 = System.nanoTime();
@@ -2850,6 +2872,111 @@ public final class CeHooks {
         }
         queriesMirror++;
         return mirror(level, source, box, predicate);
+    }
+
+    // ==================================================================
+    // b95 — THE ACTIVATION QUERY SERVE (R5-deep re-priced)
+    //
+    // The fresh full-flight profile (the b91 tree, scripts/
+    // b93_aabb_callers.py, the full-depth caller chains) named the REAL
+    // owner of the AABB.intersects 5.02% cluster: 89% of the mirror leaf
+    // rides activateEntities <- getEntities — the paper activation's
+    // per-player query; the push route was only 11% (the b94 verdict's
+    // premise error — the rung rejected by the number, the rank
+    // re-priced). javap 26.3: the query is getEntities(null, maxBB,
+    // lambda$activateEntities$0) — THE PREDICATE IS A CONSTANT TRUE
+    // (iconst_1; ireturn) — a PURE BOX QUERY, one call per player per
+    // tick, the box = the ActivationRange.maxBB static (rebuilt per
+    // player per tick — the ref passed straight from the getstatic).
+    // THE SERVE: the shared index query (EVERY entity rides the index —
+    // the push/mob wires upsert it) + the exact f64 trim on the
+    // probe-stamped stored boxes (the L119 merge-scan pattern; the
+    // activation phase runs at the tick HEAD — the stored boxes ARE the
+    // scan-time view the vanilla section scan reads) + the Java-side
+    // removal hygiene (the ARENA full-id resolve + the RM_BIT belt —
+    // the vanilla query would not return the removed entities) + the
+    // predicate applied per resolved ref (the exact lambda call — the
+    // constant-true verdict; the call sequence = the scan order, the
+    // same observable sequence the vanilla side-effectful predicate
+    // would see). THE ORDER LENIENCY: the candidates stream in the
+    // doc-36b vanilla scan order; the consumer (activateEntity) stamps
+    // the SAME tick value per candidate — the order-independent write
+    // class; the returned list order is the documented legal difference
+    // (the b-era merge doc). The overflow refuses (-1) — the vanilla
+    // body serves (the honest safety valve). THE B94 LESSON HEeded: the
+    // serve bypasses the router ENTIRELY (no EMA sample shift — no
+    // route destabilization); the flushIfPending() precedes the index
+    // read (the pushDispatch freshness pattern).
+    // Kill switch: CE_ACTQ=0 = the exact pre-b95 shape. The shipped
+    // default ARMED per the b85-b91 convention (a rejection flips it).
+    // Belt: aq=served/refused/miss + ok/off/BAD (the LEADING-SPACE
+    // anchor, the b85 lesson).
+    // ==================================================================
+    public static final boolean ACTQ_ON =
+            !"0".equals(System.getenv("CE_ACTQ"));
+    private static volatile java.lang.invoke.MethodHandle MH_MAXBB;
+    private static volatile boolean ACTQ_HANDLE_OK;
+    public static long actQServed = 0, actQRefused = 0, actQMiss = 0;
+    /** b95: the activation-serve candidate buffer (the goal-scale
+     *  candidates ~4.4k; the overflow refuses — the vanilla body). */
+    public static final long[] AQ_IDS = new long[32768];
+
+    private static synchronized void initActQ() {
+        if (ACTQ_HANDLE_OK) return;
+        try {
+            java.lang.reflect.Field f = Class.forName(
+                    "io.papermc.paper.entity.activation.ActivationRange")
+                    .getDeclaredField("maxBB");
+            f.setAccessible(true);
+            MH_MAXBB = java.lang.invoke.MethodHandles.lookup()
+                    .unreflectGetter(f).asType(java.lang.invoke.MethodType
+                            .methodType(AABB.class));
+            ACTQ_HANDLE_OK = true;
+        } catch (Throwable t) {
+            ACTQ_HANDLE_OK = false;
+            lastError = System.nanoTime();
+            lastErrorText = "initActQ: " + t;
+        }
+    }
+
+    /** b95: the activation query's native serve — null = refuse (the
+     *  vanilla body: the handle miss, the non-ServerLevel, the index
+     *  lock busy, the empty index, the overflow). The exactness file at
+     *  n_activation_scan (itemcore.rs). */
+    private static List<Entity> activationServe(
+            net.minecraft.world.level.Level level, AABB box,
+            Predicate<? super Entity> predicate) {
+        if (MH_MAXBB == null && !ACTQ_HANDLE_OK) initActQ();
+        if (!ACTQ_HANDLE_OK || MH_MAXBB == null) return null;
+        if (!(level instanceof net.minecraft.server.level.ServerLevel sl)) {
+            return null;
+        }
+        int wid = worldId(sl);
+        if (wid < 0) return null;
+        try {
+            Object maxbb = MH_MAXBB.invokeExact();
+            if (maxbb != box) return null; // the activation query's ref pin
+        } catch (Throwable t) {
+            ACTQ_HANDLE_OK = false;
+            return null;
+        }
+        flushIfPending();
+        int n = nativeActivationScan(wid, box.minX, box.minY, box.minZ,
+                box.maxX, box.maxY, box.maxZ, AQ_IDS);
+        if (n < 0) return null;
+        ArrayList<Entity> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            long id = AQ_IDS[i];
+            Entity e = arenaRef(id);
+            if (e == null
+                    || RM_BIT[(int) (id & 0xFFFF_FFFFL) & AMASK] == 1) {
+                actQMiss++;
+                continue;
+            }
+            if (!predicate.test(e)) continue;
+            out.add(e);
+        }
+        return out;
     }
 
     /** L86: the routing/EMA bookkeeping shared by BOTH getEntities weaves
@@ -12049,6 +12176,17 @@ public final class CeHooks {
     public static native int nativeMergeScan(
             int wid, double x, double y, double z, double r, double yinf,
             long selfId, long[] out);
+    // b95: the ACTIVATION QUERY SERVE — the paper activation's per-player
+    // getEntities(null, maxBB, lambda-TRUE) served natively. The exactness
+    // file lives at n_activation_scan (itemcore.rs): the constant-true
+    // predicate (javap lambda$activateEntities$0: iconst_1), the shared
+    // index (EVERY entity), the probe-stamped scan-time boxes (the
+    // activation phase runs at the tick HEAD), the L119 exact f64 trim,
+    // the order leniency trivial (the activateEntity stamps are
+    // order-independent). -1 = refuse (the vanilla body serves).
+    public static native int nativeActivationScan(
+            int wid, double x0, double y0, double z0,
+            double x1, double y1, double z1, long[] out);
     public static native void nativeItemInvalidate(
             int wid, int n, int[] xs, int[] ys, int[] zs);
 
@@ -18001,7 +18139,7 @@ public final class CeHooks {
     private static native int[] nativeGlTake(int on);
 
     // L112 leak probe: the Rust allocator counters ([live,total,peak,s0..s22]).
-    public static final long[] ALLOC_STATS = new long[61];
+    public static final long[] ALLOC_STATS = new long[62];
     public static native int nativeAllocStats(long[] out);
 
     /** doc-41 L101: the per-mob serve ledger (CE_MOB_LEDGER) — the staged

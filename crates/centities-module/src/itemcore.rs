@@ -2268,6 +2268,103 @@ pub extern "system" fn n_merge_scan(
 }
 
 // ---------------------------------------------------------------------------
+// b95: the ACTIVATION QUERY SERVE (n_activation_scan)
+// ---------------------------------------------------------------------------
+
+/// b95 — the paper activation's per-player getEntities(null, maxBB,
+/// lambda-TRUE) served natively. THE EXACTNESS FILE: the predicate is a
+/// CONSTANT TRUE (javap 26.3 lambda$activateEntities$0: iconst_1; ireturn)
+/// — the query is a PURE BOX QUERY; the maxBB ref is passed straight from
+/// the ActivationRange static (the Java route recognizes it by the ref
+/// compare against the same static read); the shared index holds EVERY
+/// entity (the push/mob wires upsert it); the stored boxes are the
+/// probe-stamped scan-time view (the activation phase runs at the tick
+/// HEAD, before any entity tick — the stored box = the previous tick's
+/// end state = the exact view the vanilla section scan reads); the trim
+/// is the vanilla strict f64 AABB.intersects on the stored boxes (the
+/// L119 merge-scan pattern — the f32 prefilter superset exactified); the
+/// removal hygiene (the removed entities between the flush and the query)
+/// runs Java-side (the ARENA full-id resolve + the RM_BIT belt — the
+/// vanilla query would not return them). THE ORDER LENIENCY: the
+/// candidates stream in the doc-36b vanilla scan order (the index query
+/// order); the consumer (activateEntity) stamps the SAME tick value per
+/// candidate — the order-independent write class. The overflow (the
+/// candidates > the out buffer) REFUSES (-1) — the vanilla body serves
+/// (the honest safety valve). The L118 health guard: an EMPTY index
+/// refuses (the scan cannot know the truth — the vanilla body serves).
+pub extern "system" fn n_activation_scan(
+    env: *mut jni::JNIEnv,
+    _cls: jni::jclass,
+    wid: i32,
+    x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64,
+    out: jni::jlongArray,
+) -> i32 {
+    let _site_guard = centities_core::SiteGuard::enter(23);
+    static AQ_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static AQ_RAW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static AQ_TRIM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static AQ_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let refused = |which: usize| -> i32 {
+        AQ_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let _ = which;
+        -1
+    };
+    if wid < 0 || wid >= 8 || !(x1 > x0) || !(y1 > y0) || !(z1 > z0) {
+        return refused(1);
+    }
+    if x0.is_nan() || y0.is_nan() || z0.is_nan()
+        || x1.is_nan() || y1.is_nan() || z1.is_nan()
+    {
+        return refused(1);
+    }
+    let Ok(mut g) = crate::INDEX.try_lock() else {
+        return refused(2);
+    };
+    let cst = g.get_or_insert_with(crate::new_state);
+    if cst.idx.stats.entities == 0 {
+        // the L118 health guard: an unpopulated index cannot know the
+        // truth — the vanilla body serves.
+        return refused(6);
+    }
+    AQ_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let qbox = centities_core::Aabb::new(x0, y0, z0, x1, y1, z1);
+    let mut cands: Vec<i64> = Vec::with_capacity(64);
+    cst.idx.query(wid as u16, &qbox, &mut cands);
+    AQ_RAW.fetch_add(cands.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    // the L119 EXACT VIEW TRIM: the index answers a PROVABLE SUPERSET
+    // (the f32 store's rounding + the margin prefilter); the stored boxes
+    // ARE the scan-time view — trim with the vanilla strict f64
+    // AABB.intersects on the stored boxes.
+    cands.retain(|&cid| {
+        match cst.idx.box_of(wid as u16, cid) {
+            Some(b) => {
+                b[3] > qbox.x0 && b[0] < qbox.x1
+                    && b[4] > qbox.y0 && b[1] < qbox.y1
+                    && b[5] > qbox.z0 && b[2] < qbox.z1
+            }
+            None => false,
+        }
+    });
+    AQ_TRIM.fetch_add(cands.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    unsafe {
+        let e = JniEnv::from_raw(env);
+        let raw = e.raw();
+        let vt = *raw;
+        let out_len = ((*vt).GetArrayLength)(raw, out) as usize;
+        if cands.len() > out_len {
+            // the overflow refuse: the vanilla body serves (the honest
+            // safety valve — the activation candidates at the goal scale
+            // ~4.4k sit far below the 32k buffer).
+            return refused(5);
+        }
+        for (i, &cid) in cands.iter().enumerate() {
+            ((*vt).SetLongArrayRegion)(raw, out, i as jni::jsize, 1, &cid);
+        }
+        cands.len() as i32
+    }
+}
+
+// ---------------------------------------------------------------------------
 // B21: the kernel verdict walk — the walk-verdict precompute (n_prep)
 // ---------------------------------------------------------------------------
 
