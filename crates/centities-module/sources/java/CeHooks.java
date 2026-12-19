@@ -2699,6 +2699,16 @@ public final class CeHooks {
                 + wfBelt + "/" + wfSerial + "/" + wfErr
                 + (wfErr > 0 ? "/BAD"
                         : (CE_WFORK && RV_N > 0 ? "/ok" : "/off"))
+                // b97: the dispatch-lane belt — laned/consumed + the state.
+                // The 1:1 invariant: consumed must equal laned (the phase-B
+                // pops exactly one lane row per VF_FLANE verdict; a mismatch
+                // = the plumbing drift = the FATAL class). ok = the lanes
+                // live; arm = armed but the fork never fed them; off =
+                // CE_WLANE unset/0 (the exact pre-b97 shape).
+                + " wl=" + wfLaned + "/" + wfLaneCon
+                + (wfLaned != wfLaneCon ? "/BAD"
+                        : (!CE_WLANE || RV_N <= 0 ? "/off"
+                                : (wfLaned > 0 ? "/ok" : "/arm")))
                 // b96 A3-α: the region census belt — the per-region cohorts
                 // at the shipped RG_SHIFT / the edge cohort / the twin
                 // errors + the state. ok = the census live + twin clean;
@@ -12958,6 +12968,11 @@ public final class CeHooks {
                             wvlEntries += wvlN;
                             int wlq = 0;
                             int wld = 0;
+                            // b97: the fork's segment size — the lane consume
+                            // maps the row index to its worker (the rvWalkSegment
+                            // partition formula verbatim).
+                            final int wfSeg = RV_N > 0
+                                    ? (wvlN + RV_N - 1) / RV_N : wvlN;
                             // b93: THE WALK-VERDICT FORK — the phase A runs
                             // on the RV pool (the burst 2 reuse), the phase
                             // B below applies the effectful rows in walk
@@ -12984,6 +12999,39 @@ public final class CeHooks {
                                     final int cls = vb & 31;
                                     if (cls == VF_DONE) {
                                         wfd++;
+                                        continue;
+                                    }
+                                    if (cls == VF_FLANE) {
+                                        // b97: the dispatch-lane consume — the
+                                        // worker's precomputed fast row lands at
+                                        // the EXACT serial position: ibN/fastN
+                                        // advance in walk order interleaved with
+                                        // the serial chains below (the L152 row-
+                                        // cohort and the L119 drain stamps ride
+                                        // HERE, not in the worker).
+                                        final int w = i / wfSeg;
+                                        final int j = WF_LCUR[w]++;
+                                        final long key = WF_LKEY[w][j];
+                                        final int eidL = (int) key;
+                                        final int k = fastN;
+                                        fastN = k + 1;
+                                        final int m = ibN;
+                                        ibN = m + 1;
+                                        FAST_ROW_KEY[k] = key
+                                                | ((long) m << 40);
+                                        FAST_ROW_REFS[k] = WF_LREF[w][j];
+                                        if ((key & (1L << 32)) != 0) {
+                                            FAST_ROW_PD[k] = WF_LPD[w][j];
+                                        }
+                                        final int sl = eidL & AMASK;
+                                        if (BATCH_POS[sl] != m) {
+                                            BATCH_POS[sl] = m;
+                                        }
+                                        BATCH_GEN[sl] = batchGenCur;
+                                        wld++;
+                                        wvFast++;
+                                        dispFast++;
+                                        wfLaneCon++;
                                         continue;
                                     }
                                     Entity e = mir[p];
@@ -21525,6 +21573,13 @@ public final class CeHooks {
             RV_VER = vers; RV_CNT = cnts;
             RV_FUSE_L = fus; RV_EXIT_L = exs; RV_FILL_L = fis;
             WF_ACC = wfa;
+            // b97: the dispatch-lane per-worker tables (the inner buffers
+            // grow per fork in rvWalkFork — the WF_VERD pattern).
+            WF_LKEY = new long[n][];
+            WF_LREF = new ItemEntity[n][];
+            WF_LPD = new int[n][];
+            WF_LN = new int[n];
+            WF_LCUR = new int[n];
             RG_ACC = rga;
             RV_W = ws;
         }
@@ -21870,8 +21925,20 @@ public final class CeHooks {
     // ==================================================================
     public static final boolean CE_WFORK =
             !"0".equals(System.getenv("CE_WFORK"));
+    // b97: the phase-B dispatch lane switch — the fast-arm rows' per-row
+    // dispatch work (the FAST_ROW lane append + the kind-0 quiet-arm
+    // bodies) moves to the walk fork's phase-A workers; the phase-B
+    // consume lands the rows at the EXACT serial counter positions
+    // (ibN/fastN advance in walk order interleaved with the serial chains
+    // — the L152 row-cohort, the L119 drain stamps and the counters ride
+    // the CONSUME, not the precompute). CE_WLANE=0 = the exact pre-b97
+    // b93 fork shape (the shipped default until the verdict — the
+    // b92-phase-1/b94/b95 consultable opt-in precedent).
+    public static final boolean CE_WLANE =
+            "1".equals(System.getenv("CE_WLANE"));
     public static final int WF_MIN = 8192;
-    static final int VF_SERIAL = 0, VF_DONE = 1, VF_DESPAWN = 2, VF_BELT = 3;
+    static final int VF_SERIAL = 0, VF_DONE = 1, VF_DESPAWN = 2, VF_BELT = 3,
+            VF_FLANE = 4; // b97: the worker's precomputed dispatch-lane row
     private static byte[] WF_VERD;             // per wvl entry: (ty<<5)|verdict
     private static final int[] WF_OUT = new int[2]; // [0]=the merged quiet count
     private static volatile int[] WF_LIST;
@@ -21884,6 +21951,17 @@ public final class CeHooks {
     private static volatile long[] WF_DQ;
     private static volatile int RV_BURST;      // 0=idle 1=tracker ring 2=walk verdicts
     private static long[][] WF_ACC;            // per worker: 7 merged counters
+    // b97: the phase-B dispatch lanes — per-worker fast-row buffers the
+    // phase-A workers append into (linear, private), the phase-B consume
+    // lands the rows at the EXACT serial positions (the counters
+    // interleave with the serial chains in walk order).
+    private static long[][] WF_LKEY;           // eid|pdFlag|act (the position bits ride the consume)
+    private static ItemEntity[][] WF_LREF;     // the row's ItemEntity ref
+    private static int[][] WF_LPD;             // the dirty pickupDelay values
+    private static int[] WF_LN;                // per worker: this fork's lane count
+    private static int[] WF_LCUR;              // the phase-B consume cursors
+    private static volatile boolean WF_LGO;    // the lane arm for this fork
+    static long wfLaned = 0, wfLaneCon = 0;    // the belt counters (the 1:1 witness)
     public static long wfForked = 0, wfDone = 0, wfDesp = 0, wfBelt = 0,
             wfSerial = 0, wfErr = 0;
 
@@ -22000,6 +22078,31 @@ public final class CeHooks {
             verd = new byte[Math.max(wvlN, 65536)];
             WF_VERD = verd;
         }
+        // b97: the dispatch lanes — the buffers must hold the segment's
+        // worst-case lane rows (every row a fast row); the fork vetoes to
+        // the exact serial walk when the batch tables lack room for the
+        // whole list (the serial cap-fallback keeps its exact shape —
+        // itemDispatchItem's own cap arm routes the fallback).
+        final boolean lgo = CE_WLANE && RV_N > 0;
+        WF_LGO = lgo;
+        if (lgo) {
+            if (ibN + wvlN > IB_CAP || fastN + wvlN > IB_CAP) {
+                WF_LGO = false;
+                return null; // the exact serial walk (the cap fallback shape)
+            }
+            fastRowInit(); // the tick thread owns the init — no worker race
+            final int lseg = (wvlN + RV_N - 1) / RV_N;
+            for (int w = 0; w < RV_N; w++) {
+                if (WF_LKEY[w] == null || WF_LKEY[w].length < lseg) {
+                    int cap = lseg + 64;
+                    WF_LKEY[w] = new long[cap];
+                    WF_LREF[w] = new ItemEntity[cap];
+                    WF_LPD[w] = new int[cap];
+                }
+                WF_LN[w] = 0;
+                WF_LCUR[w] = 0;
+            }
+        }
         WF_LIST = wvl;
         WF_N = wvlN;
         WF_MIR = mir;
@@ -22025,6 +22128,13 @@ public final class CeHooks {
             long[] a = WF_ACC[w];
             qsk += a[0]; qf += a[1]; nms += a[2]; wmn += a[3];
             srw += a[4]; dh += a[5]; df += a[6];
+        }
+        if (WF_LGO) {
+            // b97: the lane merge (the belt witness only — the consume reads
+            // the buffers directly; the 1:1 invariant asserts laned==consumed).
+            long lnn = 0;
+            for (int w = 0; w < RV_N; w++) lnn += WF_LN[w];
+            wfLaned += lnn;
         }
         if (RG_ACC != null) {
             // b96: the census merge (the join window — the same single-
@@ -22084,6 +22194,14 @@ public final class CeHooks {
         if (racc != null) {
             for (int k = 0; k < 18; k++) racc[k] = 0;
         }
+        // b97: the dispatch-lane state — the worker-private buffers and the
+        // per-fork count (the WF_ACC assign-per-fork shape; the tick thread
+        // zeroed WF_LN[w] pre-fork, the worker owns the value until the join).
+        final boolean lgo = WF_LGO;
+        final long[] lk = lgo ? WF_LKEY[w] : null;
+        final ItemEntity[] lr = lgo ? WF_LREF[w] : null;
+        final int[] lp = lgo ? WF_LPD[w] : null;
+        int ln = 0;
         final double[] rgpx = RG_PX;
         final double[] rgpz = RG_PZ;
         final int seg = (n + RV_N - 1) / RV_N;
@@ -22174,6 +22292,84 @@ public final class CeHooks {
                     verd[i] = (byte) ((1 << 5) | VF_DONE);
                     continue;
                 }
+                if (lgo && kind != 0) {
+                    // b97: the FAST-LANE PRECOMPUTE — the itemDispatchItem
+                    // fast arm's per-row work, transcribed verbatim (the
+                    // pdDirty capture, the KEY bits eid|pd|act, the ref).
+                    // The BATCH_POS/BATCH_GEN stamps and the ibN/fastN
+                    // consumption ride the phase-B CONSUME (the values
+                    // depend on the walk-order counter positions).
+                    final int j = ln;
+                    final int slot = eid & MAMASK;
+                    boolean pdDirty = PD_DIRTY != null && PD_DIRTY_ARM != 0
+                            && PD_DIRTY[slot] != 0;
+                    int pdv = 0;
+                    if (pdDirty) {
+                        PD_DIRTY[slot] = 0;
+                        pdv = ((ItemEntity) e).pickupDelay;
+                    }
+                    lk[j] = ((long) eid & 0xFFFF_FFFFL)
+                            | (pdDirty ? (1L << 32) : 0L)
+                            | (kind == 1 ? 0L : (1L << 33));
+                    lr[j] = (ItemEntity) e;
+                    if (pdDirty) lp[j] = pdv;
+                    ln = j + 1;
+                    verd[i] = (byte) ((1 << 5) | VF_FLANE);
+                    continue;
+                }
+                if (lgo && wDq != null) {
+                    // b97: the kind-0 quiet-arm replication — the serial wDq
+                    // arm verbatim (the fused prefix INLINE, the despawn/belt
+                    // tails deferred to the phase-B verdicts — the kind-3
+                    // arm's exact shape; DISP_TRACE_ON vetoed at the fork).
+                    final int q = eid & AMASK;
+                    if ((wDq[q >> 6] & (1L << (q & 63))) != 0) {
+                        if (QUIET_REV[q] == WORLD_REV) {
+                            qsk++;
+                            if (CE_QUIET_FUSE) {
+                                qf++;
+                                final ItemEntity ie = (ItemEntity) e;
+                                final int tc = ie.tickCount + 1;
+                                ie.tickCount = tc;
+                                ie.totalEntityAge = ie.totalEntityAge + 1;
+                                final int ag = ie.age + 1;
+                                ie.age = ag;
+                                if (((tc + eid) & 3) == 0 && QUIET_FR != null
+                                        && O_ENT_DELTA > 0 && U != null) {
+                                    quietFuseDelta(ie, q);
+                                }
+                                if (VH_READY && O_DESPAWN_RATE >= 0) {
+                                    final byte[] ok = DESP_OK;
+                                    int dr;
+                                    if (ok != null && ok[q] != 0) {
+                                        dh++;
+                                        dr = DESP_VAL[q];
+                                    } else {
+                                        dr = U.getInt(ie, O_DESPAWN_RATE);
+                                        if (ok != null) {
+                                            DESP_VAL[q] = dr;
+                                            ok[q] = 1;
+                                            df++;
+                                        }
+                                    }
+                                    if (ag >= dr) {
+                                        verd[i] = (byte) ((1 << 5) | VF_DESPAWN);
+                                        continue;
+                                    }
+                                }
+                                if ((tc & 255) == 0) {
+                                    verd[i] = (byte) ((1 << 5) | VF_BELT);
+                                    continue;
+                                }
+                            }
+                            verd[i] = (byte) ((1 << 5) | VF_DONE);
+                            continue;
+                        }
+                        // the rev-stale route: dispatchQuietSkip stays serial
+                        verd[i] = (byte) ((1 << 5) | VF_SERIAL);
+                        continue;
+                    }
+                }
                 verd[i] = (byte) ((1 << 5) | VF_SERIAL);
                 continue;
             }
@@ -22206,6 +22402,7 @@ public final class CeHooks {
         final long[] a = WF_ACC[w];
         a[0] = qsk; a[1] = qf; a[2] = nms; a[3] = wmn;
         a[4] = srw; a[5] = dh; a[6] = df;
+        if (lgo) WF_LN[w] = ln; // the join merges the belt witness
     }
 
     /** Replacement body of ChunkMap.newTrackerTick() — the byte-exact

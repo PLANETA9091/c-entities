@@ -76,6 +76,10 @@ on:
         description: "true = the b96 A3-α REGION CENSUS arms on BOTH legs: CE_REGION=1 via the EXTRA_ENV slot (doc 69 §2 A3-α — the behavior-neutral census rides the walk-verdict fork: each phase-A worker reads its own segment rows' LIVE positions, stamps the slot-keyed position mirror RG_PX/RG_PZ (the assignment basis the β/γ/δ rungs read — \"новый регион на следующий тик\", the doc 69 ledger-class), counts the cohorts per region for shifts 2..5 (rgA= the balance table — the shift choice reads it), counts the EDGE cohort (the rows whose region at px±16 differs — the cross-region commit volume A3-δ pays) and twins every 64th row through the independent f64 route (the power-of-two multiply is rounding-free; a mismatch = the plumbing drift = the FATAL class); the workers write only disjoint per-slot words + per-worker accumulators merged at the join — the b93 accumulator shape). false = CE_REGION=0 = the exact pre-b96 shape (rg=0/0/0/0/0/0/off, the census work never runs — the b47/b85 passive-counter license). Default false — the census is opt-in only (the doc 69 harness-first discipline: the census rides the consult flights)"
         required: false
         default: 'false'
+      wlanes:
+        description: "true = the b97 PHASE-B DISPATCH LANES arm on BOTH legs: CE_WLANE=1 via the EXTRA_ENV slot (the walk fork's phase-A workers precompute the fast-arm rows' dispatch lanes — the itemDispatchItem fast path's per-row work (the PD_DIRTY capture, the KEY eid|pd|act words, the ref) moves off the tick thread into per-worker linear buffers; the phase-B consume lands the rows at the EXACT serial positions — ibN/fastN advance in walk order interleaved with the serial chains, the L152 row-cohort check, the L119 drain stamps and the counters ride the CONSUME; the kind-0 rows' wDq quiet-arm bodies (the fused prefix verbatim, the despawn/belt tails deferred to the phase-B verdicts — the kind-3 arm's exact shape) complete on the workers too; the batch-table cap veto returns the exact serial walk); false = CE_WLANE=0 = the exact pre-b97 b93 fork shape (wl=0/0/off). Default false — the shipped jar default is the pre-b97 shape until the verdict (the b92-phase-1/b94/b95 consultable opt-in precedent)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -145,6 +149,7 @@ jobs:
           CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'false' }}
           CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'false' }}
           CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
+          CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -332,6 +337,11 @@ jobs:
             # arm (CE_REGION unset/0 = the exact pre-b96 shape; the belt
             # prints rg=.../off with zero counters).
             if [ "${CE_REGION_INPUT:-false}" = "false" ]; then RGENV="CE_REGION=0"; else RGENV="CE_REGION=1"; fi
+            # b97 — THE PHASE-B DISPATCH LANES rides the SAME EXTRA_ENV slot
+            # pattern (the b96 precedent): the input pins BOTH directions on
+            # BOTH legs. The lanes ride the walk fork's phase-A workers; the
+            # consume lands the rows at the exact serial counter positions.
+            if [ "${CE_WLANES_INPUT:-false}" = "false" ]; then WLENV="CE_WLANE=0"; else WLENV="CE_WLANE=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -377,7 +387,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -756,6 +766,31 @@ jobs:
                         [ "$WFNAP" = " wf=0/0/0/0/0/0/off" ] || { echo "FATAL: wf counters dirty with the fork off (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: wf= snapshot missing (r$r $SC snap=$WFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b97 - the PHASE-B DISPATCH LANES belt: the wl= snapshot
+                  # (laned/consumed + the state). The token carries the
+                  # LEADING-SPACE anchor (the b85 lesson). The 1:1 invariant:
+                  # laned == consumed (the phase-B pops exactly one lane row
+                  # per VF_FLANE verdict; a mismatch = the plumbing drift =
+                  # the FATAL class). Armed (wlanes=true): the state MUST be
+                  # ok and the mixed-200k legs MUST show laned>0 (the fast
+                  # rows ride the lanes — a zero names a dead lane). Off
+                  # asserts the clean shape 0/0/off (the exact pre-b97 shape;
+                  # wlanes=true with wfork=false rides the off shape too —
+                  # the lanes live inside the fork).
+                  WLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " wl=[0-9]+/[0-9]+/(ok|off|arm|BAD)" || true)
+                  case "$WLNAP" in
+                    *"wl="*)
+                      echo "$WLNAP" | grep -q "/BAD" && { echo "FATAL: wl 1:1 broken - the lane plumbing drifted (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_WLANES_INPUT:-false}" != "false" ] && [ "${CE_WFORK_INPUT:-true}" != "false" ]; then
+                        echo "$WLNAP" | grep -q "/ok" || { echo "FATAL: wl state not ok while wlanes=true (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$WLNAP" | grep -qE "wl=[1-9][0-9]*/[1-9][0-9]*/" || { echo "FATAL: the dispatch lanes empty on mixed-200k (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$WLNAP" = " wl=0/0/off" ] || { echo "FATAL: wl counters dirty with the lanes off (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: wl= snapshot missing (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b94 - the R5-deep push-gate belt: the pg= snapshot
                   # (the empty-cell fast serves / the density-gate declines
