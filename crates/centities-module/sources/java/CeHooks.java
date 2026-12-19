@@ -2527,6 +2527,12 @@ public final class CeHooks {
                 + " alloc=" + allocLine()
                 + " bigbox=" + bigboxRefused + "/" + bigboxCand
                 + " bigboxPass=" + bigboxAdaptivePassed + "/" + bigboxAdaptivePassedRows
+                // b98: the router freeze belt — freezes/thaws + the frozen
+                // route queries. The thaw = the measured refuse evidence
+                // (the escape hatch); BAD is impossible by construction
+                // (the route re-freezes through the same hysteresis).
+                + " rf=" + rfFrozen + "/" + rfThaw + "/" + rfFastQ + "/" + rfMirQ
+                + (CE_RFREEZE ? (rfFrozen > 0 ? "/ok" : "/arm") : "/off")
                 + " arenaMiss=" + arenaMiss + " stale=" + staleCand
                 + " susp=" + suspends + " res=" + resumes + " resync=" + resyncEnts
                 + " reprobe=" + fastProbes + "/" + mirrorProbes
@@ -3021,8 +3027,16 @@ public final class CeHooks {
      *  fast query must NOT be priced — the callers keep the latch-kill). */
     private static void priceFastSample(int gi, long dt) {
         if (dt <= 0) dt = 1;
+        if (CE_RFREEZE && RF_ROUTE[gi] != 0) {
+            // b98: the frozen cell prices NOTHING (the route is static — the
+            // EMA/latch/backoff machinery is dead weight here); the belt's
+            // sample counter keeps for the shape witness.
+            if (FAST_N[gi] < 1_000_000) FAST_N[gi]++;
+            return;
+        }
         ema(FAST_EMA, gi, dt);
         if (FAST_N[gi] < 1_000_000) FAST_N[gi]++;
+        if (RF_TRAINED[gi] >= 0) RF_TRAINED[gi]++; // the b98 re-train window
         // Re-probe backoff + EMA unstick (4a.1): a fast sample that lands
         // far above the mirror price must not be paid at 1/256 forever, and
         // an EMA trained on an empty world (bootstrap during fill) must jump
@@ -4328,6 +4342,50 @@ public final class CeHooks {
     private static final int[] FAST_LATCH = new int[GWORLDS * GBUCKETS];
     private static final int[] CHEAP_STREAK = new int[GWORLDS * GBUCKETS];
     private static int gateDecisions = 0, gateFastChosen = 0;
+    // b98: THE ROUTER FREEZE (the b95 lesson's cure) — the per-cell EMA
+    // router is a fragile surface: ANY change to the getEntities traffic it
+    // samples (the b94 kernel bypass, the b95 serve bypass) shifts the
+    // per-cell EMA equilibrium and the ON leg pays the re-balancing cost
+    // (the fast-route explosion signature: fastMs 109->893, bigbox
+    // 4/173k->1193/29.4M). THE FREEZE-AFTER-FILL SHAPE: each gate cell
+    // trains through the exact pre-b98 bootstrap (FAST_N>=16 && MIRR_N>=64,
+    // the L4b latch, the backoff) and then HARDENS: the route decision
+    // computed ONCE at the freeze moment (the same hysteresis compare)
+    // sets RF_ROUTE (1=fast, 2=mirror) and every re-balancing surface
+    // stops — the EMA writes, the re-probe duty, the L4b latch and the
+    // backoff never run on a frozen cell (the per-query guards stay LIVE:
+    // the BIGBOX_ABS_BUDGET refuse, the adaptive compare, the m* veto
+    // ladders — the freeze touches ONLY the routing surface). The escape:
+    // a frozen-FAST cell THAWS when its refuse rate explodes (>256 refusals
+    // AND >12.5% of its frozen-fast queries) — the cell re-trains through
+    // the exact pre-b98 machinery for a 128-sample window and re-freezes
+    // (the b95 destabilization class is structurally absent: the route
+    // CANNOT re-balance under a traffic change, it can only thaw on the
+    // measured refuse evidence). Kill switch CE_RFREEZE unset/0 = the
+    // exact pre-b98 router (the shipped default until the verdict — the
+    // b92-phase-1/b94/b95/b97-consult opt-in precedent).
+    public static final boolean CE_RFREEZE =
+            "1".equals(System.getenv("CE_RFREEZE"));
+    private static final byte[] RF_ROUTE = new byte[GWORLDS * GBUCKETS];
+    private static final long[] RF_REFUSES = new long[GWORLDS * GBUCKETS];
+    private static final long[] RF_FASTQ = new long[GWORLDS * GBUCKETS];
+    private static final int[] RF_TRAINED = new int[GWORLDS * GBUCKETS];
+    static long rfFrozen = 0, rfThaw = 0, rfFastQ = 0, rfMirQ = 0;
+
+    /** b98: the refuse-side thaw check (the escape hatch). */
+    private static void rfRefuseNote(int gi) {
+        if (!CE_RFREEZE || RF_ROUTE[gi] != 1) return;
+        RF_REFUSES[gi]++;
+        if (RF_REFUSES[gi] > 256 && RF_REFUSES[gi] * 8 > RF_FASTQ[gi]) {
+            RF_ROUTE[gi] = 0;
+            RF_REFUSES[gi] = 0;
+            RF_FASTQ[gi] = 0;
+            RF_TRAINED[gi] = 0;
+            rfThaw++;
+            FAST_LATCH[gi] = 0;
+            CHEAP_STREAK[gi] = 0;
+        }
+    }
 
     /** INDEXING=false would mean probes do nothing. L4: there is no suspend
      *  path anymore — the field stays as a manual kill-switch only. */
@@ -4378,6 +4436,19 @@ public final class CeHooks {
      *  world that gets denser over time converges onto the fast path in
      *  ~20 samples instead of being stuck in mirror forever. */
     private static boolean wantFast(int gi) {
+        if (CE_RFREEZE && RF_ROUTE[gi] != 0) {
+            // b98: the frozen cell — the route is STATIC (one array read
+            // replaces the latch/backoff/hysteresis chain).
+            gateDecisions++;
+            if (RF_ROUTE[gi] == 1) {
+                gateFastChosen++;
+                rfFastQ++;
+                RF_FASTQ[gi]++;
+                return true;
+            }
+            rfMirQ++;
+            return false;
+        }
         boolean fast;
         if (FAST_LATCH[gi] > 0) {
             FAST_LATCH[gi]--;
@@ -4392,6 +4463,18 @@ public final class CeHooks {
             } else {
                 fast = MIRR_N[gi] >= 8 && FAST_EMA[gi] * 4 < MIRR_EMA[gi] * 5; // hysteresis
             }
+        }
+        // b98: THE FREEZE — the training window complete hardens the route:
+        // the same decision this query would take, computed ONCE. The window
+        // = 128 priced samples (fast + timed-mirror) with BOTH route boot-
+        // straps landed (FAST_N>=16, MIRR_N>=64) — the post-thaw re-freeze
+        // rides the same uniform window (RF_TRAINED resets at the thaw).
+        if (CE_RFREEZE && RF_ROUTE[gi] == 0
+                && RF_TRAINED[gi] >= 128
+                && FAST_N[gi] >= 16
+                && MIRR_N[gi] >= MIRR_KNOWN_MIN * 4) {
+            RF_ROUTE[gi] = (byte) (fast ? 1 : 2);
+            rfFrozen++;
         }
         gateDecisions++;
         if (fast) {
@@ -4409,6 +4492,8 @@ public final class CeHooks {
         boolean sample;
         if (gi < 0) {
             sample = false; // vanilla-outright query: no bucket to price
+        } else if (CE_RFREEZE && RF_ROUTE[gi] != 0) {
+            sample = false; // b98: the frozen cell prices nothing
         } else if (MIRR_N[gi] < 64) {
             sample = true;
         } else {
@@ -4425,6 +4510,7 @@ public final class CeHooks {
         if (gi >= 0) {
             ema(MIRR_EMA, gi, dt);
             if (MIRR_N[gi] < 1_000_000) MIRR_N[gi]++;
+            if (RF_TRAINED[gi] >= 0) RF_TRAINED[gi]++; // the b98 re-train window
         }
         return ret;
     }
@@ -5160,6 +5246,7 @@ public final class CeHooks {
             bigboxRefused++;
             bigboxCand += n;
             fastRefuse = "bigbox";
+            rfRefuseNote(wid * GBUCKETS + bucketOf(box)); // the b98 thaw check
             return null;
         }
         int giL111 = wid * GBUCKETS + bucketOf(box);
@@ -5201,6 +5288,7 @@ public final class CeHooks {
                 bigboxRefused++;
                 bigboxCand += n;
                 fastRefuse = (MIRR_N[giL111] >= MIRR_KNOWN_MIN) ? "bigbox-a" : "bigbox-u";
+                rfRefuseNote(giL111); // the b98 thaw check
                 return null;
             }
             bigboxAdaptivePassed++;

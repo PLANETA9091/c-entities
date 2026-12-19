@@ -80,6 +80,10 @@ on:
         description: "true = the b97 PHASE-B DISPATCH LANES arm on BOTH legs: CE_WLANE=1 via the EXTRA_ENV slot (the walk fork's phase-A workers precompute the fast-arm rows' dispatch lanes — the itemDispatchItem fast path's per-row work (the PD_DIRTY capture, the KEY eid|pd|act words, the ref) moves off the tick thread into per-worker linear buffers; the phase-B consume lands the rows at the EXACT serial positions — ibN/fastN advance in walk order interleaved with the serial chains, the L152 row-cohort check, the L119 drain stamps and the counters ride the CONSUME; the kind-0 rows' wDq quiet-arm bodies (the fused prefix verbatim, the despawn/belt tails deferred to the phase-B verdicts — the kind-3 arm's exact shape) complete on the workers too; the batch-table cap veto returns the exact serial walk). THE B97 VERDICT: KEPT — the consult (50542981176) 111.83@936.21/0.119 vs the same-sha control (50544826600) 116.56@879.70/0.133 = −9.2 ms paired (the slope 0.0792), the era-best mean-ratio 0.119 (b92-p2 0.126 beaten), the serial phase-B collapsed 54.9k→2.65k rows/tick, wl= 38.7k/tick with the 1:1 exact, parity 12/12 GREEN; false = CE_WLANE=0 = the exact pre-b97 b93 fork shape (wl=0/0/off). Default true — the shipped jar default is ARMED (the b85-b91 convention for the KEPT rungs)"
         required: false
         default: 'true'
+      rfreeze:
+        description: "true = the b98 ROUTER FREEZE arms on BOTH legs: CE_RFREEZE=1 via the EXTRA_ENV slot (THE B95 LESSON'S CURE: the per-cell EMA router is a fragile surface \u2014 ANY change to the getEntities traffic it samples shifts the per-cell EMA equilibrium and the ON leg pays the re-balancing cost (the b94 kernel bypass, the b95 serve bypass \u2014 the fast-route explosion signature: fastMs 109\u2192893, bigbox 4/173k\u21921193/29.4M). THE FREEZE-AFTER-FILL SHAPE: each gate cell trains through the exact pre-b98 bootstrap (the L4b latch, the backoff, the hysteresis) and then HARDENS \u2014 the route decision computed ONCE at the freeze moment (128 priced samples with BOTH route bootstraps landed: FAST_N\u226516, MIRR_N\u226564) sets the static route byte and every re-balancing surface stops \u2014 the EMA writes, the re-probe duty, the latch and the backoff never run on a frozen cell; the per-query guards stay LIVE (the BIGBOX_ABS_BUDGET refuse, the adaptive compare, the m* veto ladders \u2014 the freeze touches ONLY the routing surface); the escape: a frozen-FAST cell THAWS on the measured refuse evidence (>256 refusals AND >12.5% of its frozen-fast queries) and re-trains through the exact pre-b98 machinery for a uniform 128-sample window before re-freezing \u2014 the route CANNOT re-balance under a traffic change, it can only thaw on the measured evidence); false = CE_RFREEZE=0 = the exact pre-b98 router (rf=0/0/0/0/off). Default false \u2014 the shipped jar default is the pre-b98 router until the verdict"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -149,7 +153,8 @@ jobs:
           CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'false' }}
           CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'false' }}
           CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
-          CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'false' }}
+          CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
+          CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -341,7 +346,12 @@ jobs:
             # pattern (the b96 precedent): the input pins BOTH directions on
             # BOTH legs. The lanes ride the walk fork's phase-A workers; the
             # consume lands the rows at the exact serial counter positions.
-            if [ "${CE_WLANES_INPUT:-false}" = "false" ]; then WLENV="CE_WLANE=0"; else WLENV="CE_WLANE=1"; fi
+            if [ "${CE_WLANES_INPUT:-true}" = "false" ]; then WLENV="CE_WLANE=0"; else WLENV="CE_WLANE=1"; fi
+            # b98 — THE ROUTER FREEZE rides the SAME EXTRA_ENV slot pattern
+            # (the b97 precedent): the input pins BOTH directions on BOTH
+            # legs. The freeze-after-fill hardens the per-cell routes; the
+            # refuse-evidence thaw is the escape hatch.
+            if [ "${CE_RFREEZE_INPUT:-false}" = "false" ]; then RFENV="CE_RFREEZE=0"; else RFENV="CE_RFREEZE=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -387,7 +397,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -791,6 +801,32 @@ jobs:
                         [ "$WLNAP" = " wl=0/0/off" ] || { echo "FATAL: wl counters dirty with the lanes off (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: wl= snapshot missing (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b98 - the ROUTER FREEZE belt: the rf= snapshot
+                  # (freezes/thaws/fastQ/mirQ + the state). The token carries
+                  # the LEADING-SPACE anchor (the b85 lesson). Armed
+                  # (rfreeze=true): the state MUST NOT be off (the switch
+                  # honored \u2014 the b185 lesson: a silent refusal kept vanilla
+                  # behind a PASS once); /arm (the traffic never trained a
+                  # cell \u2014 sparse legs) is the CORRECT armed shape (the b35
+                  # lesson: assert the SHAPE, never the workload); the
+                  # mixed-200k legs MUST show freezes>0 (the goal-scale
+                  # traffic trains the cells \u2014 a zero names a dead freeze);
+                  # the thaw counter is the escape-hatch witness (shape-only).
+                  # Off asserts the clean shape 0/0/0/0/off (the exact
+                  # pre-b98 router).
+                  RFNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " rf=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off|arm)" || true)
+                  case "$RFNAP" in
+                    *"rf="*)
+                      if [ "${CE_RFREEZE_INPUT:-false}" != "false" ]; then
+                        echo "$RFNAP" | grep -q "/off" && { echo "FATAL: rf state off while rfreeze=true (r$r $SC snap=$RFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$RFNAP" | grep -qE "rf=[1-9][0-9]*/" || { echo "FATAL: the router freeze empty on mixed-200k (r$r $SC snap=$RFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$RFNAP" = " rf=0/0/0/0/off" ] || { echo "FATAL: rf counters dirty with the freeze off (r$r $SC snap=$RFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: rf= snapshot missing (r$r $SC snap=$RFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b94 - the R5-deep push-gate belt: the pg= snapshot
                   # (the empty-cell fast serves / the density-gate declines
