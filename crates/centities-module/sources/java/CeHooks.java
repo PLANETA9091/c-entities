@@ -19998,7 +19998,7 @@ public final class CeHooks {
      *  — it runs only after every read has proven the empty-tracking shape,
      *  so the reads' relative order is still free. */
     private static boolean ttlFastPath(Entity ent, Object te, Object chunk) {
-        ttlFuseChecks++;
+        if (!RV_CNT_MODE) ttlFuseChecks++;
         if (!TTL_ON || !TTL_HANDLES_OK || U == null) return false;
         if (O_TE_SEEN <= 0 || O_TE_SE <= 0 || O_SE_TRACKED_PLAYERS <= 0
                 || O_SE_INTERP <= 0 || O_SE_TICKCOUNT <= 0) {
@@ -20027,26 +20027,26 @@ public final class CeHooks {
                 }
             }
             if (!ttlMemoEmpty) {
-                ttlDeclChunk++;
+                if (!RV_CNT_MODE) ttlDeclChunk++;
                 return false;
             }
             // 2. seenBy empty — no removals could fire, updatePlayer loop
             //    provably empty.
             Object seen = U.getObject(te, O_TE_SEEN);
             if (!(seen instanceof java.util.Set<?> ss) || !ss.isEmpty()) {
-                ttlDeclSeen++;
+                if (!RV_CNT_MODE) ttlDeclSeen++;
                 return false;
             }
             // 3. the ServerEntity side: the sendChanges fast-exit shape
             //    (the L24a conditions — same equivalence, now from the loop).
             Object se = U.getObject(te, O_TE_SE);
             if (!(se instanceof net.minecraft.server.level.ServerEntity serverEntity)) {
-                ttlDeclSe++;
+                if (!RV_CNT_MODE) ttlDeclSe++;
                 return false;
             }
             Object trk = U.getObject(serverEntity, O_SE_TRACKED_PLAYERS);
             if (!(trk instanceof java.util.Set<?> ts) || !ts.isEmpty()) {
-                ttlDeclTrk++;
+                if (!RV_CNT_MODE) ttlDeclTrk++;
                 return false;
             }
             if (O_SE_INTERP > 0
@@ -20073,17 +20073,17 @@ public final class CeHooks {
                         || !(U.getObject(serverEntity, O_SE_INTERP)
                                 instanceof net.minecraft.world.entity
                                         .SteppedInterpolationTracker)) {
-                    ttlDeclInterp++;
+                    if (!RV_CNT_MODE) ttlDeclInterp++;
                     return false;
                 }
                 Object sitObj = U.getObject(serverEntity, O_SE_INTERP);
                 Object steps = U.getObject(sitObj, O_SIT_STEPS);
                 if (!(steps instanceof java.util.List<?> sl) || !sl.isEmpty()) {
-                    ttlDeclInterp++; // a later replaceAll/addStep would mutate
+                    if (!RV_CNT_MODE) ttlDeclInterp++; // a later replaceAll/addStep would mutate
                     return false;
                 }
                 if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
-                    ttlDeclInterp++; // the syncPosition branch is live: addStep
+                    if (!RV_CNT_MODE) ttlDeclInterp++; // the syncPosition branch is live: addStep
                     return false;
                 }
                 RefField rfSD1 = VH_SIT_DELTA;
@@ -20104,7 +20104,7 @@ public final class CeHooks {
                 }
             }
             if (ent.moonrise$isHardColliding()) {
-                ttlDeclHard++;
+                if (!RV_CNT_MODE) ttlDeclHard++;
                 return false;
             }
             if (ent.syncVelocity) {
@@ -20120,7 +20120,7 @@ public final class CeHooks {
                 // PlayerVelocityEvent branch can cancel the consumption via
                 // the z-return) and route vanilla.
                 if (ent instanceof net.minecraft.server.level.ServerPlayer) {
-                    ttlDeclSync++;
+                    if (!RV_CNT_MODE) ttlDeclSync++;
                     return false;
                 }
                 ent.syncVelocity = false;
@@ -20508,7 +20508,7 @@ public final class CeHooks {
         if (!tm && serverEntity == null) {
             return false;
         }
-        ttlFuseChecks++;
+        if (!RV_CNT_MODE) ttlFuseChecks++;
         // L178: the minimal armed bulk path — non-SIT row, mirror-owned
         // counter, UBS proven empty at fill: no ServerEntity read, no cast,
         // no Unsafe RMW, no try frame. The full path's verdict for such a
@@ -20530,8 +20530,10 @@ public final class CeHooks {
                 syncVelClearWord(ent, m);
             }
             fl[lb + 1] = fl[lb + 1] + 1;
-            ttlCache++;
-            ttlMin++;
+            if (!RV_CNT_MODE) {
+                ttlCache++;
+                ttlMin++;
+            }
             return true;
         }
         try {
@@ -20674,7 +20676,7 @@ public final class CeHooks {
                             U.getInt(serverEntity, O_SE_TICKCOUNT) + 1);
                 }
             }
-            ttlCache++;
+            if (!RV_CNT_MODE) ttlCache++;
             return true;
         } catch (Throwable cacheFail) {
             return false; // route the exact vanilla pair — never break tracking
@@ -21141,6 +21143,14 @@ public final class CeHooks {
     private static volatile Throwable RV_WORKER_ERR;
     private static volatile boolean RV_SHUTDOWN;
     private static volatile boolean RV_TM;  // the pass's tmTick (the cached-path arg)
+    // b92 phase-2: the arm-counter shim — the arms' shared bump lines are
+    // cache-line ping-ponged across the cores when the fork runs (34k rows
+    // /pass × ~3-4 bumps: the b92 verdict's named mechanism (a)). While
+    // this flag stands (the drain window only), the arms SKIP the shared
+    // bumps — the informational totals shrink under the fork, the r6=
+    // counters carry the witness; the serial paths (RV_CNT_MODE false)
+    // count exactly as before.
+    private static volatile boolean RV_CNT_MODE;
     private static int rvEnqCount;          // the current pass enqueue total
     public static long rvEnqTotal = 0, rvSkip = 0, rvApplied = 0, rvErr = 0;
     public static volatile String rvErrText = "";
@@ -21397,6 +21407,7 @@ public final class CeHooks {
         rvEnqTotal += rvEnqCount;
         RV_DONE.set(0);
         RV_WORKER_ERR = null;
+        RV_CNT_MODE = true; // the arms' shared bumps silenced in the fork window
         for (int w = 0; w < n; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
@@ -21462,6 +21473,7 @@ public final class CeHooks {
         rvSkip += skipDelta;
         rvApplied += applyDelta;
         if (RV_WORKER_ERR != null) rvErr++;
+        RV_CNT_MODE = false; // the serial paths count again
         rvEnqCount = 0;
     }
 
