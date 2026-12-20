@@ -12344,3 +12344,59 @@ T2/T3 сейв-бёрсты (хвост p95) → T4 GC-ценз.
    чтением — гвард-класс A5), AIR-идентичность, судья-окно.
 3. ПОСЛЕ b107: T2/T3 сейв-бёрсты (по h=цензу следующего полёта) → пере-ценз окна на свежем
    стеке → следующий ранг по цифрам.
+
+## addendum 144 — b107 РЕАЛИЗАЦИЯ: THE INSIDE-BLOCKS AIR SERVE (ценз-ранг 1 после закрытия b105; many-steps директива) (2026-12-20)
+
+Директива пользователя: «постарайся 200к энтити и 20тпс и комфортный мспт !!!!!! то есть здесь
+архитектуры новые что бы ты сразу сделал 20тпс». Сессия продолжается по пере-рангу addendum 143:
+ранг 1 = b107 (дизайн §2 был запинен javap-фактами предыдущей сессией — реализован дословно,
+без единой вольности против пинов; обобщение AIR-only алгебры до пустой-base stepOn-класса
+задокументировано в коммите как ClassValue-доказательство — та же «провируемость no-op», шире
+когорта: grass/stone/dirt/sand полы серверятся, magma/soul-sand маршрутируют ваниль).
+
+СДЕЛАНО (коммит aaa733f8 → аменд 7ee5b837):
+1. CeHooks.java: блок b107 (INSIDE_ON = CE_INSIDE=1 && centities.insideFast!=false; таблицы
+   INSIDE_VERD byte[SLOT_CAP] + INSIDE_PIN Object[SLOT_CAP]; ClassValue STEP_ON_EMPTY — per-класс
+   отражение «класс НЕ декларирует stepOn ⇒ виртуальный вызов приземляется в javap-запиненное
+   ПУСТОЕ Block.stepOn»; insideHandlesInit — ленивый synchronized-резолв ПЯТИ хэндлов
+   privateLookupIn(Entity.class): checkInsideBlocks(List,collector) приватный,
+   playEntityOnFireExtinguishedSound protected, makeBoundingBox(Vec3) protected,
+   Entity$Movement.to/from (класс package-private — члены через lookup пакета Entity); провал
+   резолва = честный IllegalStateException FATAL); бридж applyEffectsFromBlocks$(Object self,
+   List movements, StepBasedCollector collector) — ThisField-арг несёт collector (fresh getfield
+   каждый вызов, форма flushStep$); байт-точный порт insideVanilla (bc 0-159 пер-инструкция,
+   isAffectedByBlocks портирован из собственного javap-тела); единый хвост insideTail (bc 42-158,
+   OR-форма звука — обе ветки на единственный target bc 108); зонд insideProbe (0=no-op,
+   1=ячейка не-AIR, 2=step-on класс не пустой базы) на хэндле makeBoundingBox — сетка ячеек =
+   ТОЧНО сетка ванильного скана; fill после полного пути (штамп 1/2; форма гейтит чтения —
+   мэверы не платят зонд); судья 1/4096 пере-читывает зонд ПЕРВЫМ, мис = точный порт этого
+   вызова + insideLatchBad (state-safe форма b79); пояс inb=fast/slow/fill/judge/bad/gate-miss/
+   ground + ok|off|BAD в stats().
+2. lib.rs: inside_spec() (ReplaceBody на applyEffectsFromBlocks "(Ljava/util/List;)V" — мост
+   applyEffectsFromBlocks$ desc (Ljava/lang/Object;Ljava/util/List;L...StepBasedCollector;)V,
+   args = Local0/Local1 + ThisField insideEffectCollector — урок b77: только ресивер Object) +
+   вейв-чейн после rinfloor-блока (гейт read_java_flag("INSIDE_ON") — unset/0 = вейв не
+   применяется = точная pre-b107 форма байт-в-байт).
+3. ab-paired.yml: вход insideFast (default false, оба направления) + CE_INSIDE_INPUT +
+   INENV в EXTRA_ENV + гейт-блок inb= (armed → НЕ-off; off → чистый 0/0/0/0/0/0/0/off; /BAD —
+   FATAL; workload-ассерты — на вердикте, не на гейте: урок b85-fix2).
+4. scripts/b107_belt_sim.sh: 11 кейсов (armed ok shapes / armed-off FATAL / armed-BAD FATAL /
+   missing FATAL / opt-out clean PASS / opt-out dirty FATAL / opt-out BAD FATAL / token
+   coexistence / missing hooks@ FATAL).
+
+БАТАРЕЯ: javac EXIT 0 (Temurin 25 --release 17); permethod 445 IDENTICAL / 2 CHANGED accounted
+(stats inb= пояс, clinit новые статики) / 7 ADDED заявлено / 0 REMOVED; JNI-WIRE GUARD 28=28
+(Rust-дифф ПУСТ — ноль нативов); симы: b107 11/11 + ВСЕ регрессии зелёные (28 сим-скриптов);
+YAML parse OK.
+
+ИНЦИДЕНТ ЛЕТОПИСИ: первый коммит содержал литерал «[skip ci]» в фразе «[skip ci] NOT set» —
+GitHub-детектор скипает push-CI по ЛЮБОЙ позиции строки в сообщении; аменд 7ee5b837 убрал
+литерал (force-push), parity+module+e2e поехали; консалт-рейс остался на aaa733f8 — код
+идентичен байт-в-байт (аменд тронул только сообщение), чтение вердикта легально. Урок:
+фраза-отрицание литерала скип-маркера запрещена в сообщениях.
+
+ДИСПЕТЧ: консалт-рейс 50626748154 (aaa733f8, mixed-200k, полный стек + insideFast, jfr=false,
+sync poll) + parity 50626898221 / module 50626898219 / e2e 50626898131 (7ee5b837). ВЕРДИКТ
+СЛЕДУЮЩИЙ: гейт PASS + пояс (fast>0? bad=0? ground-сплит?) + ratio против бэнда эры
+0.105-0.137; ожидание −1.5-2.5 мс/тик. ОЧЕРЕДЬ ПОСЛЕ ВЕРДИКТА: T2/T3 сейв-бёрсты (хвост p95,
+h=ценз едет) → свежая пере-ценз окна → следующий ранг по цифрам.
