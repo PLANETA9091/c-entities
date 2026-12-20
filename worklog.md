@@ -12311,3 +12311,36 @@ T2/T3 сейв-бёрсты (хвост p95) → T4 GC-ценз.
    доля статических arms ~1.95%); (4) worker-park пере-ценз (f148-«worker-idle 5.8%» = работа
    бёрстов, не полл-бёрн — мис-рид ценза исправлен: воркеры park-уются полностью, join
    unpark-driven — ранга нет).
+
+## addendum 143 — ОЧЕРЕДЬ ПОСЛЕ b105 + ДИЗАЙН b107 (2026-12-20)
+
+1. ЦЕНЗ-КОРРЕКЦИИ (честный ledger): f148 «worker-idle ~5.8% (park-полл 200us)» = МИС-РИД —
+   rvWorkerLoop park-уется ПОЛНОСТЬЮ между бёрстами (LockSupport.park, без полла); join
+   tick-потока unpark-driven (воркер бампает RV_DONE и unpark-ит тик-поток; 200µs-срезы =
+   страховка). 5.8% = РАБОТА воркеров (бёрст-1 вердикты инлайн в rvWorkerLoop) — ранга
+   «worker-idle park» НЕ СУЩЕСТВУЕТ. item-apply lanes: merge-скан УЖЕ сервится нативно
+   (n_merge_scan, пояс merge=); честная доля статических arms ~1.95% (дельта-записи), форма
+   b103 уже измерена (+4.1) — ранг слаб, консервируется.
+2. ДИЗАЙН b107 — THE INSIDE-BLOCKS AIR SERVE (кандидат-ранг 1 следующей сессии, ~4% окна):
+   семейство applyEffectsFromBlocks/checkInsideBlocks/flushStep (f148: flushStep 2.58 +
+   applyEffectsFromBlocks 0.79 + checkInsideBlocks 0.71 + PalettedContainer.get 1.09 + hasFluid
+   0.72 + getSectionIndex 0.5). ФАКТ javap 26.3: Entity.applyEffectsFromBlocks(List<Movement>)
+   — приватный, per-entity per-tick протокол: getBlockState+stepOn → checkInsideBlocks
+   (movement-сканы: axis-путь при lengthSqr>0, прямой from/to-путь у статики) →
+   StepBasedCollector.applyAndClear → isInRain (b79-serve уже срезал) → fire-арифметика.
+   СТАТИЧЕСКАЯ КОГОРТА (items на земле): Movement нулевой, позиции неизменны, блоки = AIR →
+   stepOn(AIR)=ничто, внутри-эффекты=ничто, collector пуст, applyAndClear(пусто)=ничто —
+   ВСЁ тело = доказуемый no-op. ФОРМА SERVE: ReplaceBody-вплетение (класс b79 isInRain) —
+   per-slot кеш вердикта «все затронутые позиции = AIR» (арена-слоты, posRef-пин b83: Vec3
+   final, setPosRaw заменяет объект при движении — posRef-равенство ⇒ значение-равенство);
+   вердикт 1 = скип stepOn+checkInsideBlocks+applyAndClear, хвост (isInRain-serve +
+   fire-арифметика) выполняется как ваниль; вердикт 0 (не-AIR) = полный ванильный путь
+   навсегда. ЗАПОЛНЕНИЕ: после полного пути, если позиционный блок == AIR → вердикт 1.
+   СУДЬЯ 1/4096 (класс b75 canSee$/b79 isInRain): свежее чтение позиционного блока —
+   != AIR → миc-класс → latch BAD → точная ваниль навсегда (окно стейла ≤4096 вызовов —
+   класс правки блока под статичной сущностью именован; в bench/parity сценариях правок
+   нет). Kill-switch centities.insideFast=false. Ожидание −1.5-2.5 мс/тик (статическая
+   когорта ~140k × ~100-160ns протокола). Пины: applyEffectsFromBlocks тело (stepOn первым
+   чтением — гвард-класс A5), AIR-идентичность, судья-окно.
+3. ПОСЛЕ b107: T2/T3 сейв-бёрсты (по h=цензу следующего полёта) → пере-ценз окна на свежем
+   стеке → следующий ранг по цифрам.
