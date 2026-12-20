@@ -15958,10 +15958,14 @@ public final class CeHooks {
 
     /** The per-call static-shape re-proof (ref and value reads only — no
      *  alloc): size 0 = the no-scan shape (defensive; the real routes
-     *  synthesize a movement), size 1 = to MUST BE the pin ref (javap:
-     *  to = position() — the field ref) and from must EQUAL the pin by
-     *  value (the zero-vector direct-path shape — javap bc 79-86:
-     *  lengthSqr==0 -> the direct from/to path). */
+     *  synthesize a movement), size 1 = to MUST BE the CURRENT position
+     *  ref (javap: the synthesized movement's to = position() — the field
+     *  ref, read fresh by the caller) and from must EQUAL the current
+     *  position BY VALUE (the zero-vector direct-path shape — javap bc
+     *  79-86: lengthSqr==0 -> the direct from/to path; the from ref is a
+     *  FRESH alloc per call — oldPosition() allocates — so the from
+     *  compares by value). The b107-fix shape: the pin arg = the CURRENT
+     *  position Vec3 (the values, not the fill-time ref). */
     private static boolean insideServeShape(net.minecraft.world.entity.Entity e,
             java.util.List<?> movs, net.minecraft.world.phys.Vec3 pin) {
         int n = movs.size();
@@ -16107,9 +16111,15 @@ public final class CeHooks {
      *  lesson: only the RECEIVER is Object — the bridge_desc must match
      *  the Java descriptor; resolution is the only thing it governs). The
      *  armed fast path: the arena full-id resolve + the verdict byte +
-     *  the posRef pin + the static-shape re-proof -> the judge 1/4096 ->
-     *  the verbatim tail. Everything else routes the byte-exact vanilla
-     *  port (which fills). */
+     *  the position VALUE pin (the b107-fix form: the item batch's
+     *  per-tick delta write REPLACES the Vec3 object even for zero deltas
+     *  — the flight 50626748154 witness inb=21/174276 — the b83 ref pin
+     *  died on the goal workload; the scan set = f(position values, box)
+     *  is a PURE function, so the value pin is exact for the scan set and
+     *  the stepOn block (both derive only from the values), and the judge
+     *  1/4096 covers the residual drift classes verbatim) + the
+     *  static-shape re-proof -> the judge -> the verbatim tail. Everything
+     *  else routes the byte-exact vanilla port (which fills). */
     public static void applyEffectsFromBlocks$(Object self,
             java.util.List<?> movements,
             net.minecraft.world.entity.InsideBlockEffectApplier.StepBasedCollector
@@ -16129,7 +16139,9 @@ public final class CeHooks {
                         net.minecraft.world.phys.Vec3 pin =
                                 (net.minecraft.world.phys.Vec3) INSIDE_PIN[slot];
                         net.minecraft.world.phys.Vec3 pos = e.position();
-                        if (pos == pin && insideServeShape(e, movs, pin)) {
+                        if (pos != pin && pos.x == pin.x && pos.y == pin.y
+                                && pos.z == pin.z
+                                && insideServeShape(e, movs, pos)) {
                             inFast++;
                             if (((insideJudgeAcc = (insideJudgeAcc + 1) & 4095) == 0)) {
                                 inJudge++;
