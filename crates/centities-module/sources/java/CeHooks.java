@@ -23711,7 +23711,8 @@ public final class CeHooks {
         try {
             if (!TC_ARM || O_TE_LCU <= 0 || O_TE_LTC <= 0
                     || O_TE_SEEN <= 0 || O_CONN_PLAYER < 0 || U == null
-                    || O_TE_THIS0 < 0 || O_CM_LEVEL < 0 || !TC_CFG_OK) {
+                    || O_TE_THIS0 < 0 || O_CM_LEVEL < 0 || !TC_CFG_OK
+                    || O_SP_CONN < 0) {
                 return 1;
             }
             Object seen = U.getObject(te, O_TE_SEEN);
@@ -23826,7 +23827,14 @@ public final class CeHooks {
                     if (in && !sp.getBukkitEntity().canSee(ent.getBukkitEntity())) {
                         in = false; // bc 250-273 (the woven csmirror — a read)
                     }
-                    Object conn = U.getObject(p, O_CONN_PLAYER);
+                    // b109-fix: the conn lives on the ServerPlayer (the
+                    // O_SP_CONN pin — the b78 handle); O_CONN_PLAYER is the
+                    // Connection.player offset — the WRONG receiver here
+                    // (the consult-1 witness: the contains check read
+                    // garbage -> every in-bound verdict came out ADD -> the
+                    // phase-B re-ran updatePlayer per row = the probe work
+                    // DOUBLED, tsk vanilla 10.99M -> 17.82M, +35 ms paired).
+                    Object conn = U.getObject(p, O_SP_CONN);
                     boolean cont = conn != null && sset.contains(conn);
                     int v;
                     if (in && !cont) v = TC_V_ADD;
