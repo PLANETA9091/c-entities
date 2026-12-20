@@ -23529,7 +23529,7 @@ public final class CeHooks {
     // class.
     // ==================================================================
     public static final boolean CE_TLANE =
-            "1".equals(System.getenv("CE_TLANE"));
+            !"0".equals(System.getenv("CE_TLANE")); // THE B109 VERDICT: KEPT — armed (the b85-b91 convention; CE_TLANE=0 = the exact pre-b108 shape)
     // b109: the PROBE-LANE extension (the route-1 real-work rung — the
     // addendum-149 lesson pin: the family's 9.2% lives in the route-1
     // rows' REAL work, ~2027/tick in-bound rows). javap 26.3 pinned on
