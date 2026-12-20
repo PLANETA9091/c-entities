@@ -56,6 +56,14 @@ fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     // loop B's timing; the candidates fill in the vanilla order)
     s.insert(("nativeMergeScan", "(IDDDDDJ[J)I"));
     s.insert(("nativeItemInvalidate", "(II[I[I[I)V"));
+    // b95: the ACTIVATION QUERY SERVE — the push! registration rides lib.rs
+    // with the descriptor (IDDDDDD[J)I; the TABLE ROW MISSED the b95 commit
+    // (the grow-both-sides rule — the b87 wire-gap lesson). Every push after
+    // b95 rode [skip ci], so the drift stayed dormant until the first
+    // non-skip push (the b103-fix) surfaced it on the module CI: 28 java
+    // natives vs 27 table rows — the b95-re-priced R5-deep rung shipped its
+    // code, its alloc-site row and its push! arm, but not this row.
+    s.insert(("nativeActivationScan", "(IDDDDDD[J)I"));
     // L112/L114: the leak-probe counters ([live,total,peak,s0..s22,32
     // size-buckets,idx entities/cells,badB]) — the hooks stats line reads
     // them once per stats print; a no-op for the runtime paths.
