@@ -60,14 +60,14 @@ SIMN=0
 
 # --- the case matrix ---
 H_ON="hooks@800: fast=79 mirror=6458 desync=0 active=true bigbox=4/173000 bigboxPass=0/0"
-H_ROUTE_OK="$H_ON tc=412833/210944/1167033/0/ok"
-H_ROUTE_HFAIL="$H_ON tc=0/1739210/0/0/hfail"
-H_ROUTE_BAD="$H_ON tc=412833/210944/1167032/0/BAD"
-H_ROUTE_OFF="$H_ON tc=0/0/0/0/off"
-H_ROUTE_ARM="$H_ON tc=0/0/0/0/arm"
-H_COEXIST="$H_ON as=0/0/0/off ia=0/0/0/0/off inb=0/0/0/0/0/0/0/ok tc=412833/210944/1167033/0/ok"
+H_ROUTE_OK="$H_ON tc=0/520942/1035478/1035478/0/ok"
+H_ROUTE_HFAIL="$H_ON tc=0/1739210/0/0/0/hfail"
+H_ROUTE_BAD="$H_ON tc=412833/210944/1167033/1/0/BAD"
+H_ROUTE_OFF="$H_ON tc=0/0/0/0/0/off"
+H_ROUTE_ARM="$H_ON tc=0/0/0/0/0/arm"
+H_COEXIST="$H_ON as=0/0/0/off ia=0/0/0/0/off inb=0/0/0/0/0/0/0/ok tc=0/520942/1035478/1035478/0/ok"
 H_DIRTY_OFF="$H_ON tc=5/0/0/0/off"
-H_COEXIST_BAD="$H_ON tc=0/0/0/0/ok"
+H_COEXIST_BAD="$H_ON tc=0/0/0/0/0/ok"
 
 L_OK=$(mklog 1 "$H_ROUTE_OK")
 L_HFAIL=$(mklog 2 "$H_ROUTE_HFAIL")

@@ -12585,3 +12585,25 @@ R5-deep: порядок кандидатов чувствителен — глу
    interval/meta-dirty вердикты), тик-поток = только мутации (seenBy set-опы + pairing feedback +
    packet-alloc + broadcast). Ожидание −3-5. Doc 70 §1 — форма вторая (SEND LANES), расширение:
    probe-lanes.
+
+## addendum 150 — b109 РЕАЛИЗАЦИЯ: PROBE-LANE VERDICTS (route-1 реальная работа) — консалт-диспатч (2026-12-20)
+
+1. УРОК-ПИН addendum-149 выполнен: семья 9.2% живёт в РАБОТЕ route-1 строк (~2027/тик in-bound).
+   JAVAP 26.3 на реальном jar запинил updatePlayer ПОЛНОСТЬЮ (AsyncCatcher bc 0-4 / self bc 5-10 /
+   range bc 13-96 с доказанным вербатим делегатом vd = PlatformHooks.getSendViewDistance /
+   Y-гейт bc 98-196 / isChunkTracked bc 196-248 PUBLIC / canSee bc 250-273 woven /
+   set-add bc 275-293 = KEEP-ничего / событие+addPairing bc 296-335 PUBLIC / removePlayer bc
+   396-398 PUBLIC). getPlayerViewDistance == getSendViewDistance VERBATIM — b78-алгебра = ваниль.
+2. РЕАЛИЗАЦИЯ: воркер пакует 2-бит вердикты per player (NOTHING/ADD/REMOVE/KEEP + счётчик +
+   send-гейт-бит); KEEP = set-add вернул бы false → return = НИЧЕГО наблюдаемо → тик-поток НОЛЬ;
+   route 3 = фаза-B разворачивает пакед: ADD → РЕАЛЬНЫЙ updatePlayer (MH — класс package-private,
+   рефлексия + privateLookupIn, MH_MAXBB-прецедент), REMOVE → РЕАЛЬНЫЙ removePlayer; штампы
+   воркеров (инвариантность stale-скана доказана: set-мутации цикла не меняют stale-множество);
+   send-сторона = пакетный бит 30. moonrise$tick-фрейм умирает для KEEP/NOTHING когорты.
+   Провал конфиг-резолва/Y-хэндла/>15 игроков/instanceof = route 1 (точная pre-b109 пара).
+3. БАТАРЕЯ: javac EXIT 0; симы b108 11/11 (формат tc=5 чисел + lanes-когорта) + ВСЕ 24 регрессии
+   зелёные; YAML OK; cargo module 32/32 + natives_parity GREEN (Rust diff ПУСТ).
+4. ДИСПАТЧ: консалт (mixed-200k, полный стек эры qSweep+wvList+tbBatch+rfreeze=true + tlanes=true,
+   jfr=false, sync poll); parity едет пушем. Вердикт читает пояс ДО ratio: инвариант 1:1
+   (fast+tick+send+lanes == rvApplied — FATAL), lanes>0 = линии живы, затем гейт PASS + ratio
+   vs бэнд эры (0.105-0.137, наклон 0.0792).

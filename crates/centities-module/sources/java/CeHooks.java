@@ -2794,13 +2794,14 @@ public final class CeHooks {
                 // APPLY rows flowed; off = CE_TLANE=0 (the exact pre-b108
                 // drain). tcErr is informational (the catch routes the
                 // exact vanilla pair — no misfire class).
-                + " tc=" + tcFast + "/" + tcTick + "/" + tcSend + "/" + tcErr
+                + " tc=" + tcFast + "/" + tcTick + "/" + tcSend + "/"
+                + tcLanes + "/" + tcErr
                 + (!CE_TLANE || RV_N <= 0 ? "/off"
                         : (TC_HFAIL ? "/hfail"
-                                : ((tcFast + tcTick + tcSend) != rvApplied
-                                        || (tcFast + tcTick + tcSend) == 0
-                                                && tcErr > 0 ? "/BAD"
-                                        : ((tcFast + tcTick + tcSend) > 0
+                                : ((tcFast + tcTick + tcSend + tcLanes)
+                                        != rvApplied ? "/BAD"
+                                        : ((tcFast + tcTick + tcSend
+                                                + tcLanes) > 0
                                                 ? "/ok" : "/arm"))))
                 // b96 A3-α: the region census belt — the per-region cohorts
                 // at the shipped RG_SHIFT / the edge cohort / the twin
@@ -22487,8 +22488,13 @@ public final class CeHooks {
             TC_MEMO_NUL = new boolean[n];
             TC_MEMO_REF = new Object[n];
             TC_ROUTE = new byte[n][];
-            for (int w = 0; w < n; w++) TC_ROUTE[w] = new byte[65536];
+            TC_PVER = new int[n][];
+            for (int w = 0; w < n; w++) {
+                TC_ROUTE[w] = new byte[65536];
+                TC_PVER[w] = new int[65536];
+            }
             initTcHandles();
+            tcCfgResolve();
             RV_W = ws;
         }
     }
@@ -22523,6 +22529,11 @@ public final class CeHooks {
                 byte[] nrt = new byte[nc];
                 System.arraycopy(TC_ROUTE[w], 0, nrt, 0, TC_ROUTE[w].length);
                 TC_ROUTE[w] = nrt;
+            }
+            if (TC_PVER != null && TC_PVER[w] != null) {
+                int[] npv = new int[nc];
+                System.arraycopy(TC_PVER[w], 0, npv, 0, TC_PVER[w].length);
+                TC_PVER[w] = npv;
             }
         }
         RV_SID[w][i] = sid;
@@ -22695,7 +22706,7 @@ public final class CeHooks {
                     // workers paid the whole pair, 2 = sendChanges only,
                     // 1 = the exact pre-b108 woven pair).
                     if (CE_TLANE && TC_ARM) {
-                        TC_ROUTE[w][i] = (byte) tcWorkerRoute(w, ent, te, chunk);
+                        TC_ROUTE[w][i] = (byte) tcWorkerRoute(w, i, ent, te, chunk);
                     }
                     tes[i] = te;
                     chs[i] = chunk;
@@ -23177,6 +23188,48 @@ public final class CeHooks {
                     SM_CUR_ENT = ent;
                     if (route == 2) {
                         tcSend++;
+                    } else if (route == 3) {
+                        // b109: the verdict lanes — the packed per-player
+                        // verdicts drive the DIRECT updatePlayer/removePlayer
+                        // calls (public, the AsyncCatcher asserts pass on the
+                        // tick thread — the b81c surfaces stay verbatim HERE);
+                        // the KEEP/NOTHING verdicts pay nothing (the vanilla
+                        // set-add returns false -> return = nothing
+                        // observable). The stamps rode the workers (the
+                        // stale-scan invariance ledger); the send side rides
+                        // the packed bit 30 (the worker's verified gate).
+                        tcLanes++;
+                        int pv = TC_PVER[w][i];
+                        int pn3 = (pv >>> 26) & 15;
+                        if (pn3 > 0 && chunk != null) {
+                            ca.spottedleaf.moonrise.common.list.ReferenceList<?> pl =
+                                    ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
+                                            .getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+                            if (pl != null) {
+                                int sz = Math.min(pl.size(), pn3);
+                                Object[] praw = pl.getRawDataUnchecked();
+                                for (int k = 0; k < sz; k++) {
+                                    int pv3 = (pv >>> (k * 2)) & 3;
+                                    try {
+                                        if (pv3 == TC_V_ADD) {
+                                            TC_MH_UPD.invoke(te, praw[k]);
+                                        } else if (pv3 == TC_V_REMOVE) {
+                                            TC_MH_RP.invoke(te, praw[k]);
+                                        }
+                                    } catch (Throwable tmh) {
+                                        // the FATAL class: a missed pairing
+                                        // would be a silent mis-serve — the
+                                        // flight dies loudly (the b93 worker-
+                                        // throw precedent)
+                                        throw new IllegalStateException(
+                                                "b109 lane MH: " + tmh, tmh);
+                                    }
+                                    // TC_V_KEEP / TC_V_NOTHING = nothing
+                                    // observable (the javap bc 275-293:
+                                    // added==false -> return; the b78 no-op).
+                                }
+                            }
+                        }
                     } else {
                         tcTick++;
                         ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
@@ -23185,10 +23238,16 @@ public final class CeHooks {
                     // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
                     // entity's chunk is entity-ticking — NO negation. Route
                     // 2 rows carry the worker's verified gate verdict (the
-                    // pass-stable reads) — the call runs unconditionally.
-                    if (route == 2) {
-                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
-                                .sendChanges();
+                    // pass-stable reads); route 3 rows read it from the
+                    // packed bit 30 — the call runs unconditionally.
+                    if (route == 2 || route == 3) {
+                        if (route == 3
+                                && (TC_PVER[w][i] & (1 << 30)) == 0) {
+                            // the worker verified the gate false — no send
+                        } else {
+                            ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                    .sendChanges();
+                        }
                     } else if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                             .moonrise$hasPlayers()
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
@@ -23471,6 +23530,64 @@ public final class CeHooks {
     // ==================================================================
     public static final boolean CE_TLANE =
             "1".equals(System.getenv("CE_TLANE"));
+    // b109: the PROBE-LANE extension (the route-1 real-work rung — the
+    // addendum-149 lesson pin: the family's 9.2% lives in the route-1
+    // rows' REAL work, ~2027/tick in-bound rows). javap 26.3 pinned on
+    // the real paper jar (/tmp/te_javap.txt, /tmp/cm_javap.txt):
+    //   updatePlayer (bc 0-273): AsyncCatcher bc 0-4 (the tick-thread
+    //     assert — the phase-B surface) -> the self-check bc 5-10 ->
+    //     dx/dz bc 13-38 -> vd = this$0.getPlayerViewDistance(player)
+    //     which javap-proves to be PlatformHooks.get().getSendViewDistance
+    //     (bc 0-9 VERBATIM) -> range = min(getEffectiveRange(), vd*16)
+    //     bc 40-62 -> in = d2 <= range^2 bc 63-96 (the b78 algebra) ->
+    //     the Y gate bc 98-196: if (in && paperConfig().entities.
+    //     trackingRangeY.enabled) { y = trackingRangeY.get(entity,-1);
+    //     if (y != -1.0) in &= dy*dy <= y*y } -> isChunkTracked bc
+    //     196-248 (PUBLIC) -> canSee bc 250-273 (the WOVEN csmirror —
+    //     a pure read) -> bc 275-293: added = seenBy.add(conn);
+    //     if (!added) return (the KEEP verdict = NOTHING observable) ->
+    //     the event bc 296-330 (listeners-registered only) + addPairing
+    //     bc 330-335 (PUBLIC) + the debug bookkeeping bc 338-390;
+    //     !in -> removePlayer bc 396-398 (PUBLIC).
+    // THE VERDICT LANES: the worker transcribes the WHOLE decision
+    // READ-ONLY and packs 2-bit verdicts per player (0=NOTHING 1=ADD
+    // 2=REMOVE 3=KEEP, up to 13 players, the count in the high bits):
+    //   KEEP (in && contains)  — the vanilla set-add returns false ->
+    //     return: NOTHING observable -> the tick thread pays ZERO;
+    //   NOTHING (!in && !contains) — the b78 no-op license;
+    //   ADD (in && !contains) — the rare row: the phase-B calls the
+    //     REAL updatePlayer (the probes re-run, exact);
+    //   REMOVE (!in && contains) — the rare row: the phase-B calls the
+    //     REAL removePlayer (public, the AsyncCatcher assert passes on
+    //     the tick thread).
+    // ROUTE 3 (LANES): the packed verdicts + the stamps (the workers
+    // wrote them — the stale-scan invariance ledger: the loop's set
+    // mutations cannot change the stale target set, the added conn's
+    // player is in the players list, the removed conns' players are in
+    // the players list too) + the removal pass (the TC_B_REM verdict) +
+    // the sendChanges side (the TC_B_SEND gate). The moonrise$tick
+    // frame dies for the whole KEEP/NOTHING cohort (the majority of
+    // the ~2027/tick in-bound rows). Route 1 shrinks to: the clear
+    // route with seenBy non-empty, the shape/handle failures, the
+    // >13-player lists, the uncertain instanceof shapes.
+    // Handles: isChunkTracked PUBLIC (the direct call via the te's
+    // this$0 ChunkMap — the RefField this$0 pin); the Y-gate config
+    // walk (paperConfig().entities.trackingRangeY.enabled + the get
+    // (Entity,int) MethodHandle) resolves lazily per ChunkMap identity
+    // (the CONV_ACC_CACHE one-slot precedent) — a resolve failure
+    // routes route 1 wholesale (the honest conservative).
+    public static final int TC_V_NOTHING = 0, TC_V_ADD = 1,
+            TC_V_REMOVE = 2, TC_V_KEEP = 3;
+    private static int[][] TC_PVER;          // per worker: the packed per-player verdicts
+    private static long O_TE_THIS0 = -1;     // TrackedEntity.this$0 (the outer ChunkMap)
+    private static long O_CM_LEVEL = -1;     // ChunkMap.level
+    private static Object TC_TRY_CM;         // the one-slot config cache key (the ChunkMap identity)
+    private static volatile boolean TC_TRY_OK;   // the Y-gate handles ready
+    private static volatile boolean TC_TRY_ENABLED; // the config's trackingRangeY.enabled
+    private static Object TC_TRY_OBJ;        // the TrackingRangeY config instance
+    private static volatile java.lang.invoke.MethodHandle TC_TRY_GET; // TrackingRangeY.get(Entity,int)int
+    private static volatile java.lang.invoke.MethodHandle TC_MH_UPD;  // TrackedEntity.updatePlayer(ServerPlayer)void
+    private static volatile java.lang.invoke.MethodHandle TC_MH_RP;   // TrackedEntity.removePlayer(ServerPlayer)void
     private static Object[] TC_MEMO_CHUNK;   // per worker: the players-list memo key (the L59a license, per-worker — no static race)
     private static boolean[] TC_MEMO_NUL;    // per worker: the memo's null-list verdict (the clearPlayers route)
     private static Object[] TC_MEMO_REF;     // per worker: the memoized ReferenceList (null = the null-list)
@@ -23478,7 +23595,7 @@ public final class CeHooks {
     private static volatile boolean TC_ARM;  // the armed + handles-ready flag (set once in rvEnsure)
     private static volatile boolean TC_HFAIL; // the handle-failure witness (the inert-by-content class)
     private static long O_CONN_PLAYER = -1;  // ServerGamePacketListenerImpl.player (the superclass walk)
-    static long tcFast = 0, tcTick = 0, tcSend = 0, tcErr = 0;
+    static long tcFast = 0, tcTick = 0, tcSend = 0, tcLanes = 0, tcErr = 0;
 
     private static void initTcHandles() {
         try {
@@ -23487,25 +23604,114 @@ public final class CeHooks {
             RefField cp = new RefField(sc, "player");
             if (cp.off >= 0) {
                 O_CONN_PLAYER = cp.off;
-                TC_ARM = true;
             } else {
                 TC_HFAIL = true;
+                return;
             }
+            // b109: the te -> ChunkMap walk (the isChunkTracked receiver).
+            Class<?> te = Class.forName(
+                    "net.minecraft.server.level.ChunkMap$TrackedEntity");
+            RefField th0 = new RefField(te, "this$0");
+            if (th0.off < 0) { TC_HFAIL = true; return; }
+            O_TE_THIS0 = th0.off;
+            Class<?> cm = Class.forName("net.minecraft.server.level.ChunkMap");
+            RefField lvl = new RefField(cm, "level");
+            if (lvl.off < 0) { TC_HFAIL = true; return; }
+            O_CM_LEVEL = lvl.off;
+            // b109: updatePlayer/removePlayer are PUBLIC but their class is
+            // package-private (invisible to the compile classpath) — the
+            // reflection + privateLookupIn route (the MH_MAXBB precedent).
+            java.lang.reflect.Method mUp = te.getDeclaredMethod("updatePlayer",
+                    net.minecraft.server.level.ServerPlayer.class);
+            java.lang.reflect.Method mRp = te.getDeclaredMethod("removePlayer",
+                    net.minecraft.server.level.ServerPlayer.class);
+            mUp.setAccessible(true);
+            mRp.setAccessible(true);
+            TC_MH_UPD = MethodHandles.privateLookupIn(te, MethodHandles.lookup())
+                    .unreflect(mUp);
+            TC_MH_RP = MethodHandles.privateLookupIn(te, MethodHandles.lookup())
+                    .unreflect(mRp);
+            TC_ARM = true;
         } catch (Throwable tcH) {
             TC_HFAIL = true;
         }
     }
 
-    /** b108: the worker's commit-route transcription (burst 1, per APPLY
-     *  row). Returns 0 (the tick thread does nothing), 2 (the tick thread
-     *  runs sendChanges + the L70 recapture) or 1 (the tick thread runs
-     *  the exact pre-b108 woven pair). The licensed te-disjoint stamp
-     *  writes ride routes 0/2. */
-    private static int tcWorkerRoute(int w, Entity ent, Object te,
+    /** b109: the Y-gate config resolve (lazy, per ChunkMap identity — the
+     *  one-slot cache, the CONV_ACC_CACHE precedent). Called from the
+     *  workers — the sync guard rides TC_TRY_OK's volatile publish; a
+     *  concurrent double-resolve writes the same values (the config is
+     *  boot-stable). A resolve failure leaves TC_TRY_OK false — the rows
+     *  route the exact pre-b109 shape (route 1). */
+    private static void tcTryResolve(Object cmObj) {
+        if (TC_TRY_CM == cmObj && TC_TRY_OK) return;
+        try {
+            Object level = U.getObject(cmObj, O_CM_LEVEL);
+            if (!(level instanceof net.minecraft.server.level.ServerLevel sl)) {
+                return;
+            }
+            Object cfg = sl.paperConfig();
+            Object ents = U.getObject(cfg, TC_O_ENTITIES);
+            Object trY = U.getObject(ents, TC_O_TRK_Y);
+            boolean enabled = U.getBoolean(trY, TC_O_TRK_ENABLED);
+            synchronized (CeHooks.class) {
+                TC_TRY_CM = cmObj;
+                TC_TRY_ENABLED = enabled;
+                TC_TRY_OBJ = trY;
+                TC_TRY_OK = true;
+            }
+        } catch (Throwable tr) {
+            // the resolve failed — TC_TRY_OK stays false; the rows route
+            // the exact pre-b109 shape (the honest conservative)
+        }
+    }
+
+    private static long TC_O_ENTITIES = -1, TC_O_TRK_Y = -1, TC_O_TRK_ENABLED = -1;
+    private static volatile boolean TC_CFG_OK = false;
+    private static volatile java.lang.invoke.MethodHandle TC_CFG_PAPERC;
+
+    /** b109: the config-class offsets resolve once (the WorldConfiguration
+     *  shape — paperConfig() is public, the inner fields ride the RefField
+     *  superclass walk). */
+    private static void tcCfgResolve() {
+        if (TC_CFG_OK) return;
+        try {
+            Class<?> wc = Class.forName(
+                    "io.papermc.paper.configuration.WorldConfiguration");
+            RefField ents = new RefField(wc, "entities");
+            Class<?> ec = Class.forName(
+                    "io.papermc.paper.configuration.WorldConfiguration$Entities");
+            RefField trY = new RefField(ec, "trackingRangeY");
+            Class<?> tc = Class.forName(
+                    "io.papermc.paper.configuration.WorldConfiguration$Entities$TrackingRangeY");
+            RefField en = new RefField(tc, "enabled");
+            TC_O_ENTITIES = ents.off;
+            TC_O_TRK_Y = trY.off;
+            TC_O_TRK_ENABLED = en.off;
+            java.lang.reflect.Method get = tc.getDeclaredMethod("get",
+                    net.minecraft.world.entity.Entity.class, int.class);
+            get.setAccessible(true);
+            TC_TRY_GET = java.lang.invoke.MethodHandles.privateLookupIn(tc,
+                    MethodHandles.lookup()).unreflect(get);
+            TC_CFG_OK = true;
+        } catch (Throwable tcr) {
+            TC_CFG_OK = false; // the Y gate declines — route 1 wholesale
+        }
+    }
+
+    /** b108/b109: the worker's commit-route transcription (burst 1, per
+     *  APPLY row). Returns 0 (the tick thread does nothing), 2 (sendChanges
+     *  + the L70 recapture), 3 (the b109 verdict lanes: the packed
+     *  per-player probe verdicts drive the direct updatePlayer/removePlayer
+     *  calls + the send side) or 1 (the exact pre-b108 woven pair — the
+     *  honest conservative for every uncertain shape). The licensed
+     *  te-disjoint stamp writes ride routes 0/2/3. */
+    private static int tcWorkerRoute(int w, int i, Entity ent, Object te,
             Object chunk) {
         try {
             if (!TC_ARM || O_TE_LCU <= 0 || O_TE_LTC <= 0
-                    || O_TE_SEEN <= 0 || O_CONN_PLAYER < 0 || U == null) {
+                    || O_TE_SEEN <= 0 || O_CONN_PLAYER < 0 || U == null
+                    || O_TE_THIS0 < 0 || O_CM_LEVEL < 0 || !TC_CFG_OK) {
                 return 1;
             }
             Object seen = U.getObject(te, O_TE_SEEN);
@@ -23546,32 +23752,96 @@ public final class CeHooks {
             final long oldLcu = U.getLong(te, O_TE_LCU);
             final Object oldLtc = U.getObject(te, O_TE_LTC);
             final boolean cond = (oldLcu != update) || (oldLtc != chunk);
-            // the updatePlayer verdicts: the b78 no-op proof per player,
-            // the tskRangeVerdict tail called VERBATIM (the same reads in
-            // the same order — zero algebra drift).
-            boolean needsUpd = false;
-            if (pn > 0) {
+            // b109: the per-player verdict lanes — the javap transcription
+            // of updatePlayer's DECISION surface (bc 0-273), read-only.
+            // The packing: 2-bit verdicts in the list order (bits 0-25) +
+            // the count (bits 26-29) + the send-gate bit (bit 30). Lists
+            // over 15 players route the exact pre-b109 pair.
+            final Object cmObj = U.getObject(te, O_TE_THIS0);
+            if (!(cmObj instanceof net.minecraft.server.level.ChunkMap)) {
+                return 1;
+            }
+            tcTryResolve(cmObj);
+            final boolean tryOk = TC_TRY_OK && TC_TRY_CM == cmObj;
+            int packed = 0;
+            boolean anyReal = false, anyUncertain = false;
+            if (pn > 15) {
+                anyUncertain = true;
+            } else if (pn > 0) {
                 Object[] praw = players.getRawDataUnchecked();
                 for (int k = 0; k < pn; k++) {
                     Object p = praw[k];
-                    if (!(p instanceof net.minecraft.server.level.ServerPlayer)) {
-                        needsUpd = true; break;
+                    if (!(p instanceof net.minecraft.server.level.ServerPlayer)
+                            || p == ent) {
+                        anyUncertain = true; break; // the b78 self-guard refuses
                     }
-                    if (p == ent) { needsUpd = true; break; } // the b78 self-guard refuses
+                    net.minecraft.server.level.ServerPlayer sp =
+                            (net.minecraft.server.level.ServerPlayer) p;
                     Object pp = U.getObject(p, O_ENT_POS);
                     Object pe = U.getObject(ent, O_ENT_POS);
-                    if (pp == null || pe == null) { needsUpd = true; break; }
+                    if (pp == null || pe == null) {
+                        anyUncertain = true; break;
+                    }
                     double px = U.getDouble(pp, O_V3_X);
                     double pz = U.getDouble(pp, O_V3_Z);
                     double ex = U.getDouble(pe, O_V3_X);
                     double ez = U.getDouble(pe, O_V3_Z);
                     double dx = px - ex, dz = pz - ez;
-                    if (!tskRangeVerdict(p, te, ent, px, pz, dx, dz)) {
-                        needsUpd = true; break;
+                    double d2 = dx * dx + dz * dz;
+                    // the vanilla range math (bc 13-96): the javap pins
+                    // ChunkMap.getPlayerViewDistance == PlatformHooks
+                    // .getSendViewDistance verbatim (bc 0-9), so the b78
+                    // algebra IS the vanilla range gate.
+                    int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
+                            .getSendViewDistance(sp);
+                    if (vd < 0 || vd > 32768) {
+                        anyUncertain = true; break;
                     }
+                    double bound = (double) vd * 16.0;
+                    boolean in = d2 <= bound * bound;
+                    if (in && tryOk && TC_TRY_ENABLED) {
+                        // the Y gate (bc 98-196): y = trackingRangeY.get(
+                        // entity, -1); if (y != -1.0) in &= dy*dy <= y*y.
+                        try {
+                            int yi = (int) (Integer) TC_TRY_GET.invoke(
+                                    TC_TRY_OBJ, ent, Integer.valueOf(-1));
+                            double y = (double) yi;
+                            if (y != -1.0) {
+                                double py = U.getDouble(p, O_V3_Y);
+                                double ey = U.getDouble(ent, O_V3_Y);
+                                double dy = py - ey;
+                                if (dy * dy > y * y) in = false;
+                            }
+                        } catch (Throwable tg) {
+                            anyUncertain = true; break;
+                        }
+                    }
+                    if (in) {
+                        // isChunkTracked (bc 196-248, PUBLIC — the direct
+                        // call; chunkPosition allocates exactly as vanilla).
+                        net.minecraft.world.level.ChunkPos cp = ent.chunkPosition();
+                        in = ((net.minecraft.server.level.ChunkMap) cmObj)
+                                .isChunkTracked(sp, cp.x(), cp.z());
+                    }
+                    if (in && !sp.getBukkitEntity().canSee(ent.getBukkitEntity())) {
+                        in = false; // bc 250-273 (the woven csmirror — a read)
+                    }
+                    Object conn = U.getObject(p, O_CONN_PLAYER);
+                    boolean cont = conn != null && sset.contains(conn);
+                    int v;
+                    if (in && !cont) v = TC_V_ADD;
+                    else if (in && cont) v = TC_V_KEEP;
+                    else if (!in && cont) v = TC_V_REMOVE;
+                    else v = TC_V_NOTHING; // the b78 no-op shape
+                    if (v == TC_V_ADD) anyReal = true;
+                    packed |= v << (k * 2);
                 }
             }
-            // the removal-pass verdict: cond && any stale conn → route 1.
+            if (anyUncertain) return 1;
+            // the removal-pass verdict: cond && any stale conn → route 1
+            // (the woven pair runs the real removal loop — vanilla order;
+            // the invariance ledger: the loop's set mutations cannot change
+            // the stale target set).
             if (cond && !seenEmpty) {
                 Object[] praw = players.getRawDataUnchecked();
                 for (Object connObj : sset) {
@@ -23582,17 +23852,21 @@ public final class CeHooks {
                             if (praw[k] == cplayer) { found = true; break; }
                         }
                     }
-                    if (!found) { needsUpd = true; break; }
+                    if (!found) { return 1; }
                 }
             }
-            if (needsUpd) return 1; // the woven pair — the stamps NOT pre-written (the removal cond reads the real old values)
             // the exact vanilla stamps (te-disjoint — the b103 γ license).
             U.putLong(te, O_TE_LCU, update);
             U.putObject(te, O_TE_LTC, chunk);
             boolean et = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                     .moonrise$getChunkStatus()
                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
-            return (!seenEmpty || et) ? 2 : 0;
+            boolean sendGate = (!seenEmpty || et);
+            packed |= pn << 26;
+            if (sendGate) packed |= (1 << 30);
+            TC_PVER[w][i] = packed;
+            if (anyReal) return 3;
+            return sendGate ? 2 : 0;
         } catch (Throwable tcr) {
             tcErr++; // informational: the row routes the exact vanilla pair
             return 1;

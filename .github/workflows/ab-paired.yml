@@ -963,14 +963,14 @@ jobs:
                   # asserts (fast>0 on the goal leg) ride the VERDICT read,
                   # not the gate (the b85 fix2 lesson: the route split is
                   # workload-dependent — the belt NAMES the cohort).
-                  TCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " tc=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|hfail|arm|BAD|off)" || true)
+                  TCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " tc=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|hfail|arm|BAD|off)" || true)
                   case "$TCSNAP" in
                     *"tc="*)
                       echo "$TCSNAP" | grep -q "/BAD" && { echo "FATAL: the b108 route invariant drifted (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       if [ "${CE_TLANES_INPUT:-false}" != "false" ]; then
                         echo "$TCSNAP" | grep -q "/off" && { echo "FATAL: tc state off while tlanes=true (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       else
-                        echo "$TCSNAP" | grep -qE " tc=0/0/0/0/off" || { echo "FATAL: tc counters dirty with the route lanes off (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        echo "$TCSNAP" | grep -qE " tc=0/0/0/0/0/off" || { echo "FATAL: tc counters dirty with the route lanes off (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: tc= snapshot missing (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
