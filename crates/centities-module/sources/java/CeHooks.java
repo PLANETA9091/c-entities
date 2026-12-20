@@ -21735,9 +21735,13 @@ public final class CeHooks {
             WF_LCUR = new int[n];
             RG_ACC = rga;
             // b103 γ: the per-worker arm counters + the deferred wvBelt
-            // append buffers (the apply shard's merge surface).
+            // append buffers (the apply shard's merge surface). The belt
+            // buffers ARE allocated here — the b103 consult-1 lesson: the
+            // null inner array NPE'd the first fork honestly (the FATAL
+            // belt caught it mid-flight, the gate killed the run).
             IA_ACC = new long[n][16];
             IA_WVB = new int[n][];
+            for (int w = 0; w < n; w++) IA_WVB[w] = new int[256];
             IA_WVN = new int[n];
             RV_W = ws;
         }
@@ -22044,9 +22048,11 @@ public final class CeHooks {
         long aVnext = 0, aTailNone = 0, aQstamps = 0, aQBumps = 0,
                 aAbort = 0, aDwrite = 0, aDsame = 0, aPlanned = 0;
         int[] wvb = IA_WVB[w];
+        if (wvb == null) { // the belt-and-suspenders guard (the consult-1 NPE class)
+            wvb = new int[256];
+            IA_WVB[w] = wvb;
+        }
         int wvn = 0;
-        Object[] rff = TT_REF;
-        long[] flf = TT_FLAT;
         try {
             // ---- loop A arms (the slice rows) ----
             int fastK = 0;
