@@ -2630,6 +2630,9 @@ public final class CeHooks {
                 // exploding names it on the gate side).
                 + " aq=" + actQServed + "/" + actQRefused + "/" + actQMiss
                 + (ACTQ_ON && cplugReady ? "/ok" : "/off")
+                + " as=" + asStamped + "/" + asMiss + "/" + asForks
+                + (CE_ASTAMP && cplugReady
+                    ? (AST_LATCH_BAD ? "/BAD" : "/ok") : "/off")
                 + " ord=" + ordSkip + "/" + ordWork
                 + " l106=" + ordStructSkip + "/" + mViewBlew + "/" + (ORD_STRUCT_ON ? 1 : 0)
                 + " tracker=" + trackerChecks + "/" + trackerFast + "/" + trackerVanilla
@@ -3031,6 +3034,28 @@ public final class CeHooks {
         int n = nativeActivationScan(wid, box.minX, box.minY, box.minZ,
                 box.maxX, box.maxY, box.maxZ, AQ_IDS);
         if (n < 0) return null;
+        // b105: THE ACTIVATION STAMP SERVE — the scan's ids stamp on the RV
+        // pool (the fork, burst 4); the list build + the predicate calls +
+        // the vanilla consumer loop (the ArrayList + the arenaRef hops +
+        // activateEntity per candidate) never run. The empty-list sentinel:
+        // the caller (activateEntities) iterates it — zero consumer work —
+        // and the stamps have ALREADY landed with the byte-exact activate-
+        // Entity algebra (the javap-pinned body, the worker replica below).
+        // CE_ASTAMP unset/0 = the exact pre-b105 serve shape (the list tail).
+        if (CE_ASTAMP && !AST_LATCH_BAD && RV_W != null) {
+            boolean markersTick;
+            try {
+                markersTick = ((net.minecraft.server.level.ServerLevel) sl)
+                        .paperConfig().entities.markers.tick;
+            } catch (Throwable cfgFail) {
+                AST_LATCH_BAD = true;
+                return null; // the vanilla body serves (the honest refuse)
+            }
+            rvStampFork(n, net.minecraft.server.MinecraftServer.currentTick,
+                    markersTick);
+            asForks++;
+            return java.util.Collections.emptyList();
+        }
         ArrayList<Entity> out = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             long id = AQ_IDS[i];
@@ -3044,6 +3069,253 @@ public final class CeHooks {
             out.add(e);
         }
         return out;
+    }
+
+    // ==================================================================
+    // b105 — THE ACTIVATION STAMP SERVE (the fresh census rung 1 — the
+    // b95-verdict's named consumer cut, now forked)
+    //
+    // THE CENSUS (f148 ON-leg, 50553200330, the fresh stack): the
+    // activation scan cluster is the largest single coherent block left
+    // on the tick thread — AABB.intersects 4.06% + ChunkEntitySlices
+    // .getEntities 2.58% + the list build/consumer tail. The b95 serve
+    // already proved the INDEX half (three flights: the mechanism live,
+    // the candidate set = the vanilla scan's set, parity GREEN each time;
+    // the b104 read -1.5..-2.4 = the noise belt hid it) but kept the
+    // LIST tail (the arenaRef resolve + the predicate call + the
+    // ArrayList per candidate, ~27.7k/tick) AND the vanilla consumer
+    // loop (activateEntity per candidate). THE STAMP SERVE cuts both:
+    // the scan's ids go to the RV pool (burst 4 — the same discipline:
+    // the bursts never overlap, the tick thread drives one at a time)
+    // and the workers stamp activatedTick DIRECTLY with the EXACT
+    // vanilla activateEntity algebra (javap 26.3, EntityTrackerTracked
+    // Entity's consumer):
+    //
+    //   if (currentTick > e.activatedTick) {          // bc 0-9
+    //     if (e.defaultActivationState) {             // bc 12-16
+    //       e.activatedTick = currentTick; return; }  // bc 19-27
+    //     if (e.activationType.boundingBox            // bc 28-39
+    //         .intersects(e.getBoundingBox()))        // bc 39-42
+    //       e.activatedTick = currentTick;            // bc 45-50
+    //   }
+    //
+    // THE FIELDS ARE PUBLIC (javap: public long activatedTick; public
+    // final boolean defaultActivationState; public final ActivationType
+    // activationType) — the worker replica reads/writes them PLAINLY;
+    // the type box rides the fork-arg capture (the 7 enum constants'
+    // boundingBox read ONCE per fork — the same package-private field
+    // the vanilla reads per entity; the per-player loop that rewrites
+    // the boxes is PARKED inside the serve — the boxes are per-tick
+    // stable in the window — value-identical reads). The AABB test
+    // calls the REAL intersects(AABB) (pure math, no guards); the bb
+    // read calls the REAL getBoundingBox() (the field + the makeBB
+    // fallback — the exact shape). The marker skip (the consumer's
+    // !markers.tick && instanceof Marker guard) replicates in the SAME
+    // order, BEFORE the algebra. The predicate (lambda$activateEntities$0
+    // = constant TRUE, javap-pinned iconst_1) is skipped — no observable
+    // difference. THE ORDER-INDEPENDENT WRITE CLASS (the b95 ledger):
+    // the stamp = f(the box, currentTick) for ANY interleaving — the
+    // cohort theorem carries the fork; the cross-player double stamp is
+    // idempotent (the currentTick guard). The worker throw = the FATAL
+    // class (the RV_WORKER_ERR surfaces, the flight dies honestly — the
+    // b93 precedent). The 7-type map miss = the honest FATAL (a future
+    // enum constant cannot be served by a captured table).
+    //
+    // KILLED per tick: the serve's list tail (the arenaRef + predicate +
+    // ArrayList hops) AND the vanilla consumer loop. KEPT: the native
+    // index scan (the b95-proven half). The empty-list sentinel keeps
+    // the caller's shape (the consumer iterates zero candidates).
+    // Kill switch: CE_ASTAMP unset/0 = the exact pre-b105 serve shape
+    // (the list tail + the consumer — the b104 consultable form).
+    // Belt: as=stamped/miss/forks + ok/off/BAD (the LEADING-SPACE
+    // anchor, the b85 lesson; the token must not shadow aq=/rf=/wl=).
+    // ==================================================================
+    public static final boolean CE_ASTAMP =
+            "1".equals(System.getenv("CE_ASTAMP"));
+    public static long asStamped = 0, asMiss = 0, asForks = 0;
+    public static volatile boolean AST_LATCH_BAD = false;
+    private static volatile boolean AST_HANDLES_OK = false;
+    private static long O_ACT_TICK = -1, O_ACT_TYPE = -1,
+            O_ACT_DEFAULT = -1, O_ACT_BB = -1;
+    private static Object MK_MARKER;                // the Marker class ref
+    private static long RF_BB_OFF = -1;             // ActivationType.boundingBox
+    // the 7 enum constants (the stable refs, read once at init) — the
+    // worker's type→box map. The 8th constant = the honest FATAL.
+    private static Object[] ACT_REFS;
+    private static final String[] ACT_NAMES = {
+        "MISC", "RAIDER", "ANIMAL", "MONSTER", "WATER",
+        "FLYING_MONSTER", "VILLAGER"};
+    // the fork args (the tick thread writes them BEFORE RV_BURST=4; the
+    // unpark/park pair is the happens-before edge, the b93 arg shape).
+    private static volatile int AS_N;
+    private static volatile long AS_TICK;
+    private static volatile boolean AS_MARKERS_TICK;
+    private static volatile Object[] AS_REFS;
+    private static volatile AABB[] AS_BOXES;
+    private static long[][] AS_ACC;                 // per worker: stamped/miss
+
+    /** b105: the handle init — SELF-CONTAINED (the b78 license: no cross-
+     *  init ordering dependencies). Any failure keeps the exact pre-b105
+     *  shape (the list tail serves). */
+    private static synchronized void initActStamp() {
+        if (AST_HANDLES_OK) return;
+        try {
+            Class<?> ent = net.minecraft.world.entity.Entity.class;
+            long oTick = offOf(ent, "activatedTick");
+            long oType = offOf(ent, "activationType");
+            long oDef = offOf(ent, "defaultActivationState");
+            long oBB = offOf(ent, "bb");
+            Class<?> at = Class.forName(
+                    "io.papermc.paper.entity.activation.ActivationType");
+            RefField rfb = new RefField(at, "boundingBox");
+            Object marker = Class.forName("net.minecraft.world.entity.Marker");
+            Object[] refs = new Object[ACT_NAMES.length];
+            for (int i = 0; i < ACT_NAMES.length; i++) {
+                java.lang.reflect.Field f = at.getDeclaredField(ACT_NAMES[i]);
+                f.setAccessible(true);
+                refs[i] = f.get(null);
+                if (refs[i] == null) {
+                    AST_HANDLES_OK = false;
+                    return;
+                }
+            }
+            if (U == null || oTick < 0 || oType < 0 || oDef < 0 || oBB < 0
+                    || rfb.off < 0) {
+                AST_HANDLES_OK = false;
+                return;
+            }
+            O_ACT_TICK = oTick;
+            O_ACT_TYPE = oType;
+            O_ACT_DEFAULT = oDef;
+            O_ACT_BB = oBB;
+            RF_BB_OFF = rfb.off;
+            MK_MARKER = marker;
+            ACT_REFS = refs;
+            AST_HANDLES_OK = true;
+        } catch (Throwable t) {
+            AST_HANDLES_OK = false;
+            lastError = System.nanoTime();
+            lastErrorText = "initActStamp: " + t;
+        }
+    }
+
+    /** b105: the fork driver (the tick thread, inside the serve). The
+     *  fork-arg capture = the 7 type boxes read ONCE (the per-player
+     *  loop is parked inside the serve — the boxes are per-tick stable
+     *  in the window, value-identical to the vanilla per-entity read).
+     *  The worker throw surfaces RV_WORKER_ERR and FATALs the pass (the
+     *  honest witness — the b93 class). */
+    private static void rvStampFork(int n, long curTick,
+                                    boolean markersTick) {
+        if (!AST_HANDLES_OK) initActStamp();
+        if (!AST_HANDLES_OK || ACT_REFS == null) {
+            AST_LATCH_BAD = true;
+            throw new IllegalStateException(
+                    "actStamp: handles not ok — the honest refuse");
+        }
+        rvEnsure();
+        AABB[] boxes = new AABB[ACT_REFS.length];
+        for (int i = 0; i < ACT_REFS.length; i++) {
+            Object bb = U.getObject(ACT_REFS[i], RF_BB_OFF);
+            if (!(bb instanceof AABB)) {
+                AST_LATCH_BAD = true;
+                throw new IllegalStateException(
+                        "actStamp: the type box read failed — the honest refuse");
+            }
+            boxes[i] = (AABB) bb;
+        }
+        AS_N = n;
+        AS_TICK = curTick;
+        AS_MARKERS_TICK = markersTick;
+        AS_REFS = ACT_REFS;
+        AS_BOXES = boxes;
+        RV_DONE.set(0);
+        RV_WORKER_ERR = null;
+        RV_CNT_MODE = true; // the arms' shared bumps silenced in the window
+        RV_BURST = 4;
+        for (Thread w : RV_W) {
+            java.util.concurrent.locks.LockSupport.unpark(w);
+        }
+        while (RV_DONE.get() < RV_W.length) {
+            java.util.concurrent.locks.LockSupport.parkNanos(
+                    Thread.currentThread(), 200_000L);
+        }
+        RV_BURST = 0;
+        long stamped = 0, miss = 0;
+        for (int w = 0; w < RV_W.length; w++) {
+            stamped += AS_ACC[w][0];
+            miss += AS_ACC[w][1];
+            AS_ACC[w][0] = 0;
+            AS_ACC[w][1] = 0;
+        }
+        asStamped += stamped;
+        asMiss += miss;
+        RV_CNT_MODE = false;
+        if (RV_WORKER_ERR != null) {
+            // the FATAL class: the honest witness aborts the pass — the
+            // exact vanilla body would abort on the same throw (the b93
+            // precedent); the flight-failing belt carries the error.
+            Throwable t = RV_WORKER_ERR;
+            RV_WORKER_ERR = null;
+            throw new IllegalStateException("actStamp worker FATAL", t);
+        }
+    }
+
+    /** b105: the worker segment (RV pool, burst 4): the id slice stamps
+     *  the EXACT vanilla activateEntity algebra (javap 26.3, bc 0-53;
+     *  the marker skip replicates the consumer's order). The per-slot
+     *  writes are disjoint (one id per index — the cohort theorem); the
+     *  accumulators merge at the join. A worker throw = the FATAL class
+     *  (the RV_WORKER_ERR witness). */
+    private static void rvStampSegment(int w) {
+        int n = AS_N;
+        if (n <= 0) return;
+        Object[] refs = AS_REFS;
+        AABB[] boxes = AS_BOXES;
+        long curTick = AS_TICK;
+        boolean markersTick = AS_MARKERS_TICK;
+        int wn = RV_W.length;
+        int seg = (n + wn - 1) / wn;
+        int ws = w * seg;
+        int we = Math.min(n, ws + seg);
+        long stamped = 0, miss = 0;
+        for (int i = ws; i < we; i++) {
+            long id = AQ_IDS[i];
+            Entity e = arenaRef(id);
+            if (e == null
+                    || RM_BIT[(int) (id & 0xFFFF_FFFFL) & AMASK] == 1) {
+                miss++; // the removal hygiene — the vanilla scan would not
+                        // return the removed entity (the b95 ledger)
+                continue;
+            }
+            if (!markersTick && MK_MARKER instanceof java.lang.Class mkc
+                    && mkc.isInstance(e)) continue;
+            // the EXACT activateEntity body (javap bc 0-53):
+            if (curTick <= e.activatedTick) continue;      // bc 0-9 (guard)
+            if (e.defaultActivationState) {                 // bc 12-16
+                e.activatedTick = curTick;                  // bc 19-24
+                stamped++;
+                continue;
+            }
+            Object ty = e.activationType;                   // bc 28-31
+            AABB tb = null;
+            for (int r = 0; r < refs.length; r++) {
+                if (refs[r] == ty) {
+                    tb = boxes[r];
+                    break;
+                }
+            }
+            if (tb == null) {
+                throw new IllegalStateException(
+                        "actStamp: unknown activation type — the honest FATAL");
+            }
+            if (tb.intersects(e.getBoundingBox())) {        // bc 39-42
+                e.activatedTick = curTick;                  // bc 45-50
+                stamped++;
+            }
+        }
+        AS_ACC[w][0] += stamped;
+        AS_ACC[w][1] += miss;
     }
 
     /** L86: the routing/EMA bookkeeping shared by BOTH getEntities weaves
@@ -21750,6 +22022,8 @@ public final class CeHooks {
             WF_LN = new int[n];
             WF_LCUR = new int[n];
             RG_ACC = rga;
+            // b105: the stamp-fork per-worker accumulators (stamped/miss).
+            AS_ACC = new long[n][2];
             // b103 γ: the per-worker arm counters + the deferred wvBelt
             // append buffers (the apply shard's merge surface). The belt
             // buffers ARE allocated here — the b103 consult-1 lesson: the
@@ -21815,6 +22089,18 @@ public final class CeHooks {
                     rvWalkSegment(w);
                 } catch (Throwable wt2) {
                     if (RV_WORKER_ERR == null) RV_WORKER_ERR = wt2;
+                }
+                if (RV_DONE.incrementAndGet() == RV_W.length
+                        && RV_TICK_THREAD != null) {
+                    java.util.concurrent.locks.LockSupport.unpark(RV_TICK_THREAD);
+                }
+                continue;
+            }
+            if (RV_BURST == 4) {
+                try {
+                    rvStampSegment(w);
+                } catch (Throwable st4) {
+                    if (RV_WORKER_ERR == null) RV_WORKER_ERR = st4;
                 }
                 if (RV_DONE.incrementAndGet() == RV_W.length
                         && RV_TICK_THREAD != null) {

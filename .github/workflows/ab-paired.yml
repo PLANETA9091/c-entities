@@ -88,6 +88,10 @@ on:
         description: "true = the b103 γ READ-BACK APPLIER SHARD arms on BOTH legs: CE_IAPPLY=1 via the EXTRA_ENV slot (the fresh census rung 2 — addendum 136: itemTickFlush ~4.6% of the window; the item read-back apply loop's STATIC-INPUT arms ride the RV pool's burst 3 — the verdict tables (MODE_GEN/REV/VAL, FAST_STAMP, the ati/temp side effects), the L92/L161a quiet stamps (the bit-16 age check rides outI — the exact value the serial write lands), the L99 reset, and loop B's delta/fd/ground/impulse writes (the direct Unsafe arm + vec3Cached; the vanilla fallback's probeDelta no-ops under IN_ITEM_APPLY — NO arena writeback fires, the L119 drain untouched). THE ORDER-SENSITIVE CLASS STAYS SERIAL: the counters block (tickCount/totalEntityAge/age — the merge predicate and the despawn check read OTHER rows' age), the pickupDelay/PD_DIRTY writes (isMergableFast reads pd), setPos/MOVED (probeBox + the positional drain), the MERGE scan (the flushUpTo positional interleave + the JNI index + the live stacks), the inactive arm, the DESPAWN/VOID/LAND event arms. The contiguous-slice partition keeps the per-worker wvBelt appends' merged order EXACT (slice order = row order = the serial order); the counters ride per-worker accumulators merged at the join (the b93 accumulator shape); a worker throw or a slice-count mismatch FATALs the shard honestly (ia=/BAD — a skipped arm would be a silent missed write; the post-error disarm stops further shards). false = CE_IAPPLY=0 = the exact pre-b103 shape (ia=0/0/0/0/off). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96 consultable opt-in precedent)"
         required: false
         default: 'false'
+      astamp:
+        description: "true = the b105 ACTIVATION STAMP SERVE arms on BOTH legs: CE_ASTAMP=1 via the EXTRA_ENV slot (the fresh census rung 1 — the f148 ON-leg profile: the activation scan cluster = the largest single coherent block left on the tick thread, AABB.intersects 4.06% + ChunkEntitySlices.getEntities 2.58% + the list/consumer tail). THE B95 SERVE'S LIST-FREE TAIL: the native index scan (the b95-proven half — three flight-proven, parity-green) feeds the RV pool burst 4 — the workers stamp activatedTick DIRECTLY with the EXACT vanilla activateEntity algebra (javap 26.3 bc 0-53: the currentTick guard, the defaultActivationState stamp, the activationType.boundingBox.intersects(e.getBoundingBox()) stamp — the fields are PUBLIC, the worker replica reads/writes them plainly; the type box rides the fork-arg capture — the 7 enum constants' package-private boundingBox read ONCE per fork while the per-player loop that rewrites the boxes is parked inside the serve; the AABB test calls the REAL intersects(AABB), the bb read the REAL getBoundingBox()). THE KILLED per tick: the serve's list tail (the arenaRef resolve + the constant-true predicate calls + the ArrayList per candidate, ~27.7k/tick) AND the vanilla consumer loop (activateEntity per candidate + the Marker skip — the marker guard replicates in the same order BEFORE the algebra). THE ORDER-INDEPENDENT WRITE CLASS (the b95 ledger): the stamp = f(the box, currentTick) for ANY interleaving — the cohort theorem carries the fork; the cross-player double stamp is idempotent (the currentTick guard); the worker throw = the FATAL class (the RV_WORKER_ERR surfaces — the flight dies honestly, the b93 precedent). The removal hygiene (arenaRef null + RM_BIT) skips exactly what the vanilla scan would not return (the b95 ledger). The empty-list sentinel keeps the caller's shape (the consumer iterates zero candidates). false = CE_ASTAMP=0 = the exact pre-b105 serve shape (the list tail + the consumer — the b104 consultable form). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103 consultable opt-in precedent)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -160,6 +164,7 @@ jobs:
           CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
           CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
           CE_IAPPLY_INPUT: ${{ github.event.inputs.iapply || 'false' }}
+          CE_ASTAMP_INPUT: ${{ github.event.inputs.astamp || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -362,6 +367,11 @@ jobs:
             # directions on BOTH legs. The static-input apply arms ride the
             # RV pool burst 3; the order-sensitive class stays serial.
             if [ "${CE_IAPPLY_INPUT:-false}" = "false" ]; then IAENV="CE_IAPPLY=0"; else IAENV="CE_IAPPLY=1"; fi
+            # b105 — the ACTIVATION STAMP SERVE rides the SAME EXTRA_ENV slot
+            # pattern (the b96/b97/b103 precedent): the input pins BOTH
+            # directions on BOTH legs. The stamp fork = RV burst 4; the
+            # order-independent write class; the killed list+consumer tails.
+            if [ "${CE_ASTAMP_INPUT:-false}" = "false" ]; then ASTENV="CE_ASTAMP=0"; else ASTENV="CE_ASTAMP=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -407,7 +417,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -865,6 +875,33 @@ jobs:
                         [ "$IANAP" = " ia=0/0/0/0/off" ] || { echo "FATAL: ia counters dirty with the shard off (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: ia= snapshot missing (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b105 - the ACTIVATION STAMP SERVE belt: the as= snapshot
+                  # (the forked stamps / the removal-hygiene misses / the
+                  # forks + the state). The token carries the LEADING-SPACE
+                  # anchor (the b85 lesson) and must not shadow aq=/rf=/wl=
+                  # (the token-collision lesson). Armed (astamp=true): the
+                  # state MUST NOT be off; /BAD = the latch died (the
+                  # honest refuse class). The mixed-200k legs MUST show
+                  # forks>0 and stamped>0 (the goal-scale activation query
+                  # rides the serve every tick — a zero names a dead fork;
+                  # the b35 lesson's workload assert rides the same leg the
+                  # ia= belt uses). Off asserts the clean shape 0/0/0/off
+                  # (the exact pre-b105 shape — the list tail serves, the
+                  # stamp counters never move).
+                  ASNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " as=[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
+                  case "$ASNAP" in
+                    *"as="*)
+                      echo "$ASNAP" | grep -q "/BAD" && { echo "FATAL: as stamp latch died - the honest refuse class (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_ASTAMP_INPUT:-false}" != "false" ]; then
+                        echo "$ASNAP" | grep -q "/off" && { echo "FATAL: as state off while astamp=true (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$ASNAP" | grep -qE "as=[1-9][0-9]*/[0-9]+/[1-9][0-9]*/" || { echo "FATAL: the stamp fork empty on mixed-200k (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$ASNAP" = " as=0/0/0/off" ] || { echo "FATAL: as counters dirty with the stamp serve off (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: as= snapshot missing (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b94 - the R5-deep push-gate belt: the pg= snapshot
                   # (the empty-cell fast serves / the density-gate declines

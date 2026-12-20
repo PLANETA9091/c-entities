@@ -12247,3 +12247,30 @@ e2e 50608908321 SUCCESS + **parity 12/12 GREEN 50608910358** (golden снапш�
 остаётся OFF), б95-пропуск таблицы найден/починен/доказан. Дерево: p50 ~82-85 (armed стек),
 планка 20 TPS = ~1.6x. ОЧЕРЕДЬ: R6-нативный мутационный путь трекера (ранг 1 ценза ~11-12%) →
 T2/T3 сейв-бёрсты (хвост p95) → T4 GC-ценз.
+
+## addendum 141 — b105 РЕАЛИЗАЦИЯ: ACTIVATION STAMP SERVE (ценз-ранг 1; many-steps директива) (2026-12-20)
+
+1. ЦЕНЗ-ПЕРЕ-РАНГ (свежий профильный полёт f148, 50553200330, jfr=true, полный стек b97+b98,
+   ON mean 86.58 / p50 78.90): крупнейший цельный блок тик-потока = активационный скан-кластер
+   (AABB.intersects 4.06 + ChunkEntitySlices.getEntities 2.58 + getX 2.54/части + список/консюмер).
+   Порядок очереди: (1) штамп-serve активации, (2) item-apply lanes, (3) T2/T3 сейв-бёрсты,
+   (4) T4 GC-ценз.
+2. РЕАЛИЗАЦИЯ (дерево b105): b95-serve (CE_ACTQ, consultable, mechanism flight-proven ×3) получил
+   список-фри хвост — CE_ASTAMP=1 армирует: скан-ids → RV-пул бёрст-4 → воркеры штампуют
+   activatedTick точной ванильной алгеброй activateEntity (javap-pinned bc 0-53; поля публичные —
+   plain-доступ; type-box fork-arg захват 7 констант; РЕАЛЬНЫЙ intersects(AABB) + РЕАЛЬНЫЙ
+   getBoundingBox(); маркер-скип до алгебры; предикат-TRUE скипнут — javap-pinned). Хвост списка
+   (arenaRef+предикат+ArrayList ~27.7k/тик) и ванильный консюмер (activateEntity ~27.7k/тик)
+   умирают; скан остаётся; empty-list сентинел держит форму вызывающего. Батарея: javac EXIT 0;
+   permethod 438 ID / 5 CHANGED accounted (stats, activationServe, rvEnsure, rvWorkerLoop, clinit)
+   / 3 ADDED (initActStamp, rvStampFork, rvStampSegment) / 0 REMOVED; JNI-WIRE GUARD 28=28
+   (Rust-дифф ПУСТ — ноль нативных изменений, таблица natives_parity не тронута — урок b95-пропуска
+   соблюдён); пины b105_act_stamp_pin.sh ALL GREEN (P1-P5: поля публичные, трёхшаговая алгебра
+   + гвард первым чтением, Marker-скип в вызывающем, предикат constant-TRUE); симы b105 12/12
+   (armed-ok/miss-class/nongoal, armed-off FATAL, BAD FATAL, zero-stamps/zero-forks FATAL на
+   mixed-200k, missing FATAL, opt-out clean PASS, opt-out dirty FATAL, token-coexistence PASS)
+   + все регрессии зелёные (b103 12/12, b98 10/10, b97 11/11, b96 10/10, b95 6/6, b93 10/10,
+   b92 9/9, b91 9/9, b90 8+7, b89 20/0, b85 6+6, b84 12/0, b81 10/0); YAML parse OK (astamp
+   вход, оба направления, ASTENV в EXTRA_ENV).
+3. ОЧЕРЕДЬ: консалт b105 (полный стек + astamp, mixed-200k, синхронный poll) → вердикт в
+   targets строку 36 → следующий ранг (item-apply lanes / T2-T3 / T4-GC по свежему цензу).
