@@ -1990,6 +1990,9 @@ static FL_WOVEN: AtomicBool = AtomicBool::new(false);
 /// b79: the isInRain floor weave is served (the rinf= belt).
 static RINF_WOVEN: AtomicBool = AtomicBool::new(false);
 static RINF_DECLINED: AtomicBool = AtomicBool::new(false);
+/// b107: the inside-blocks air serve weave is served (the inb= belt).
+static INSIDE_WOVEN: AtomicBool = AtomicBool::new(false);
+static INSIDE_DECLINED: AtomicBool = AtomicBool::new(false);
 /// L20b: the Entity.setDeltaMovement same-value no-op gate weave is prepared.
 static DELTA_WOVEN: AtomicBool = AtomicBool::new(false);
 static DELTA_DECLINED: AtomicBool = AtomicBool::new(false);
@@ -4036,6 +4039,35 @@ fn rinfloor_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
     }
 }
 
+/// b107: the inside-blocks air serve — the per-Entity PRIVATE
+/// applyEffectsFromBlocks(List<Movement>) body replaced by the
+/// applyEffectsFromBlocks$ bridge (the b79 ReplaceBody class, chained
+/// onto the same precomputed Entity bytes; the (Vec3,Vec3) public
+/// overload and the two no-arg routes DELEGATE to this body — javap:
+/// every caller invokevirtuals the (List) variant, so one replace covers
+/// the whole protocol). The Java gate INSIDE_ON = CE_INSIDE=1 && the
+/// centities.insideFast property != false — unset/0 = the exact pre-b107
+/// shape (the vanilla body intact, the belt inb=0/0/0/0/0/0/0/off).
+/// The ThisField arg carries the per-Entity insideEffectCollector — the
+/// JVM getfield reads it FRESH per call (no offsets, no handles).
+fn inside_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "applyEffectsFromBlocks",
+        method_desc: "(Ljava/util/List;)V",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "applyEffectsFromBlocks$",
+        bridge_desc: "(Ljava/lang/Object;Ljava/util/List;Lnet/minecraft/world/entity/InsideBlockEffectApplier$StepBasedCollector;)V",
+        args: &[
+            cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::Local { slot: 1, ty: b'L' },
+            cplug_sdk::asm::ArgSpec::ThisField {
+                name: "insideEffectCollector",
+                desc: "Lnet/minecraft/world/entity/InsideBlockEffectApplier$StepBasedCollector;",
+            },
+        ],
+    }
+}
+
 fn apply_entity_frozen_and_probes(loader: jni::jobject, bytes: &[u8]) -> Option<Vec<u8>> {
     let gated = if read_java_flag("FROZEN_FLAG_ON") == Some(true)
         && prove_handles("initFrozenHandles", "FROZEN_HANDLES_OK") == Some(true)
@@ -4276,6 +4308,37 @@ fn apply_entity_frozen_and_probes(loader: jni::jobject, bytes: &[u8]) -> Option<
         set_java_int("spArm", 1);
         cplug_sdk::log::info(
             "[c-entities] spMemo handles refused (centities.spmemo) — the vanilla byte read stays",
+        );
+        gated
+    };
+    // b107: the inside-blocks air serve chains onto the same Entity bytes
+    // (a DIFFERENT method — the private (List) overload; the order vs the
+    // other floors is free — the floors land before the probe prefixes
+    // touch other methods, the b79 chain license). The gate rides the
+    // Java INSIDE_ON flag (CE_INSIDE=1 + the centities.insideFast
+    // property) — unset/0 = the weave never applies, the exact pre-b107
+    // vanilla body stays.
+    let gated = if read_java_flag("INSIDE_ON") == Some(true) {
+        match cplug_sdk::jni_util::with_attached(|env| {
+            cplug_sdk::asm::replace_body(env, loader, &gated, &inside_spec())
+        }) {
+            Some(Some(b)) if !b.is_empty() => {
+                INSIDE_WOVEN.store(true, Ordering::Release);
+                cplug_sdk::log::info("[c-entities] precomputed inside-blocks air serve");
+                b
+            }
+            _ => {
+                INSIDE_DECLINED.store(true, Ordering::Release);
+                cplug_sdk::log::info(
+                    "[c-entities] inside-blocks replace refused — the vanilla inside protocol kept",
+                );
+                gated
+            }
+        }
+    } else {
+        INSIDE_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] inside-blocks serve disabled (CE_INSIDE unset/0) — vanilla kept",
         );
         gated
     };

@@ -92,6 +92,10 @@ on:
         description: "true = the b105 ACTIVATION STAMP SERVE arms on BOTH legs: CE_ASTAMP=1 via the EXTRA_ENV slot (the fresh census rung 1 — the f148 ON-leg profile: the activation scan cluster = the largest single coherent block left on the tick thread, AABB.intersects 4.06% + ChunkEntitySlices.getEntities 2.58% + the list/consumer tail). THE B95 SERVE'S LIST-FREE TAIL: the native index scan (the b95-proven half — three flight-proven, parity-green) feeds the RV pool burst 4 — the workers stamp activatedTick DIRECTLY with the EXACT vanilla activateEntity algebra (javap 26.3 bc 0-53: the currentTick guard, the defaultActivationState stamp, the activationType.boundingBox.intersects(e.getBoundingBox()) stamp — the fields are PUBLIC, the worker replica reads/writes them plainly; the type box rides the fork-arg capture — the 7 enum constants' package-private boundingBox read ONCE per fork while the per-player loop that rewrites the boxes is parked inside the serve; the AABB test calls the REAL intersects(AABB), the bb read the REAL getBoundingBox()). THE KILLED per tick: the serve's list tail (the arenaRef resolve + the constant-true predicate calls + the ArrayList per candidate, ~27.7k/tick) AND the vanilla consumer loop (activateEntity per candidate + the Marker skip — the marker guard replicates in the same order BEFORE the algebra). THE ORDER-INDEPENDENT WRITE CLASS (the b95 ledger): the stamp = f(the box, currentTick) for ANY interleaving — the cohort theorem carries the fork; the cross-player double stamp is idempotent (the currentTick guard); the worker throw = the FATAL class (the RV_WORKER_ERR surfaces — the flight dies honestly, the b93 precedent). The removal hygiene (arenaRef null + RM_BIT) skips exactly what the vanilla scan would not return (the b95 ledger). The empty-list sentinel keeps the caller's shape (the consumer iterates zero candidates). false = CE_ASTAMP=0 = the exact pre-b105 serve shape (the list tail + the consumer — the b104 consultable form). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103 consultable opt-in precedent)"
         required: false
         default: 'false'
+      insideFast:
+        description: "true = the b107 INSIDE-BLOCKS AIR SERVE arms on BOTH legs: CE_INSIDE=1 via the EXTRA_ENV slot (the census rank 1 after the b105 closure — the f148 window family flushStep 2.58 + applyEffectsFromBlocks 0.79 + checkInsideBlocks 0.71 + PalettedContainer.get 1.09 + hasFluid 0.72 + getSectionIndex 0.5 = the per-entity per-tick inside-blocks protocol). THE JAVAP 26.3 FACTS: the PRIVATE applyEffectsFromBlocks(List<Movement>) body = the isAffectedByBlocks gate -> (onGround: getOnPosLegacy + getBlockState + Block.stepOn) -> the fire/freezing flag reads -> checkInsideBlocks(List, collector) -> StepBasedCollector.applyAndClear -> isInRain (the b79 serve cuts it) -> the extinguished-sound protocol -> the fire-gained compare -> setRemainingFireTicks(-fireImmuneTicks); the callers ItemEntity.tick x2 + LivingEntity.baseTick ALL route the (List) variant (the no-arg body SYNTHESIZES Movement(oldPosition(), position()) — the list is NEVER empty on the real protocol). THE STATIC COHORT (the resting arena items): the synthesized Movement is ZERO-VECTOR (from == to by value -> the DIRECT from/to path), the scanned cell set = makeBoundingBox(position).deflate(1e-5) (the javap bc 0-8 of the 5-arg body), every cell AIR, and the step-on block's runtime class does NOT override stepOn (the virtual call dispatches to the javap-pinned EMPTY Block.stepOn — the ClassValue per-class proof: grass/stone/dirt/sand floors serve, magma/soul-sand route vanilla) — the whole MIDDLE of the body = a provable no-op, only the TAIL runs (verbatim bc 42-158). THE SERVE (the b79 ReplaceBody class): the per-slot verdict cache (the arena full-id resolve) + the posRef pin (the b83 license: setPosRaw REPLACES the Vec3 object — ref equality => position equality, the pin IS the invalidation, re-read fresh per call) + the zero-vector shape re-proven per call by REF and VALUE reads only (size==1 && to()==pin-ref && from x/y/z == the pin values — the from ref is a FRESH alloc per call: oldPosition() allocates). THE FILL: the byte-exact vanilla port runs the full path anyway — after the tail the probe re-reads fresh and stamps 1 (served) or 2 (permanent vanilla — not-AIR cells / the step-on class miss). THE JUDGE 1/4096 (the b75/b79 class): a verdict-1 serve re-runs the fresh probe FIRST — any miss runs the EXACT vanilla port for THIS call (state-safe: the judge itself computed the real answer) and latches insideLatchBad (the belt FATAL witness, the exact vanilla forever); the <=4096-call stale window = the design-accepted block-edit-under-static-entity class (absent in bench/parity). THE MOVERS route the exact vanilla port every call (vanilla + the bridge dispatch). The handles (checkInsideBlocks private / playEntityOnFireExtinguishedSound protected / makeBoundingBox(Vec3) protected / Movement to/from) resolve once via privateLookupIn (the MH_TARGET_CONDS precedent) — a resolve failure = the honest FATAL at the first bridge call. false = CE_INSIDE=0 = the exact pre-b107 shape (the weave never applies, the vanilla body intact, inb=0/0/0/0/0/0/0/off). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103/b105 consultable opt-in precedent)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -165,6 +169,7 @@ jobs:
           CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
           CE_IAPPLY_INPUT: ${{ github.event.inputs.iapply || 'false' }}
           CE_ASTAMP_INPUT: ${{ github.event.inputs.astamp || 'false' }}
+          CE_INSIDE_INPUT: ${{ github.event.inputs.insideFast || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -372,6 +377,11 @@ jobs:
             # directions on BOTH legs. The stamp fork = RV burst 4; the
             # order-independent write class; the killed list+consumer tails.
             if [ "${CE_ASTAMP_INPUT:-false}" = "false" ]; then ASTENV="CE_ASTAMP=0"; else ASTENV="CE_ASTAMP=1"; fi
+            # b107 — the INSIDE-BLOCKS AIR SERVE rides the SAME EXTRA_ENV slot
+            # pattern (the b105 precedent): the input pins BOTH directions on
+            # BOTH legs. The weave = the Entity (List) overload replace; the
+            # property kill switch centities.insideFast=false stays live.
+            if [ "${CE_INSIDE_INPUT:-false}" = "false" ]; then INENV="CE_INSIDE=0"; else INENV="CE_INSIDE=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -417,7 +427,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -902,6 +912,31 @@ jobs:
                         [ "$ASNAP" = " as=0/0/0/off" ] || { echo "FATAL: as counters dirty with the stamp serve off (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: as= snapshot missing (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b107 - the INSIDE-BLOCKS AIR SERVE belt: the inb= snapshot
+                  # (fast/slow/fill/judge/bad/gate-miss/ground + the state).
+                  # The token carries the LEADING-SPACE anchor (the b85
+                  # lesson) and shadows no neighbor. Armed (insideFast=true):
+                  # the state MUST NOT be off; /BAD = the judge latched (the
+                  # honest refuse class — a probe miss = a world change under
+                  # a static entity, the design-accepted family, but the
+                  # flight must die loudly). The off shape asserts the clean
+                  # 0/0/0/0/0/0/0/off (the exact pre-b107 shape — the weave
+                  # never applied, the vanilla body intact). The workload
+                  # asserts (fast>0 on the goal leg) ride the VERDICT read,
+                  # not the gate (the b85 fix2 lesson: the cohort is
+                  # workload-dependent — the belt NAMES the cohort, the
+                  # verdict reads it).
+                  INSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " inb=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
+                  case "$INSNAP" in
+                    *"inb="*)
+                      echo "$INSNAP" | grep -q "/BAD" && { echo "FATAL: the b107 inside judge latched BAD (r$r $SC snap=$INSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_INSIDE_INPUT:-false}" != "false" ]; then
+                        echo "$INSNAP" | grep -q "/off" && { echo "FATAL: inb state off while insideFast=true (r$r $SC snap=$INSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      else
+                        [ "$INSNAP" = " inb=0/0/0/0/0/0/0/off" ] || { echo "FATAL: inb counters dirty with the inside serve off (r$r $SC snap=$INSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: inb= snapshot missing (r$r $SC snap=$INSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b94 - the R5-deep push-gate belt: the pg= snapshot
                   # (the empty-cell fast serves / the density-gate declines

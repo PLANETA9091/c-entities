@@ -2728,6 +2728,18 @@ public final class CeHooks {
                 // state; the ok/BAD/off shape mirrors the flm= witness)
                 + " rinf=" + rinfFast + "/" + rinfSlow + "/" + rinfJudge + "/" + rinfBad
                 + (rinfLatchBad ? "/BAD" : (RINFLOOR_ON ? "/ok" : "/off"))
+                // b107: the inside-blocks air serve (fast/slow/fill/judge/
+                // gate-miss/ground + the latch state; the ok/BAD/off shape
+                // mirrors the rinf= witness — a BAD latch must FAIL the
+                // flight; slow = the byte-exact port calls (the movers, the
+                // pin misses, the non-arena entities, the verdict-0 slots);
+                // ground = the permanent-vanilla stamps on the step-on class
+                // (the liveness naming for the floor class); the leading-
+                // space anchor, the token not a shadow of any neighbor
+                // (the b85 lesson))
+                + " inb=" + inFast + "/" + inSlow + "/" + inFill + "/" + inJudge
+                + "/" + inBad + "/" + inMover + "/" + inGround
+                + (insideLatchBad ? "/BAD" : (INSIDE_ON ? "/ok" : "/off"))
                 // b81: the R6.1 tracker-tail fork (enq/ran/replay/drop/err +
                 // the state; replay = the AsyncCatcher-guarded items re-run
                 // serially on the tick thread (the exact vanilla placement,
@@ -15787,6 +15799,361 @@ public final class CeHooks {
         }
         rinfSlow++;
         return isInRainVanilla(e);
+    }
+
+    // ==================================================================
+    // b107 — THE INSIDE-BLOCKS AIR SERVE (the census rank 1 after the
+    // b105 closure: the f148 window family = flushStep 2.58 +
+    // applyEffectsFromBlocks 0.79 + checkInsideBlocks 0.71 +
+    // PalettedContainer.get 1.09 + hasFluid 0.72 + getSectionIndex 0.5 —
+    // the per-entity per-tick inside-blocks protocol). JAVAP 26.3 FACTS
+    // (Entity.class, the real paper-26.3 jar): the PRIVATE
+    // applyEffectsFromBlocks(List<Movement>) body = isAffectedByBlocks
+    // gate -> (onGround: getOnPosLegacy + getBlockState + Block.stepOn)
+    // -> the fire/freezing flag reads -> checkInsideBlocks(List,
+    // collector) -> StepBasedCollector.applyAndClear -> isInRain (the
+    // b79 serve cuts it) -> the extinguished-sound protocol -> the
+    // fire-gained compare -> setRemainingFireTicks(-fireImmuneTicks).
+    // THE CALLERS (javap): ItemEntity.tick x2 (ForLastMovements bc 262 +
+    // the no-arg route bc 280) and LivingEntity.baseTick bc 653 — ALL
+    // route the (List) variant (the no-arg body SYNTHESIZES
+    // Movement(oldPosition(), position()) when the deque is empty — the
+    // list is NEVER empty on the real protocol; the (Vec3,Vec3) public
+    // variant delegates too). THE STATIC COHORT (the resting arena
+    // items): the synthesized Movement is ZERO-VECTOR (xOld==x/yOld==y/
+    // zOld==z at rest -> from == to by value -> javap bc 79-86:
+    // lengthSqr==0 -> the DIRECT from/to path), the position unchanged
+    // per tick, the scanned cell set = makeBoundingBox(position)
+    // .deflate(9.999999747378752E-6) cells (the javap bc 0-8 of the
+    // 5-arg body — the box from TO), every cell AIR, and the step-on
+    // block's runtime class does NOT override stepOn (the virtual call
+    // dispatches to the javap-pinned EMPTY Block.stepOn — bc 0 `return`;
+    // the AIR-only algebra of the pinned design generalizes to the
+    // empty-base class via the ClassValue proof — the grass/stone/dirt/
+    // sand floors serve, the magma/soul-sand classes route vanilla) ->
+    // stepOn = nothing, the inside visitor adds nothing, the collector
+    // stays pristine (the b76 writer census: applyAndClear on a pristine
+    // collector = the no-op walk) — the whole MIDDLE of the body is a
+    // provable no-op and only the TAIL must run verbatim. THE SERVE
+    // (the b79 ReplaceBody class): the per-slot verdict cache (the
+    // arena slots, the entId full-id resolve) + the posRef pin (the b83
+    // license: Vec3 final, setPosRaw REPLACES the object on any movement
+    // — javap bc 104/115 of the 5-arg setPosRaw: new Vec3 + putfield
+    // position; position() returns the field ref — ref equality =>
+    // position equality, so the pin IS the invalidation, re-read fresh
+    // per call) and the zero-vector shape re-proven per call by REF and
+    // VALUE reads only (size==1 && to()==pin && from x/y/z == the pin's
+    // x/y/z — the from ref is a FRESH alloc per call: oldPosition()
+    // allocates from the xOld/yOld/zOld primitives, javap bc 0-19 — so
+    // the from compares by value). Verdict 1 = skip stepOn +
+    // checkInsideBlocks + applyAndClear; the tail runs as vanilla.
+    // Verdict 2 = the permanent-vanilla stamp (the probe found a cell
+    // not AIR or the step-on class not the empty base — the design's
+    // "полный ванильный путь навсегда", the fill never re-attempts).
+    // THE FILL: the byte-exact vanilla port runs the full path anyway —
+    // after the tail the probe re-reads the affected positions fresh and
+    // stamps 1 (served) or 2 (permanent vanilla). THE JUDGE 1/4096 (the
+    // b75/b79 class): a verdict-1 serve re-runs the fresh probe FIRST —
+    // any miss (a block edit under a static entity, a dims/pose change
+    // without a position change — the narrow residual class, the box is
+    // now derived from the SAME makeBoundingBox(position) the vanilla
+    // scan derives) runs the EXACT vanilla port for THIS call (state-safe:
+    // the judge itself computed the real answer — the b79 shape) and
+    // latches insideLatchBad, the belt FATAL witness, the exact vanilla
+    // forever; the stale window <=4096 calls is the design-accepted class
+    // (named: the block-edit-under-static-entity family; absent in the
+    // bench/parity scenarios). THE MOVERS (from != to, size > 1, the pin
+    // miss, the non-arena entities) route the exact vanilla port every
+    // call — their cost = vanilla + the bridge dispatch. THE BOX HANDLE:
+    // makeBoundingBox(Vec3) is protected — the privateLookupIn handle
+    // (the MH_TARGET_CONDS precedent) keeps the probe's cell set EXACTLY
+    // the vanilla scan's set; checkInsideBlocks(List,collector) is
+    // private — the same handle class serves the port; the sound arm is
+    // reachable in verdict-1 calls (rain clears fire -> the extinguish
+    // transition) — playEntityOnFireExtinguishedSound rides its handle.
+    // centities.insideFast=false kills the property layer; CE_INSIDE
+    // unset/0 = the exact pre-b107 shape (the weave never applies, the
+    // vanilla body intact, the belt inb=0/0/0/0/0/0/off).
+    // ==================================================================
+    public static final boolean INSIDE_ON =
+            "1".equals(System.getenv("CE_INSIDE"))
+                    && !"false".equals(System.getProperty("centities.insideFast", "true"));
+    public static volatile boolean insideLatchBad = false;
+    public static long inFast = 0, inSlow = 0, inFill = 0, inJudge = 0,
+            inBad = 0, inMover = 0, inGround = 0;
+    private static long insideJudgeAcc = 0;
+    private static final byte[] INSIDE_VERD = new byte[SLOT_CAP];
+    private static final Object[] INSIDE_PIN = new Object[SLOT_CAP];
+    private static volatile java.lang.invoke.MethodHandle MH_CHECK_INSIDE2,
+            MH_PLAY_FIRE_SOUND, MH_MAKE_BB, MH_MOV_TO, MH_MOV_FROM;
+    private static volatile boolean insideHandles = false;
+    /** The empty-stepOn proof per block class: the class does NOT declare
+     *  stepOn => the virtual call dispatches to Block.stepOn — the javap-
+     *  pinned EMPTY body (bc 0 `return`). A class that declares it routes
+     *  vanilla (conservative — exact, unserved). */
+    private static final ClassValue<Boolean> STEP_ON_EMPTY = new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> c) {
+            try {
+                c.getDeclaredMethod("stepOn",
+                        net.minecraft.world.level.Level.class,
+                        net.minecraft.core.BlockPos.class,
+                        net.minecraft.world.level.block.state.BlockState.class,
+                        net.minecraft.world.entity.Entity.class);
+                return Boolean.FALSE;
+            } catch (NoSuchMethodException safe) {
+                return Boolean.TRUE;
+            }
+        }
+    };
+
+    /** One-time resolve of the private/protected surface (the
+     *  privateLookupIn class — the unnamed module opens everything, the
+     *  MH_TARGET_CONDS precedent). Failure = the honest FATAL at the first
+     *  bridge call (the woven body cannot reproduce vanilla without the
+     *  scan handle — the flight must die loudly, never silently mis-serve). */
+    private static void insideHandlesInit() {
+        if (insideHandles) return;
+        synchronized (CeHooks.class) {
+            if (insideHandles) return;
+            try {
+                java.lang.invoke.MethodHandles.Lookup pub =
+                        java.lang.invoke.MethodHandles.lookup();
+                java.lang.invoke.MethodHandles.Lookup pl =
+                        java.lang.invoke.MethodHandles.privateLookupIn(
+                                net.minecraft.world.entity.Entity.class, pub);
+                MH_CHECK_INSIDE2 = pl.findVirtual(net.minecraft.world.entity.Entity.class,
+                        "checkInsideBlocks", java.lang.invoke.MethodType.methodType(
+                                void.class, java.util.List.class,
+                                net.minecraft.world.entity.InsideBlockEffectApplier
+                                        .StepBasedCollector.class));
+                MH_PLAY_FIRE_SOUND = pl.findVirtual(net.minecraft.world.entity.Entity.class,
+                        "playEntityOnFireExtinguishedSound",
+                        java.lang.invoke.MethodType.methodType(void.class));
+                MH_MAKE_BB = pl.findVirtual(net.minecraft.world.entity.Entity.class,
+                        "makeBoundingBox", java.lang.invoke.MethodType.methodType(
+                                net.minecraft.world.phys.AABB.class,
+                                net.minecraft.world.phys.Vec3.class));
+                Class<?> mv = Class.forName("net.minecraft.world.entity.Entity$Movement");
+                MH_MOV_TO = pl.findVirtual(mv, "to",
+                        java.lang.invoke.MethodType.methodType(
+                                net.minecraft.world.phys.Vec3.class));
+                MH_MOV_FROM = pl.findVirtual(mv, "from",
+                        java.lang.invoke.MethodType.methodType(
+                                net.minecraft.world.phys.Vec3.class));
+                insideHandles = true;
+            } catch (Throwable t) {
+                lastError = System.nanoTime();
+                lastErrorText = "insideHandlesInit: " + t;
+                throw new IllegalStateException("ce-inside: handle resolve failed", t);
+            }
+        }
+    }
+
+    private static void insideRethrow(Throwable t) {
+        if (t instanceof RuntimeException re) throw re;
+        if (t instanceof Error err) throw err;
+        throw new IllegalStateException("ce-inside: bridge failed", t);
+    }
+
+    /** The per-call static-shape re-proof (ref and value reads only — no
+     *  alloc): size 0 = the no-scan shape (defensive; the real routes
+     *  synthesize a movement), size 1 = to MUST BE the pin ref (javap:
+     *  to = position() — the field ref) and from must EQUAL the pin by
+     *  value (the zero-vector direct-path shape — javap bc 79-86:
+     *  lengthSqr==0 -> the direct from/to path). */
+    private static boolean insideServeShape(net.minecraft.world.entity.Entity e,
+            java.util.List<?> movs, net.minecraft.world.phys.Vec3 pin) {
+        int n = movs.size();
+        if (n == 0) return true;
+        if (n != 1) return false;
+        Object m = movs.get(0);
+        try {
+            if (MH_MOV_TO.invoke(m) != pin) return false;
+            net.minecraft.world.phys.Vec3 fr =
+                    (net.minecraft.world.phys.Vec3) MH_MOV_FROM.invoke(m);
+            return fr.x == pin.x && fr.y == pin.y && fr.z == pin.z;
+        } catch (Throwable t) {
+            insideRethrow(t);
+            return false; // unreachable
+        }
+    }
+
+    /** The FRESH no-op probe: 0 = every cell of
+     *  makeBoundingBox(position).deflate(9.999999747378752E-6) reads AIR
+     *  and (onGround) the step-on block's class does not override stepOn;
+     *  1 = a cell not AIR; 2 = the step-on class not the empty base. The
+     *  SAME makeBoundingBox(Vec3) the vanilla 5-arg body derives (javap
+     *  bc 0-8) — the probe's cell set IS the vanilla scan's set. */
+    private static int insideProbe(net.minecraft.world.entity.Entity e) {
+        net.minecraft.world.level.Level w = e.level();
+        net.minecraft.world.phys.AABB bb;
+        try {
+            bb = (net.minecraft.world.phys.AABB) MH_MAKE_BB.invoke(e, e.position());
+        } catch (Throwable t) {
+            insideRethrow(t);
+            return 1; // unreachable
+        }
+        bb = bb.deflate(9.999999747378752E-6d);
+        int x0 = net.minecraft.util.Mth.floor(bb.minX);
+        int x1 = net.minecraft.util.Mth.floor(bb.maxX);
+        int y0 = net.minecraft.util.Mth.floor(bb.minY);
+        int y1 = net.minecraft.util.Mth.floor(bb.maxY);
+        int z0 = net.minecraft.util.Mth.floor(bb.minZ);
+        int z1 = net.minecraft.util.Mth.floor(bb.maxZ);
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    if (!w.getBlockState(net.minecraft.core.BlockPos.containing(x, y, z))
+                            .isAir()) {
+                        return 1;
+                    }
+                }
+            }
+        }
+        if (e.onGround()) {
+            net.minecraft.world.level.block.state.BlockState gs =
+                    w.getBlockState(e.getOnPosLegacy());
+            if (!STEP_ON_EMPTY.get(gs.getBlock().getClass())) {
+                return 2;
+            }
+        }
+        return 0;
+    }
+
+    /** The EXACT tail of applyEffectsFromBlocks (javap bc 42-158): the
+     *  flag reads, the b79-served isInRain, the extinguished-sound
+     *  protocol (the OR shape — both branches jump to the single call
+     *  target, one call max), the fire-gained compare and the fire-immune
+     *  reset. Runs verbatim on every verdict-1 serve AND at the tail of
+     *  the vanilla port (one copy — the b49 verbatim-copy license). */
+    private static void insideTail(net.minecraft.world.entity.Entity e) {
+        boolean fireBefore = e.isOnFire();
+        boolean freezingBefore = e.isFreezing();
+        int fireBeforeTicks = e.getRemainingFireTicks();
+        if (e.isInRain()) {
+            e.clearFire();
+        }
+        boolean snd = false;
+        if (fireBefore && !e.isOnFire()) snd = true;
+        if (freezingBefore && !e.isFreezing()) snd = true;
+        if (snd) {
+            try {
+                MH_PLAY_FIRE_SOUND.invoke(e);
+            } catch (Throwable t) {
+                insideRethrow(t);
+            }
+        }
+        boolean fireGained = e.getRemainingFireTicks() > fireBeforeTicks;
+        if (!e.level().isClientSide() && !e.isOnFire() && !fireGained) {
+            e.setRemainingFireTicks(-e.getFireImmuneTicks());
+        }
+    }
+
+    /** The byte-exact port of Entity.applyEffectsFromBlocks(List)
+     *  (javap 26.3 bc 0-159, per-instruction; isAffectedByBlocks ported
+     *  from its own javap body: !isRemoved() && !noPhysics). Serves the
+     *  slow path, the judge miss and the movers; runs the FILL on the way
+     *  out (the design: after the full path, the provable no-op verdict
+     *  stamps for the next tick). */
+    private static void insideVanilla(net.minecraft.world.entity.Entity e,
+            java.util.List<?> movs,
+            net.minecraft.world.entity.InsideBlockEffectApplier.StepBasedCollector col) {
+        if (!e.isRemoved() && !e.noPhysics) {
+            if (e.onGround()) {
+                net.minecraft.core.BlockPos p = e.getOnPosLegacy();
+                net.minecraft.world.level.block.state.BlockState st =
+                        e.level().getBlockState(p);
+                st.getBlock().stepOn(e.level(), p, st, e);
+            }
+            try {
+                MH_CHECK_INSIDE2.invoke(e, movs, col);
+            } catch (Throwable t) {
+                insideRethrow(t);
+            }
+            col.applyAndClear(e);
+            insideTail(e);
+            // the FILL (the post-path stamp; the shape gates the cell reads
+            // — the movers never pay the probe)
+            if (INSIDE_ON && !insideLatchBad) {
+                int eid = entId(e);
+                if (eid != 0) {
+                    int slot = eid & AMASK;
+                    if (ARENA_ID[slot] == eid && INSIDE_VERD[slot] != 2) {
+                        net.minecraft.world.phys.Vec3 pin = e.position();
+                        if (insideServeShape(e, movs, pin)) {
+                            int probe = insideProbe(e);
+                            if (probe == 0) {
+                                INSIDE_VERD[slot] = 1;
+                                INSIDE_PIN[slot] = pin;
+                                inFill++;
+                            } else {
+                                INSIDE_VERD[slot] = 2;
+                                if (probe == 2) {
+                                    inGround++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Replacement body of Entity.applyEffectsFromBlocks(List<Movement>)
+     *  — the b79 ReplaceBody class. The collector rides the ThisField arg
+     *  (the JVM getfield reads it FRESH per call — no offsets, no
+     *  handles). The arg types carry the CONCRETE classes (the b77
+     *  lesson: only the RECEIVER is Object — the bridge_desc must match
+     *  the Java descriptor; resolution is the only thing it governs). The
+     *  armed fast path: the arena full-id resolve + the verdict byte +
+     *  the posRef pin + the static-shape re-proof -> the judge 1/4096 ->
+     *  the verbatim tail. Everything else routes the byte-exact vanilla
+     *  port (which fills). */
+    public static void applyEffectsFromBlocks$(Object self,
+            java.util.List<?> movements,
+            net.minecraft.world.entity.InsideBlockEffectApplier.StepBasedCollector
+                    collector0) {
+        net.minecraft.world.entity.Entity e = (net.minecraft.world.entity.Entity) self;
+        java.util.List<?> movs = movements;
+        net.minecraft.world.entity.InsideBlockEffectApplier.StepBasedCollector col =
+                collector0;
+        final boolean armed = INSIDE_ON && !insideLatchBad;
+        if (armed) {
+            insideHandlesInit();
+            try {
+                int eid = entId(e);
+                if (eid != 0) {
+                    int slot = eid & AMASK;
+                    if (ARENA_ID[slot] == eid && INSIDE_VERD[slot] == 1) {
+                        net.minecraft.world.phys.Vec3 pin =
+                                (net.minecraft.world.phys.Vec3) INSIDE_PIN[slot];
+                        net.minecraft.world.phys.Vec3 pos = e.position();
+                        if (pos == pin && insideServeShape(e, movs, pin)) {
+                            inFast++;
+                            if (((insideJudgeAcc = (insideJudgeAcc + 1) & 4095) == 0)) {
+                                inJudge++;
+                                if (insideProbe(e) != 0) {
+                                    inBad++;
+                                    insideLatchBad = true;
+                                    // the judge itself computed the real answer
+                                    // (state-safe — the b79 shape)
+                                    insideVanilla(e, movs, col);
+                                    return;
+                                }
+                            }
+                            insideTail(e);
+                            return;
+                        }
+                    }
+                }
+                inMover++;
+            } catch (Throwable ft) {
+                insideRethrow(ft);
+            }
+        }
+        inSlow += armed ? 1 : 0;
+        insideVanilla(e, movs, col);
     }
 
     // ==================================================================
