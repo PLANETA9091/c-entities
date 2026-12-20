@@ -12674,3 +12674,43 @@ b109 witness FAIL-инфра + b109 witness PASS +35-механизм назва
 + ценза-2 PASS), b108 NEUTRAL-машина сохранена, b109 KEPT ЭРА-ЛУЧШИЙ −24 МС ПАРНО (дефолт
 ARMED), conn-баг найден/понят/исправлен по числам пояса, диспетч-уроки запинены. Кампания
 продолжается по пере-цензу.
+
+## addendum 154 — ЦЕНЗА-2 РАЗОБРАНА: окно-декомпозиция, явап-убийство chunk-math, инвентаризация CPU, ранг T4-GC (2026-12-20)
+
+1. АРТЕФАКТ цензы-2 (50658376907, ARMED-стек) разобран ЧЕТЫРЬМЯ переписями (scripts/b110_census.py =
+   глубокие цепочки Unsafe-семьи, scripts/tick_phase_census.py = фазы тик-потока,
+   scripts/other_chain_census.py = «other»-ведро, scripts/mirror_callers.py = коллеры box-запросов;
+   JDK21 jfr — portable JDK скачан в /home/z/my-project/tools, JFR_BIN):
+   **7774 сэмплов; тик-поток 4452 (57.3%), ce-r6 воркеры 30.9%.**
+   - Unsafe-семья 18.02% сэмплов (JFR-налог на beforeMemoryAccess раздувает: интринзик-класс untaxed):
+     getObject 61% (tcWorkerRoute 42.6 / trackerDispatch 24.4 / RefField.getObj 13.9 / edGetMirror 6.2 /
+     rvWorkerLoop 5.9 / updatePlayerSkip 5.6), getByte 14.2% (100% newTrackerTick$, O_ENT_SYNC_POS),
+     putObject 9.5% (tcWorkerRoute 62.4 / itemTickFlush 36.8), getDouble 7.3% (96.1% tcWorkerRoute),
+     getBoolean 5.5% (100% nativeMobBoundary — dead-флаг).
+   - ФАЗЫ тик-потока: other 28.84% (разобрано: EntityLookup-машина — box-сканы getEntities 13% ведра,
+     probeBox←setPosRaw движение, checkThread, inside-blocks flushStep, edGetMirror/getHealth,
+     blHas/elAddProbe), itemFlush 19.45% (itemTickFlush-листья 56.2% ведра, setPosRaw 5.2, vec3Cached 4.8,
+     nativeMobBoundary 4.0), trackerDispatch 10.4, vanilla-entity-tick 9.46 (tickListForEach = УЖЕ ручной
+     raw-массив-цикл — скелет выхожен b90/M2e; порядок raw-массива = parity-контракт TL-потока —
+     НАТИВНЫЙ ROW-FEED УМЕР НА ПОРЯДКЕ), walk-drainApply 9.46, drain-newTracker 9.19, sendChanges 6.51,
+     activation 3.59 (AABB.intersects 31.9% ведра), spawn 1.35, despawn 0.74, save-nbt 0.52.
+   - Box-запросы: getEntities 231 сэмплов (mirror 63) — R5-deep-семья; ПРЕЦЕДЕНТЫ ЧЕСТНО ЗАКРЫТЫ:
+     b94 (+35 парно), b95 (+39, роутер дестабилизирован), b99/b104 хвост. A3-δ отброшен переписью b96.
+2. ЯВАП-ФАКТЫ (mojang_26.3.jar из артефакта → nested server-26.3.jar → javap): Entity.chunkPosition() =
+   чтение кэш-поля (chunkPosition:LChunkPos; areturn) — НЕ аллокация; комментарий b108 «allocates exactly
+   as vanilla» устарел → chunk-math микро-ранг умер на явапе (0.03-0.05 мс, ниже разрешения) — БЕЗ ПОЛЁТА.
+   sendChanges/sendDirtyEntityData полностью транскрибированы (гейт 6 = !needsSync && !interval.test &&
+   !isDirty → TAIL): SKIP-поверхность sendChanges УЖЕ ПРИНАДЛЕЖИТ b92-fuse (ttlCachedPath) — route-2/3
+   строки (2305+552/тик) = ДОПОЛНЕНИЕ fuse = РЕАЛЬНАЯ send-работа → send-lanes фаза-A потолок честно
+   ~1-1.5 мс (ниже док-70 оценки −1.5-3), отложен за T4.
+3. CPU-ИНВЕНТАРИЗАЦИЯ (jdk.CPUInformation: hwThreads=4, azure EPYC): воркеры ≈ 42 core-мс/тик (3 ce-r6) +
+   rayon item-flush ~11 мс/тик + тик-поток 73.75 (untaxed медиана! baseline.json b109-консалта: p50 73.754,
+   mean 81.637, p90 88.97, p95 130.53, p99 244.74, max 289.56) — спрос ≈ 135-165 core-мс/тик против 200
+   доступных при 20 TPS: инвентарь вмещает, планка = УПАКОВКА. Форма планки: медиана 73.75 → 50 = **1.475x**
+   (в ледджере ранее читали mean 81.64 → 1.63x).
+4. КЛАСС СПАЙКОВ назван: 5-6 спайков +160-250мс на окно с интервалом ~50-60 тиков = каденция young-gen
+   (alloc ~27k объектов/тик, alloc=268M/полёт, rss 2789→3538MB, h=36 пауз/окно ~6 oversized; G1-цель 50мс
+   пробивается 3-5x). РАНГ-1 СЕССИИ = b110-T4 GC TAIL: флаговый ранг обеих ног
+   (-XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25 через EXTRA_JVM, вход gcTail, targets row 40),
+   вердикт = p50-гейт + хвостовые квантили + число спайков. Параллельный микро-rung chunk-math — явап-отброс.
+   ОЧЕРЕДЬ ПОСЛЕ T4-ВЕРДИКТА: send-lanes фаза-A (потолок 1-1.5), дрен-кольцо диета, пере-ценз.
