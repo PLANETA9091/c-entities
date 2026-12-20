@@ -64,10 +64,6 @@ on:
         description: "true = the b93 PHASE-3 WALK-VERDICT FORK arms on BOTH legs: CE_WFORK=1 via the EXTRA_ENV slot (doc 68 §1a phase B — THE FORK IS REUSED: the SAME RV pool serves TWO bursts per tick — burst 1 the b92 tracker ring, burst 2 the WALK verdict segments; the wvl dense list partitions into contiguous segments — each worker stamps the per-entry verdict byte and runs the PURE row bodies (the quiet fused bumps, the wire/stand checks) inline; the tick thread applies the effectful rows IN WALK ORDER (the despawn tails, the belt clears, the dispatch chains, the mob sight rows, the accepts); the workers read ONLY pass-stable inputs — the quiet route decision IS the prep verdict (no async bit read — the drift class empty); zero shared-counter bumps under the fork (the b92 ping-pong class structurally absent); the worker throw = the FATAL belt class). false = CE_WFORK=0 = the exact pre-b93 walk (wf=0/0/0/0/0/0/off). Default true — the shipped jar default is armed; requires the RV pool (r6core=true) — the reuse story"
         required: false
         default: 'true'
-      pushGate:
-        description: "true = the b94 R5-DEEP PUSH-GATE RE-CALIBRATION pins CE_PUSH_GATE=16 on BOTH legs via the EXTRA_ENV slot (THE B94 VERDICT: OTBROSHENO PO CHISLAM — the consult 50503371107 read ratio 0.157 OUT OF BAND at the worst off-regime, +35 ms paired — the rung's own effect penny-zero (pg=0/513, the empty cells never fired), the kernel-served pushes destabilized the router EMAs (the fast route exploded: fastMs 109→2521, the s16 allocations 8.6M) and the premise was mis-attributed — the push route = 11% of the mirror leaf, THE ACTIVATION = 89%); the empty-cell verdict STAYS (parity-exact, twice GREEN at the shipped defaults); false = CE_PUSH_GATE=96 = the shipped pre-b94 gate (the inert-by-content shape, the input default false — the b82a/b81c/b92-phase-1 precedent: the rejected rung ships default-OFF, the flight-graded opt-in stays consultable)"
-        required: false
-        default: 'false'
       actQuery:
         description: "true = the b95 ACTIVATION QUERY SERVE arms on BOTH legs: CE_ACTQ=1 via the EXTRA_ENV slot (the re-priced R5-deep: 89% of the mirror leaf 5.43% = the paper activation's per-player getEntities(null, maxBB, lambda-TRUE) — javap 26.3 lambda$activateEntities$0: iconst_1; ireturn = THE CONSTANT-TRUE PREDICATE — a PURE BOX QUERY ~4.4k candidates/tick; the native serve = the shared index query (EVERY entity) + the exact f64 trim on the probe-stamped scan-time boxes (the L119 pattern; the activation phase runs at the tick HEAD — the stored boxes ARE the view the vanilla scan reads) + the Java-side removal hygiene (the ARENA full-id resolve + the RM_BIT belt) + the predicate applied per resolved ref (the exact lambda call sequence); the serve BYPASSES THE ROUTER ENTIRELY (the b94 lesson: no EMA sample shift); the overflow refuses — the vanilla body serves); false = CE_ACTQ=0 = the exact pre-b95 shape (aq=0/0/0/off). THE B95 VERDICT: OTBROSHENO PO CHISLAM — the consult 50508622096 (the invokeExact fix tree b25086f7): GATE PASS off 771.89 / on 121.18 / ratio 0.157 OUT OF BAND = +39 ms paired vs the b93 proportional ~82 at the comparable regime; the serve LIVE (aq=339/500/2853) but the ROUTER DESTABILIZED AGAIN (fastMs 109->893, bigbox 4/173k->1193/29.4M, cand->73.5k, l109->73k) — THE GENERALIZED LESSON: any change to the getEntities traffic the router samples shifts the per-cell EMA equilibrium and the ON leg pays it; the shape stays consultable (env=1), the shipped default is OFF. Default false — the shipped jar default is inert-by-content"
         required: false
@@ -170,7 +166,6 @@ jobs:
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
-          CE_PUSHGATE_INPUT: ${{ github.event.inputs.pushGate || 'false' }}
           CE_ACTQ_INPUT: ${{ github.event.inputs.actQuery || 'false' }}
           CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
           CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
@@ -362,7 +357,10 @@ jobs:
             # false = 96 = the shipped pre-b94 addendum-18 constant). The
             # gate value rides the EXTRA_ENV slot on BOTH legs (the pairing
             # rule; the OFF leg never loads the module, inert there).
-            if [ "${CE_PUSHGATE_INPUT:-false}" = "false" ]; then PGENV="CE_PUSH_GATE=96"; else PGENV="CE_PUSH_GATE=16"; fi
+            # the b94 recal slot is CLOSED (the verdict targets row 28: отброшено по числам,
+            # penny-zero own effect; the input slot now carries the b110 gcTail rung). The
+            # shipped flight-pinned gate value rides unconditionally.
+            PGENV="CE_PUSH_GATE=96"
             # b95 — THE ACTIVATION QUERY SERVE rides the SAME EXTRA_ENV slot
             # pattern (the b92 precedent): the input pins BOTH directions on
             # BOTH legs. The serve bypasses the router entirely (the b94
