@@ -96,6 +96,10 @@ on:
         description: "true = the b107 INSIDE-BLOCKS AIR SERVE arms on BOTH legs: CE_INSIDE=1 via the EXTRA_ENV slot (the census rank 1 after the b105 closure — the f148 window family flushStep 2.58 + applyEffectsFromBlocks 0.79 + checkInsideBlocks 0.71 + PalettedContainer.get 1.09 + hasFluid 0.72 + getSectionIndex 0.5 = the per-entity per-tick inside-blocks protocol). THE JAVAP 26.3 FACTS: the PRIVATE applyEffectsFromBlocks(List<Movement>) body = the isAffectedByBlocks gate -> (onGround: getOnPosLegacy + getBlockState + Block.stepOn) -> the fire/freezing flag reads -> checkInsideBlocks(List, collector) -> StepBasedCollector.applyAndClear -> isInRain (the b79 serve cuts it) -> the extinguished-sound protocol -> the fire-gained compare -> setRemainingFireTicks(-fireImmuneTicks); the callers ItemEntity.tick x2 + LivingEntity.baseTick ALL route the (List) variant (the no-arg body SYNTHESIZES Movement(oldPosition(), position()) — the list is NEVER empty on the real protocol). THE STATIC COHORT (the resting arena items): the synthesized Movement is ZERO-VECTOR (from == to by value -> the DIRECT from/to path), the scanned cell set = makeBoundingBox(position).deflate(1e-5) (the javap bc 0-8 of the 5-arg body), every cell AIR, and the step-on block's runtime class does NOT override stepOn (the virtual call dispatches to the javap-pinned EMPTY Block.stepOn — the ClassValue per-class proof: grass/stone/dirt/sand floors serve, magma/soul-sand route vanilla) — the whole MIDDLE of the body = a provable no-op, only the TAIL runs (verbatim bc 42-158). THE SERVE (the b79 ReplaceBody class): the per-slot verdict cache (the arena full-id resolve) + the posRef pin (the b83 license: setPosRaw REPLACES the Vec3 object — ref equality => position equality, the pin IS the invalidation, re-read fresh per call) + the zero-vector shape re-proven per call by REF and VALUE reads only (size==1 && to()==pin-ref && from x/y/z == the pin values — the from ref is a FRESH alloc per call: oldPosition() allocates). THE FILL: the byte-exact vanilla port runs the full path anyway — after the tail the probe re-reads fresh and stamps 1 (served) or 2 (permanent vanilla — not-AIR cells / the step-on class miss). THE JUDGE 1/4096 (the b75/b79 class): a verdict-1 serve re-runs the fresh probe FIRST — any miss runs the EXACT vanilla port for THIS call (state-safe: the judge itself computed the real answer) and latches insideLatchBad (the belt FATAL witness, the exact vanilla forever); the <=4096-call stale window = the design-accepted block-edit-under-static-entity class (absent in bench/parity). THE MOVERS route the exact vanilla port every call (vanilla + the bridge dispatch). The handles (checkInsideBlocks private / playEntityOnFireExtinguishedSound protected / makeBoundingBox(Vec3) protected / Movement to/from) resolve once via privateLookupIn (the MH_TARGET_CONDS precedent) — a resolve failure = the honest FATAL at the first bridge call. false = CE_INSIDE=0 = the exact pre-b107 shape (the weave never applies, the vanilla body intact, inb=0/0/0/0/0/0/0/off). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103/b105 consultable opt-in precedent)"
         required: false
         default: 'false'
+      tlanes:
+        description: "true = the b108 TRACKER COMMIT ROUTE LANES arm on BOTH legs: CE_TLANE=1 via the EXTRA_ENV slot (doc 68 §1a phase-2 — the R6-native mutation path's first form; the fresh census rank 1, addendum 147: the tracker-commit family ~9.2% = the main serial block of the tick thread, the third census in a row). THE ROUTE PRECOMPUTE: the b92 ring's phase-A worker, per APPLY row, transcribes the moonrise$tick DECISION SURFACE READ-ONLY (doc 34 javap: the clearPlayers route lastChunkUpdate=-1/lastTrackedChunk=null + the seenBy-empty bc 12-24 early-out; the updatePlayer loop = the b78 tskRangeVerdict tail called VERBATIM per player; the removal pass = the cond + the zero-stale identity scan; the send gate = !hasPlayers() && !entity-ticking) and stamps a per-row ROUTE byte: route 0 = the whole vanilla pair reduces to the 2 stamp writes (the workers WRITE them — te-disjoint, the b103 γ license; the tick thread pays ZERO); route 2 = only sendChanges + the L70 recapture (the moonrise$tick frame, the trackerTickNoOp gate, the players read, the updatePlayer loop frames and the removal-pass copy DIE); route 1 = the exact pre-b108 woven pair (any real work: the probe chain, the stale removePlayer — the b81c storm class stays verbatim on the tick thread). THE EXACTNESS LEDGER: every skipped surface is a PROVEN no-op on the pass snapshot (the b78 license + the doc 34 javap + the L59a per-worker players memo, fresh per pass), the worker writes are te-local disjoint, the AsyncCatcher-guarded surfaces NEVER leave the tick thread, the consume order = the ring order (unchanged). Belt tc=fast/tick/send/err + ok/hfail/arm/BAD — the 1:1 invariant fast+tick+send == rvApplied is the FATAL class. false = CE_TLANE=0 = the exact pre-b108 drain (the woven pair per APPLY row, the route never consulted). Default false — the shipped jar default stays OFF until the verdict (the b91/b95/b96/b103/b105/b107 consultable opt-in precedent)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -170,6 +174,7 @@ jobs:
           CE_IAPPLY_INPUT: ${{ github.event.inputs.iapply || 'false' }}
           CE_ASTAMP_INPUT: ${{ github.event.inputs.astamp || 'false' }}
           CE_INSIDE_INPUT: ${{ github.event.inputs.insideFast || 'false' }}
+          CE_TLANES_INPUT: ${{ github.event.inputs.tlanes || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -382,6 +387,11 @@ jobs:
             # BOTH legs. The weave = the Entity (List) overload replace; the
             # property kill switch centities.insideFast=false stays live.
             if [ "${CE_INSIDE_INPUT:-false}" = "false" ]; then INENV="CE_INSIDE=0"; else INENV="CE_INSIDE=1"; fi
+            # b108 — the TRACKER COMMIT ROUTE LANES ride the SAME EXTRA_ENV
+            # slot pattern (the b107 precedent): the input pins BOTH
+            # directions on BOTH legs. The route precompute rides the b92
+            # ring's phase-A workers; the drain consumes the route bytes.
+            if [ "${CE_TLANES_INPUT:-false}" = "false" ]; then TLENV="CE_TLANE=0"; else TLENV="CE_TLANE=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -427,7 +437,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV $TLENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -937,6 +947,32 @@ jobs:
                         [ "$INSNAP" = " inb=0/0/0/0/0/0/0/off" ] || { echo "FATAL: inb counters dirty with the inside serve off (r$r $SC snap=$INSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: inb= snapshot missing (r$r $SC snap=$INSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b108 - the TRACKER COMMIT ROUTE LANES belt: the tc=
+                  # snapshot (fast/tick/send/err + the state). The token
+                  # carries the LEADING-SPACE anchor (the b85 lesson) and
+                  # shadows no neighbor (tc= is unique — the token-collision
+                  # lesson). /BAD = the 1:1 invariant drifted (fast+tick+send
+                  # != rvApplied — the plumbing drift, the FATAL class);
+                  # /hfail = the conn-player handle resolve failed (the
+                  # inert-by-content class — route 1 wholesale, the exact
+                  # pre-b108 shape — NOT a correctness error, the vanilla
+                  # pair serves every row). Armed (tlanes=true): the state
+                  # MUST NOT be off. The off shape asserts the clean
+                  # 0/0/0/0/off (the exact pre-b108 drain). The workload
+                  # asserts (fast>0 on the goal leg) ride the VERDICT read,
+                  # not the gate (the b85 fix2 lesson: the route split is
+                  # workload-dependent — the belt NAMES the cohort).
+                  TCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " tc=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|hfail|arm|BAD|off)" || true)
+                  case "$TCSNAP" in
+                    *"tc="*)
+                      echo "$TCSNAP" | grep -q "/BAD" && { echo "FATAL: the b108 route invariant drifted (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_TLANES_INPUT:-false}" != "false" ]; then
+                        echo "$TCSNAP" | grep -q "/off" && { echo "FATAL: tc state off while tlanes=true (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      else
+                        echo "$TCSNAP" | grep -qE " tc=0/0/0/0/off" || { echo "FATAL: tc counters dirty with the route lanes off (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: tc= snapshot missing (r$r $SC snap=$TCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b94 - the R5-deep push-gate belt: the pg= snapshot
                   # (the empty-cell fast serves / the density-gate declines

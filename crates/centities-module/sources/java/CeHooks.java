@@ -2782,6 +2782,26 @@ public final class CeHooks {
                 + (iaErrs > 0 ? "/BAD"
                         : (!CE_IAPPLY || RV_N <= 0 ? "/off"
                                 : (iaBursts > 0 ? "/ok" : "/arm")))
+                // b108: the commit-route lane belt — the route-0 rows (the
+                // tick thread paid nothing) / the route-1 rows (the exact
+                // woven pair) / the route-2 rows (sendChanges only) + the
+                // conservative-route count + the state. The 1:1 invariant:
+                // fast+tick+send == rvApplied (every APPLY row consumes
+                // exactly one route) — a mismatch = the plumbing drift =
+                // the FATAL class. ok = the lanes live; hfail = the handle
+                // resolve failed (the inert-by-content class — route 1
+                // wholesale, the exact pre-b108 shape); arm = armed but no
+                // APPLY rows flowed; off = CE_TLANE=0 (the exact pre-b108
+                // drain). tcErr is informational (the catch routes the
+                // exact vanilla pair — no misfire class).
+                + " tc=" + tcFast + "/" + tcTick + "/" + tcSend + "/" + tcErr
+                + (!CE_TLANE || RV_N <= 0 ? "/off"
+                        : (TC_HFAIL ? "/hfail"
+                                : ((tcFast + tcTick + tcSend) != rvApplied
+                                        || (tcFast + tcTick + tcSend) == 0
+                                                && tcErr > 0 ? "/BAD"
+                                        : ((tcFast + tcTick + tcSend) > 0
+                                                ? "/ok" : "/arm"))))
                 // b96 A3-α: the region census belt — the per-region cohorts
                 // at the shipped RG_SHIFT / the edge cohort / the twin
                 // errors + the state. ok = the census live + twin clean;
@@ -22460,6 +22480,15 @@ public final class CeHooks {
             IA_WVB = new int[n][];
             for (int w = 0; w < n; w++) IA_WVB[w] = new int[256];
             IA_WVN = new int[n];
+            // b108: the commit-route per-worker tables + the handles. The
+            // memo arrays reset at the drain head (the tick thread, pre-
+            // unpark — the same happens-before shape as the fork args).
+            TC_MEMO_CHUNK = new Object[n];
+            TC_MEMO_NUL = new boolean[n];
+            TC_MEMO_REF = new Object[n];
+            TC_ROUTE = new byte[n][];
+            for (int w = 0; w < n; w++) TC_ROUTE[w] = new byte[65536];
+            initTcHandles();
             RV_W = ws;
         }
     }
@@ -22488,6 +22517,13 @@ public final class CeHooks {
             byte[] nv = new byte[nc];
             System.arraycopy(RV_VER[w], 0, nv, 0, RV_VER[w].length);
             RV_VER[w] = nv;
+            // b108: the route byte table rides the same grow (the ring
+            // capacity is shared — the route array must hold every row).
+            if (TC_ROUTE != null && TC_ROUTE[w] != null) {
+                byte[] nrt = new byte[nc];
+                System.arraycopy(TC_ROUTE[w], 0, nrt, 0, TC_ROUTE[w].length);
+                TC_ROUTE[w] = nrt;
+            }
         }
         RV_SID[w][i] = sid;
         RV_EN[w][i] = ent;
@@ -22653,6 +22689,14 @@ public final class CeHooks {
                     }
                     // APPLY: the ring carries the resolved te + chunk; the
                     // tick thread runs the dispatch tail post-join.
+                    // b108: the commit-route transcription rides the SAME
+                    // row visit (the te/chunk already resolved) — the route
+                    // byte drives the drain's phase-B surface (0 = the
+                    // workers paid the whole pair, 2 = sendChanges only,
+                    // 1 = the exact pre-b108 woven pair).
+                    if (CE_TLANE && TC_ARM) {
+                        TC_ROUTE[w][i] = (byte) tcWorkerRoute(w, ent, te, chunk);
+                    }
                     tes[i] = te;
                     chs[i] = chunk;
                     vs[i] = RV_APPLY;
@@ -23081,6 +23125,14 @@ public final class CeHooks {
         RV_DONE.set(0);
         RV_WORKER_ERR = null;
         RV_CNT_MODE = true; // the arms' shared bumps silenced in the fork window
+        // b108: the per-worker players-list memo resets per pass (the L59a
+        // license — the lists cannot change DURING the pass; across passes
+        // they can, the memo dies at every drain head). The tick thread
+        // writes before the unpark — the park/unpark pair is the
+        // happens-before edge (the fork-arg shape).
+        if (CE_TLANE && TC_MEMO_CHUNK != null) {
+            for (int wm = 0; wm < n; wm++) TC_MEMO_CHUNK[wm] = null;
+        }
         for (int w = 0; w < n; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
@@ -23102,17 +23154,42 @@ public final class CeHooks {
                     applyDelta++;
                     // 21657-21681 verbatim: the dispatch tail (the SM pins,
                     // moonrise$tick, the sendChanges gate, the L70 recapture).
+                    // b108: the route byte drives the phase-B surface —
+                    // route 0 = the workers paid the whole vanilla pair
+                    // (the exact stamps + the proven no-op verdicts — the
+                    // tick thread does NOTHING), route 2 = the stamps done,
+                    // every updatePlayer a proven no-op, the removal
+                    // provably empty, the send gate true — the tick thread
+                    // runs ONLY sendChanges + the L70 recapture, route 1 =
+                    // the exact pre-b108 woven pair. The consume order =
+                    // the ring order (unchanged).
                     int sid = sids[i];
                     Object te = tes[i];
                     Object ent = ens[i];
                     Object chunk = chs[i];
+                    final int route = (CE_TLANE && TC_ARM)
+                            ? TC_ROUTE[w][i] : 1;
+                    if (route == 0) {
+                        tcFast++;
+                        continue;
+                    }
                     SM_CUR_SID = sid;
                     SM_CUR_ENT = ent;
-                    ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                            .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                    if (route == 2) {
+                        tcSend++;
+                    } else {
+                        tcTick++;
+                        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                                .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                    }
                     // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
-                    // entity's chunk is entity-ticking — NO negation.
-                    if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                    // entity's chunk is entity-ticking — NO negation. Route
+                    // 2 rows carry the worker's verified gate verdict (the
+                    // pass-stable reads) — the call runs unconditionally.
+                    if (route == 2) {
+                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                                .sendChanges();
+                    } else if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                             .moonrise$hasPlayers()
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                     .moonrise$getChunkStatus()
@@ -23122,7 +23199,9 @@ public final class CeHooks {
                     }
                     // L70: the decline tick ran the REAL sendChanges (its own
                     // tickCount++ inside) — re-capture so the mirror never
-                    // forks from the real counter while armed.
+                    // forks from the real counter while armed. Route-0 rows
+                    // ran no sendChanges (the tickCount is untouched) — the
+                    // recapture would be a same-value read-back, skipped.
                     long[] flc = TT_FLAT;
                     Object[] rfc = TT_REF;
                     if (flc != null && rfc != null && rfc[sid * 5] == te) {
@@ -23301,6 +23380,212 @@ public final class CeHooks {
     private static volatile boolean IA_QSA;
     private static volatile int[] IA_OUTI;
     private static volatile double[] IA_OUTD;
+
+    // ==================================================================
+    // b108 — THE TRACKER COMMIT ROUTE LANES (doc 68 §1a phase-2 — the
+    // R6-native mutation path's first form; the fresh census rank 1,
+    // addendum 147: the tracker-commit family ~9.2% is THE MAIN SERIAL
+    // BLOCK of the tick thread, confirmed by the THIRD census in a row).
+    // THE B92 RING'S PHASE-B (rvDrainApply) runs the WOVEN
+    // TrackedEntity.moonrise$tick(chunk) + the sendChanges gate per APPLY
+    // row (~15.9k/tick) — each call pays: the moonrise$tick frame + the
+    // trackerTickNoOp gate + the players-list read + the stamp writes +
+    // the updatePlayer loop (each call = the b78-guard frame + the
+    // seenBy contains) + the removal-pass ArrayList copy + the
+    // sendChanges gate reads + the L70 recapture; the census family
+    // decomposes: newTrackerTick$ 1.57 + trackerDispatch 1.50 + seenBy
+    // sets 1.42 + moonrise$tick 0.81 + updatePlayer 0.86 + isTickThread
+    // 0.75 + sendDirtyEntityData 0.74 + updateDirtyEffects 0.66 +
+    // AttributeMap 0.46 + sendChanges 0.44. THE ROUTE PRECOMPUTE (doc 68
+    // §1a: PHASE A computes, PHASE B applies): the burst-1 worker, per
+    // APPLY row, transcribes the moonrise$tick DECISION SURFACE
+    // READ-ONLY (doc 34's javap transcripts, ALL already pinned in the
+    // tree) and stamps a per-row ROUTE byte:
+    //   route 0 (FAST): the whole vanilla pair reduces to the 2 stamp
+    //     writes — chunk null / the players list null (the clearPlayers
+    //     route: lastChunkUpdate=-1, lastTrackedChunk=null, seenBy empty
+    //     = vanilla's own bc 12-24 early-out) OR the full row: seenBy
+    //     empty, every chunk player's updatePlayer = the PROVEN b78
+    //     no-op (the tskRangeVerdict tail called VERBATIM — the same
+    //     reads in the same order: d2 → the send-view distance → the
+    //     bound → the seen-set contains), the removal pass provably
+    //     empty (the cond false, or cond true with zero stale conns —
+    //     the worker walks seenBy and identity-scans the players raw
+    //     array), and the send gate false (!hasPlayers() && !entity-
+    //     ticking). The workers WRITE the exact vanilla stamps
+    //     (te-disjoint — the b103 γ per-entity disjoint license; the
+    //     tick thread is parked between the release and the join — the
+    //     b91 freshness license) and the tick thread pays ZERO.
+    //   route 2 (SEND): the stamps done by the workers, every
+    //     updatePlayer a proven no-op, the removal provably empty, but
+    //     the send gate TRUE (hasPlayers() = !seenBy.isEmpty() — the
+    //     doc 34 javap — OR the entity's chunk is entity-ticking). The
+    //     tick thread runs ONLY the real sendChanges() + the L70
+    //     recapture — the moonrise$tick frame, the trackerTickNoOp
+    //     gate, the players read, the updatePlayer loop frames and the
+    //     removal-pass copy DIE.
+    //   route 1 (TICK): any real work exists — a player needs the probe
+    //     chain (the guarded surface), a stale conn needs the REAL
+    //     removePlayer (the b81c storm class — the pairing feedback),
+    //     or the shape read failed. The tick thread runs the EXACT
+    //     pre-b108 woven pair for the row (the same two calls in the
+    //     same order; the workers' stamp writes are SKIPPED for route-1
+    //     rows — the woven body's removal cond reads the REAL old
+    //     values, a pre-write would fork it).
+    // THE EXACTNESS LEDGER: every skipped surface is a PROVEN no-op on
+    // the pass snapshot (the b78 license for the updatePlayer class,
+    // the doc 34 javap for the stamps/early-out/gate, the L59a license
+    // for the players lists — per-worker memo, fresh per pass), the
+    // writes the workers perform are te-local disjoint (the b103 γ
+    // license), the AsyncCatcher-guarded surfaces (updatePlayer /
+    // removePlayer / addPlayer — the seenBy pairs + the pairing
+    // feedback) NEVER leave the tick thread (the b81c storm is
+    // structurally impossible — route 1 keeps them verbatim), and the
+    // drain consumes the routes in the SAME ring order as today (the
+    // cross-entity packet order = the documented ledger class, the b92
+    // verdict). The route catch returns 1 (the exact pre-b108 row
+    // shape) — the honest conservative, counted tcErr (informational:
+    // the row still runs vanilla-exact, no misfire class).
+    // Kill switch CE_TLANE=0 = the exact pre-b108 drain (the woven pair
+    // per APPLY row, the route never consulted). The handles
+    // (ServerCommonPacketListenerImpl.player via the RefField
+    // superclass walk) fail → the armed shape degrades to route 1
+    // wholesale (inert-by-content — the b107 convention) and the belt
+    // names it /hfail.
+    // Belt: tc=fast/tick/send/err + ok/hfail/arm/BAD. The 1:1
+    // invariant: fast+tick+send == rvApplied (every APPLY row consumes
+    // exactly one route) — a mismatch = the plumbing drift = the FATAL
+    // class.
+    // ==================================================================
+    public static final boolean CE_TLANE =
+            !"0".equals(System.getenv("CE_TLANE"));
+    private static Object[] TC_MEMO_CHUNK;   // per worker: the players-list memo key (the L59a license, per-worker — no static race)
+    private static boolean[] TC_MEMO_NUL;    // per worker: the memo's null-list verdict (the clearPlayers route)
+    private static Object[] TC_MEMO_REF;     // per worker: the memoized ReferenceList (null = the null-list)
+    private static byte[][] TC_ROUTE;        // per worker: the ring-row route bytes (0=fast 1=tick 2=send)
+    private static volatile boolean TC_ARM;  // the armed + handles-ready flag (set once in rvEnsure)
+    private static volatile boolean TC_HFAIL; // the handle-failure witness (the inert-by-content class)
+    private static long O_CONN_PLAYER = -1;  // ServerGamePacketListenerImpl.player (the superclass walk)
+    static long tcFast = 0, tcTick = 0, tcSend = 0, tcErr = 0;
+
+    private static void initTcHandles() {
+        try {
+            Class<?> sc = Class.forName(
+                    "net.minecraft.server.network.ServerGamePacketListenerImpl");
+            RefField cp = new RefField(sc, "player");
+            if (cp.off >= 0) {
+                O_CONN_PLAYER = cp.off;
+                TC_ARM = true;
+            } else {
+                TC_HFAIL = true;
+            }
+        } catch (Throwable tcH) {
+            TC_HFAIL = true;
+        }
+    }
+
+    /** b108: the worker's commit-route transcription (burst 1, per APPLY
+     *  row). Returns 0 (the tick thread does nothing), 2 (the tick thread
+     *  runs sendChanges + the L70 recapture) or 1 (the tick thread runs
+     *  the exact pre-b108 woven pair). The licensed te-disjoint stamp
+     *  writes ride routes 0/2. */
+    private static int tcWorkerRoute(int w, Entity ent, Object te,
+            Object chunk) {
+        try {
+            if (!TC_ARM || O_TE_LCU <= 0 || O_TE_LTC <= 0
+                    || O_TE_SEEN <= 0 || O_CONN_PLAYER < 0 || U == null) {
+                return 1;
+            }
+            Object seen = U.getObject(te, O_TE_SEEN);
+            if (!(seen instanceof java.util.Set<?> sset)) return 1;
+            final boolean seenEmpty = sset.isEmpty();
+            // the players list (the per-worker L59a memo — one read per
+            // distinct chunk per pass; the memo resets at the drain head).
+            if (chunk != TC_MEMO_CHUNK[w]) {
+                if (chunk == null) {
+                    TC_MEMO_REF[w] = null;
+                    TC_MEMO_NUL[w] = true;
+                } else {
+                    ca.spottedleaf.moonrise.common.list.ReferenceList<?> pl =
+                            ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
+                                    .getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+                    TC_MEMO_REF[w] = pl;
+                    TC_MEMO_NUL[w] = (pl == null);
+                }
+                TC_MEMO_CHUNK[w] = chunk;
+            }
+            final ca.spottedleaf.moonrise.common.list.ReferenceList<?> players =
+                    (ca.spottedleaf.moonrise.common.list.ReferenceList<?>) TC_MEMO_REF[w];
+            if (TC_MEMO_NUL[w]) {
+                // the clearPlayers route: the exact vanilla stamps + the
+                // removal loop iff seenBy non-empty (the real removePlayer
+                // calls — the tick thread).
+                U.putLong(te, O_TE_LCU, -1L);
+                U.putObject(te, O_TE_LTC, null);
+                if (!seenEmpty) return 1;
+                boolean et0 = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                        .moonrise$getChunkStatus()
+                        .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
+                return et0 ? 2 : 0;
+            }
+            final int pn = players.size();
+            final long update = ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
+                    .getUpdateCount();
+            final long oldLcu = U.getLong(te, O_TE_LCU);
+            final Object oldLtc = U.getObject(te, O_TE_LTC);
+            final boolean cond = (oldLcu != update) || (oldLtc != chunk);
+            // the updatePlayer verdicts: the b78 no-op proof per player,
+            // the tskRangeVerdict tail called VERBATIM (the same reads in
+            // the same order — zero algebra drift).
+            boolean needsUpd = false;
+            if (pn > 0) {
+                Object[] praw = players.getRawDataUnchecked();
+                for (int k = 0; k < pn; k++) {
+                    Object p = praw[k];
+                    if (!(p instanceof net.minecraft.server.level.ServerPlayer)) {
+                        needsUpd = true; break;
+                    }
+                    if (p == ent) { needsUpd = true; break; } // the b78 self-guard refuses
+                    Object pp = U.getObject(p, O_ENT_POS);
+                    Object pe = U.getObject(ent, O_ENT_POS);
+                    if (pp == null || pe == null) { needsUpd = true; break; }
+                    double px = U.getDouble(pp, O_V3_X);
+                    double pz = U.getDouble(pp, O_V3_Z);
+                    double ex = U.getDouble(pe, O_V3_X);
+                    double ez = U.getDouble(pe, O_V3_Z);
+                    double dx = px - ex, dz = pz - ez;
+                    if (!tskRangeVerdict(p, te, ent, px, pz, dx, dz)) {
+                        needsUpd = true; break;
+                    }
+                }
+            }
+            // the removal-pass verdict: cond && any stale conn → route 1.
+            if (cond && !seenEmpty) {
+                Object[] praw = players.getRawDataUnchecked();
+                for (Object connObj : sset) {
+                    Object cplayer = U.getObject(connObj, O_CONN_PLAYER);
+                    boolean found = false;
+                    if (cplayer != null) {
+                        for (int k = 0; k < pn; k++) {
+                            if (praw[k] == cplayer) { found = true; break; }
+                        }
+                    }
+                    if (!found) { needsUpd = true; break; }
+                }
+            }
+            if (needsUpd) return 1; // the woven pair — the stamps NOT pre-written (the removal cond reads the real old values)
+            // the exact vanilla stamps (te-disjoint — the b103 γ license).
+            U.putLong(te, O_TE_LCU, update);
+            U.putObject(te, O_TE_LTC, chunk);
+            boolean et = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                    .moonrise$getChunkStatus()
+                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
+            return (!seenEmpty || et) ? 2 : 0;
+        } catch (Throwable tcr) {
+            tcErr++; // informational: the row routes the exact vanilla pair
+            return 1;
+        }
+    }
 
     // ==================================================================
     // b96 A3-α (doc 69 §2 A3-α): THE REGION CENSUS — behavior-neutral,

@@ -12525,3 +12525,29 @@ R5-deep: порядок кандидатов чувствителен — глу
 Сессия закрыта на этой точке: 4 рейса (консалт-1 FATAL честный witness, консалт-2 PASS,
 ценз PASS, паритет 12/12 GREEN ×2), b107 реализован/оценён/записан, диспетч-урок запинен,
 свежий ценз переранжировал очередь. Кампания продолжается по пере-рангу.
+
+## addendum 148 — b108 РЕАЛИЗАЦИЯ: TRACKER COMMIT ROUTE LANES (doc 68 §1a фаза-2, ценза-ранг 1) — консалт-диспатч (2026-12-20, many-steps директива)
+
+1. РАНГ: свежая ценза (addendum 147) третий раз подряд называет семейство трекер-коммита ~9.2%
+   главным серийным блоком тик-потока. Дизайн doc 68 §1a фаза-2: PHASE A (воркеры) вычисляет,
+   PHASE B (тик-поток) применяет. Реализация — ПЕРВАЯ форма: route-пре-вычисление поверхности
+   РЕШЕНИЙ moonrise$tick (не send-path: emit-поверхность остаётся woven-вызовом).
+2. РЕАЛИЗАЦИЯ: воркер бёрста-1 (кольцо b92) на APPLY-строке зовёт tcWorkerRoute —
+   транскрипция READ-ONLY javap-поверхности (doc 34): clearPlayers-маршрут (штампы -1/null +
+   seenBy-empty bc 12-24 аут), updatePlayer-вердикты (хвост tskRangeVerdict ВЕРБАТИМ per
+   игрока — нулевой дрейф алгебры), removal-pass вердикт (cond + identity-скан zero-stale),
+   send-гейт (!hasPlayers() && !entity-ticking). ROUTE: 0 = тик-поток платит НОЛЬ (воркеры
+   написали точные ванильные штампы — te-disjoint, лицензии b103 γ + свежести b91), 2 = только
+   sendChanges + L70 recapture, 1 = точная pre-b108 woven-пара (probe-chain / stale-removePlayer /
+   провал формы — b81c-поверхности вербатим на тик-потоке). Мемо списков игроков per-worker
+   (L59a), сброс на голове drain-а (park/unpark = happens-before). Kill switch CE_TLANE=0.
+3. БАТАРЕЯ: javac EXIT 0 (Temurin 25 --release 17); симы b108 11/11 (armed ok, hfail-инертный
+   класс, BAD 1:1-дрейф FATAL, armed-off FATAL, arm, off-clean, off-dirty FATAL, ко-существование,
+   missing FATAL) + ВСЕ 24 регрессии зелёные; YAML parse OK; JNI-WIRE GUARD = natives_parity GREEN
+   (Rust diff пуст — 28=28); cargo module 32/32 + core GREEN. Урок b103-консалта-1 почтён:
+   внутренние буферы аллоцируются в rvEnsure ДО первого форка. Урок b107 (диспатч полного стека)
+   запинен: консалт едет qSweep+wvList+tbBatch+rfreeze=true + tlanes=true.
+4. ДИСПАТЧ: консалт (mixed-200k, полный стек эры + tlanes, jfr=false, sync poll); parity едет
+   пушем (skip-маркер отсутствует). Вердикт читает пояс ДО ratio: tc= 1:1 инвариант
+   (fast+tick+send == rvApplied — FATAL), hfail = инертный класс (хэндл не резолвнулся — route 1
+   целиком), затем гейт PASS + ratio vs бэнд эры (0.105-0.137).
