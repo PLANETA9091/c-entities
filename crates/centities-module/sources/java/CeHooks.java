@@ -2511,7 +2511,47 @@ public final class CeHooks {
         }
     }
 
+    // ==================================================================
+    // b106 — THE T4 GC CENSUS (the tail rung's instrument — doc 68 §3 T4):
+    // behavior-neutral, passive-counter license (the b47/b85 class — the
+    // counters ride the belt print; the work = two MXBean reads per
+    // print). The GC pause/count deltas between consecutive stats() prints
+    // name the GC share of the measure window (the p95 spike census — the
+    // T1/T2/T3 plan reads it straight from the flight log; the heap
+    // resident pair names the growth trend). The snapshot deltas ride
+    // plain statics (the tick thread prints — single-writer). The h=
+    // token is informational: the belt block asserts the SHAPE only
+    // (leading-space anchor; never a gate).
+    // ==================================================================
+    static long gcPauseMsSnap = -1, gcCountSnap = -1, gcPauseMsDelta = 0,
+            gcCountDelta = 0, gcLastHeapUsed = 0, gcLastHeapMax = 0;
+
+    private static void gcCensusSnap() {
+        try {
+            long p = 0, c = 0;
+            for (java.lang.management.GarbageCollectorMXBean b
+                    : java.lang.management.ManagementFactory
+                            .getGarbageCollectorMXBeans()) {
+                p += b.getCollectionTime();
+                c += b.getCollectionCount();
+            }
+            if (gcPauseMsSnap >= 0) {
+                gcPauseMsDelta = p - gcPauseMsSnap;
+                gcCountDelta = c - gcCountSnap;
+            }
+            gcPauseMsSnap = p;
+            gcCountSnap = c;
+            java.lang.management.MemoryMXBean mb =
+                    java.lang.management.ManagementFactory.getMemoryMXBean();
+            gcLastHeapUsed = mb.getHeapMemoryUsage().getUsed() >> 20;
+            gcLastHeapMax = mb.getHeapMemoryUsage().getMax() >> 20;
+        } catch (Throwable gcFail) {
+            gcPauseMsDelta = -1;
+        }
+    }
+
     public static String stats() {
+        gcCensusSnap();
         return "fast=" + queriesFast + " mirror=" + queriesMirror
                 + " (nslevel=" + mNotServerLevel + " badWorld=" + mBadWorld
                 + " notReady=" + mNotReady + " regrow=" + mRegrowFail
@@ -2794,6 +2834,14 @@ public final class CeHooks {
                 + "/" + tbSvSkips + "/" + tbSvHeal + "/" + tbSvLeft
                 + "/" + tbSit
                 + "/" + (CE_TBATCH ? 1 : 0)
+                // b106: the T4 GC census (informational — the belt block
+                // asserts the presence, never a gate): the pause/count
+                // deltas between the prints + the heap pair. The delta
+                // rides the snapshot statics (the tick thread prints —
+                // single-writer); -1 = the MXBean read failed (the shape
+                // stays parseable — the belt tolerates it).
+                + " h=" + gcPauseMsDelta + "/" + gcCountDelta + "/"
+                + gcLastHeapUsed + "M/" + gcLastHeapMax + "M"
                 // b89b: the quiet-map belt — list slots walked
                 // (cumulative) / the invariant violations (MUST be zero: a
                 // sit-bearing armed pass with an empty walk is a broken
