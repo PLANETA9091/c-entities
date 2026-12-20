@@ -84,6 +84,10 @@ on:
         description: "true = the b98 ROUTER FREEZE arms on BOTH legs: CE_RFREEZE=1 via the EXTRA_ENV slot (THE B95 LESSON'S CURE: the per-cell EMA router is a fragile surface \u2014 ANY change to the getEntities traffic it samples shifts the per-cell EMA equilibrium and the ON leg pays the re-balancing cost (the b94 kernel bypass, the b95 serve bypass \u2014 the fast-route explosion signature: fastMs 109\u2192893, bigbox 4/173k\u21921193/29.4M). THE FREEZE-AFTER-FILL SHAPE: each gate cell trains through the exact pre-b98 bootstrap (the L4b latch, the backoff, the hysteresis) and then HARDENS \u2014 the route decision computed ONCE at the freeze moment (128 priced samples with BOTH route bootstraps landed: FAST_N\u226516, MIRR_N\u226564) sets the static route byte and every re-balancing surface stops \u2014 the EMA writes, the re-probe duty, the latch and the backoff never run on a frozen cell; the per-query guards stay LIVE (the BIGBOX_ABS_BUDGET refuse, the adaptive compare, the m* veto ladders \u2014 the freeze touches ONLY the routing surface); the escape: a frozen-FAST cell THAWS on the measured refuse evidence (>256 refusals AND >12.5% of its frozen-fast queries) and re-trains through the exact pre-b98 machinery for a uniform 128-sample window before re-freezing \u2014 the route CANNOT re-balance under a traffic change, it can only thaw on the measured evidence). THE B98 VERDICT: KEPT \u2014 the consult-2 (50549401203) GATE PASS 116.63@922.57/0.126 with rf=3/0/0/5408/ok (3 freezes, all mirror \u2014 the hysteresis's own steady-state decisions, 0 thaws; w0b10 the fast-only cell correctly left dynamic), the own effect = noise \u00b14-6 (by construction \u2014 the frozen routes are the decisions the router already held), the product = the stability (the b95 destabilization class structurally absent \u2014 the query-traffic rungs are safe); false = CE_RFREEZE=0 = the exact pre-b98 router (rf=0/0/0/0/off). Default true \u2014 the shipped jar default is ARMED (the b85-b91 convention for the KEPT rungs)"
         required: false
         default: 'true'
+      iapply:
+        description: "true = the b103 γ READ-BACK APPLIER SHARD arms on BOTH legs: CE_IAPPLY=1 via the EXTRA_ENV slot (the fresh census rung 2 — addendum 136: itemTickFlush ~4.6% of the window; the item read-back apply loop's STATIC-INPUT arms ride the RV pool's burst 3 — the verdict tables (MODE_GEN/REV/VAL, FAST_STAMP, the ati/temp side effects), the L92/L161a quiet stamps (the bit-16 age check rides outI — the exact value the serial write lands), the L99 reset, and loop B's delta/fd/ground/impulse writes (the direct Unsafe arm + vec3Cached; the vanilla fallback's probeDelta no-ops under IN_ITEM_APPLY — NO arena writeback fires, the L119 drain untouched). THE ORDER-SENSITIVE CLASS STAYS SERIAL: the counters block (tickCount/totalEntityAge/age — the merge predicate and the despawn check read OTHER rows' age), the pickupDelay/PD_DIRTY writes (isMergableFast reads pd), setPos/MOVED (probeBox + the positional drain), the MERGE scan (the flushUpTo positional interleave + the JNI index + the live stacks), the inactive arm, the DESPAWN/VOID/LAND event arms. The contiguous-slice partition keeps the per-worker wvBelt appends' merged order EXACT (slice order = row order = the serial order); the counters ride per-worker accumulators merged at the join (the b93 accumulator shape); a worker throw or a slice-count mismatch FATALs the shard honestly (ia=/BAD — a skipped arm would be a silent missed write; the post-error disarm stops further shards). false = CE_IAPPLY=0 = the exact pre-b103 shape (ia=0/0/0/0/off). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96 consultable opt-in precedent)"
+        required: false
+        default: 'false'
       scenarios:
         description: "the scenario list override (space-separated); default = the five-row gate set; a million-entity flight passes mixed-1m alone (the user's 1M directive) — the row prices itself inside the job budget (single rep, the 60-tick window, the 4h leg timeout)"
         required: false
@@ -155,6 +159,7 @@ jobs:
           CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
           CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
           CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
+          CE_IAPPLY_INPUT: ${{ github.event.inputs.iapply || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
@@ -352,6 +357,11 @@ jobs:
             # legs. The freeze-after-fill hardens the per-cell routes; the
             # refuse-evidence thaw is the escape hatch.
             if [ "${CE_RFREEZE_INPUT:-false}" = "false" ]; then RFENV="CE_RFREEZE=0"; else RFENV="CE_RFREEZE=1"; fi
+            # b103 — the γ READ-BACK APPLIER SHARD rides the SAME EXTRA_ENV
+            # slot pattern (the b96/b97 precedent): the input pins BOTH
+            # directions on BOTH legs. The static-input apply arms ride the
+            # RV pool burst 3; the order-sensitive class stays serial.
+            if [ "${CE_IAPPLY_INPUT:-false}" = "false" ]; then IAENV="CE_IAPPLY=0"; else IAENV="CE_IAPPLY=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -397,7 +407,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV" \
+                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -827,6 +837,34 @@ jobs:
                         [ "$RFNAP" = " rf=0/0/0/0/off" ] || { echo "FATAL: rf counters dirty with the freeze off (r$r $SC snap=$RFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: rf= snapshot missing (r$r $SC snap=$RFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b103 - the γ READ-BACK APPLIER SHARD belt: the ia=
+                  # snapshot (planned/serial/bursts/errors + the state).
+                  # The token carries the LEADING-SPACE anchor (the b85
+                  # lesson). Armed (iapply=true): the state MUST NOT be off
+                  # (the switch honored — the b185 lesson); /arm (the shard
+                  # never ran — the batches too small or the pool off) is
+                  # the CORRECT armed shape on the sparse legs (the b35
+                  # lesson: assert the SHAPE, never the workload); the
+                  # mixed-200k legs MUST show bursts>0 and planned>0 (the
+                  # goal-scale batches fork — a zero names a dead shard);
+                  # /BAD = a worker throw or a slice mismatch (the FATAL
+                  # class — a skipped arm would be a silent missed write).
+                  # Off asserts the clean shape 0/0/0/0/off (the exact
+                  # pre-b103 shape).
+                  IANAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " ia=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off|arm|BAD)" || true)
+                  case "$IANAP" in
+                    *"ia="*)
+                      echo "$IANAP" | grep -q "/BAD" && { echo "FATAL: ia shard worker error - the missed-write class (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_IAPPLY_INPUT:-false}" != "false" ]; then
+                        echo "$IANAP" | grep -q "/off" && { echo "FATAL: ia state off while iapply=true (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$IANAP" | grep -qE "ia=[1-9][0-9]*/[0-9]+/[1-9][0-9]*/" || { echo "FATAL: the apply shard empty on mixed-200k (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$IANAP" = " ia=0/0/0/0/off" ] || { echo "FATAL: ia counters dirty with the shard off (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: ia= snapshot missing (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b94 - the R5-deep push-gate belt: the pg= snapshot
                   # (the empty-cell fast serves / the density-gate declines

@@ -2715,6 +2715,18 @@ public final class CeHooks {
                 + (wfLaned != wfLaneCon ? "/BAD"
                         : (!CE_WLANE || RV_N <= 0 ? "/off"
                                 : (wfLaned > 0 ? "/ok" : "/arm")))
+                // b103 γ: the read-back applier shard belt — the rows the
+                // workers planned / the serial counter rows the tick
+                // thread kept / the fork count / the error witness + the
+                // state. ok = the shard live; BAD = a worker throw or a
+                // slice mismatch (the FATAL class — a missed write);
+                // arm = armed but the shard never ran; off = CE_IAPPLY
+                // unset/0 (the exact pre-b103 shape).
+                + " ia=" + iaPlanned + "/" + iaSerial + "/" + iaBursts
+                + "/" + iaErrs
+                + (iaErrs > 0 ? "/BAD"
+                        : (!CE_IAPPLY || RV_N <= 0 ? "/off"
+                                : (iaBursts > 0 ? "/ok" : "/arm")))
                 // b96 A3-α: the region census belt — the per-region cohorts
                 // at the shipped RG_SHIFT / the edge cohort / the twin
                 // errors + the state. ok = the census live + twin clean;
@@ -11038,6 +11050,22 @@ public final class CeHooks {
             // L92: one volatile read per flush - TT_MIRROR flips only in
             // the tracker reconcile (between flushes), never mid-flush.
             final boolean quietStampArm = TTL_QUIET_ON && TT_MIRROR;
+            // b103 γ: the apply shard — the static-input arms ride the RV
+            // pool burst 3 BEFORE the serial loops; the order-sensitive
+            // class (the counters incl. age, pd/PD_DIRTY, setPos, the
+            // merge scan, the inactive tail, despawn/void/land) stays
+            // serial — the L119 positional interleave untouched. A worker
+            // throw or a slice mismatch FATALs the shard honestly (the
+            // post-error disarm stops further shards; the belt /BAD
+            // witness reaches the gate). The 1-row batches ride serial
+            // (the fork overhead dominates).
+            final boolean iapArm = CE_IAPPLY && !IAP_DEAD && RV_N > 0
+                    && RV_W != null && n > 1
+                    && outI != null && outD != null;
+            if (iapArm) {
+                rvIApplyFork(n, fn, MODE_EPOCH + 1, revBefore,
+                        quietStampArm, wid, outI, outD);
+            }
             // B22: the fast-row routing cursor — the KEY positions are the
             // batch order (strictly increasing), so one forward cursor maps
             // every bit-23 row to its lane entry.
@@ -11076,6 +11104,10 @@ public final class CeHooks {
                 // inactive verdict on bit 63, ZERO when no verdict rides this
                 // plan (bit 18|20 both clear) — the exact shape the old
                 // DISP_ID==eid gate enforced.
+                // b103 γ: under iapArm the tables + the side effects ran on
+                // the burst-3 worker slice (the merge at the join counted
+                // the arms); the serial walk keeps ONLY the counter block.
+                if (!iapArm) {
                 if (MODE_GEN[mSlot] != epoch) {
                     MODE_GEN[mSlot] = epoch;
                 }
@@ -11182,10 +11214,11 @@ public final class CeHooks {
                     }
                     FAST_STAMP[mSlot] = 0L;
                 }
+                } // the b103 iapArm tables guard
                 if ((!rowFast && (f & IF_NATIVE) == 0) || (bits & (1 << 13)) != 0) {
                     // aborted (bit 13): the core did not compute — nothing to
                     // apply, the item froze this tick and runs vanilla next.
-                    if ((bits & (1 << 13)) != 0) itemAbort++;
+                    if ((bits & (1 << 13)) != 0 && !iapArm) itemAbort++;
                     continue;
                 }
                 ItemEntity e = eRow;
@@ -11200,6 +11233,11 @@ public final class CeHooks {
                 // inactive and the active tail, and it must precede the
                 // despawn check (e.age >= rate) — the tails' relative order
                 // is preserved (age before pd/fd/delta/pos/merge/despawn).
+                // b103 γ: the counter block STAYS SERIAL (the merge
+                // predicate and the despawn check read OTHER rows' age; the
+                // vanilla loop A/loop B split serves all loop-B reads
+                // post-loop-A — the serial write order is exact).
+                if (iapArm) iaSerial++;
                 e.tickCount = outI[i * 4 + 3];
                 e.totalEntityAge = e.totalEntityAge + 1;
                 e.age = outI[i * 4];
@@ -11210,6 +11248,11 @@ public final class CeHooks {
                 // pre-states (the store/batch carries them). The skipped
                 // compares are exactly the ones the tails would skip; the
                 // gate runs the full 12/12 over every scenario.
+                // b103 γ: the whole stamp block rode the worker slice
+                // under iapArm (the age check read outI[i*4] — the exact
+                // value this serial write lands); the wvBelt appends
+                // merged in slice order at the join.
+                if (!iapArm) {
                 if ((bits & (1 << 16)) != 0) {
                     itemTailNone++;
                     // L92: the tracker-quiet stamp — the whole post-counter
@@ -11371,6 +11414,7 @@ public final class CeHooks {
                         }
                     }
                 }
+                } // the b103 iapArm stamp-block guard
             }
             // L79 loop B: the FULL tail over the core's compact index list
             // (outI[n*4] = cn, then the batch indices, batch order kept).
@@ -11445,6 +11489,11 @@ public final class CeHooks {
                 // same, so skipping the write is value-exact. This drops
                 // ~100k Vec3 allocations + virtual writes per tick on
                 // items-100k (setDeltaMovement self was 3.5% of the leg).
+                // b103 γ: the delta arm rode the worker slice under iapArm
+                // (the counters merged at the join; the vanilla fallback's
+                // probeDelta no-ops under IN_ITEM_APPLY either way — no
+                // arena writeback, the L119 drain untouched).
+                if (!iapArm) {
                 if ((bits & (1 << 14)) == 0) { // not DELTA_SAME
                     dwrite++;
                     // L63a: the direct delta write. javap 26.3 — the whole
@@ -11504,6 +11553,7 @@ public final class CeHooks {
                 } else {
                     dsame++;
                 }
+                } // the b103 iapArm delta guard
                 int pd = outI[i * 4 + 1];
                 // B22: the fast rows' same-value skip rides bit 25 (the
                 // pre-tick pd the IB_I quad would carry is stale for them).
@@ -11514,6 +11564,7 @@ public final class CeHooks {
                     }
                 }
                 float fd = (float) outD[o + 6];
+                if (!iapArm) {
                 if (AP_FD != null && FD_MIRROR_ARM != 0) {
                     if ((bits & (1 << 26)) != 0) {
                         // B31: the core-proven fd-same skip — the field
@@ -11538,7 +11589,9 @@ public final class CeHooks {
                 } else if (fd != e.fallDistance) { // same-value skip (resting items)
                     setFallDist(e, fd);
                 }
+                } // the b103 iapArm fd guard
                 boolean wantGround = (bits & (1 << 1)) != 0;
+                if (!iapArm) {
                 if (AP_GROUND != null) {
                     // L184 AP-GROUND MIRROR: the "current" side rides the
                     // dense slot byte (the license at the declaration) — the
@@ -11558,14 +11611,17 @@ public final class CeHooks {
                 } else if (wantGround != e.onGround()) {
                     e.onGround = wantGround;
                 }
+                } // the b103 iapArm ground guard
                 if ((bits & 1) != 0) { // MOVED
                     e.setPos(outD[o + 3], outD[o + 4], outD[o + 5]);
                 }
+                if (!iapArm) {
                 if ((bits & (1 << 2)) != 0) { // HAS_IMPULSE (OR-only)
                     // 26.3: Entity.hasImpulse was renamed needsSync
                     // (same role: forces the tracker to sync the delta)
                     e.needsSync = true;
                 }
+                } // the b103 iapArm impulse guard
                 if ((bits & (1 << 5)) != 0) { // MERGE cadence -> exact L3 path
                     // b29: the guarded hoist (the b27/b28 class) — the merge-verdict
                     // route is a per-merge-verdict-row frame in the apply loop; the
@@ -21678,6 +21734,11 @@ public final class CeHooks {
             WF_LN = new int[n];
             WF_LCUR = new int[n];
             RG_ACC = rga;
+            // b103 γ: the per-worker arm counters + the deferred wvBelt
+            // append buffers (the apply shard's merge surface).
+            IA_ACC = new long[n][16];
+            IA_WVB = new int[n][];
+            IA_WVN = new int[n];
             RV_W = ws;
         }
     }
@@ -21725,14 +21786,27 @@ public final class CeHooks {
             java.util.concurrent.locks.LockSupport.park();
             if (RV_SHUTDOWN) return;
             // b93: the burst dispatch — the SAME pool serves the tracker
-            // ring (burst 1, the b92 shape) and the walk-verdict segments
-            // (burst 2, the phase-3). The bursts never overlap (the tick
-            // thread drives both, one at a time).
+            // ring (burst 1, the b92 shape), the walk-verdict segments
+            // (burst 2, the phase-3) and the b103 read-back apply shard
+            // (burst 3). The bursts never overlap (the tick thread drives
+            // all three, one at a time).
             if (RV_BURST == 2) {
                 try {
                     rvWalkSegment(w);
                 } catch (Throwable wt2) {
                     if (RV_WORKER_ERR == null) RV_WORKER_ERR = wt2;
+                }
+                if (RV_DONE.incrementAndGet() == RV_W.length
+                        && RV_TICK_THREAD != null) {
+                    java.util.concurrent.locks.LockSupport.unpark(RV_TICK_THREAD);
+                }
+                continue;
+            }
+            if (RV_BURST == 3) {
+                try {
+                    rvIApplySegment(w);
+                } catch (Throwable ia3) {
+                    if (RV_WORKER_ERR == null) RV_WORKER_ERR = ia3;
                 }
                 if (RV_DONE.incrementAndGet() == RV_W.length
                         && RV_TICK_THREAD != null) {
@@ -21879,6 +21953,383 @@ public final class CeHooks {
                     && RV_TICK_THREAD != null) {
                 java.util.concurrent.locks.LockSupport.unpark(RV_TICK_THREAD);
             }
+        }
+    }
+
+    /** b103 γ: the burst-3 fork — the static-input apply arms on the RV
+     *  pool; the join merges the per-worker counters and the deferred
+     *  wvBelt appends (slice order = row order = the serial order; the
+     *  contiguous-slice partition makes the merged append order EXACT).
+     *  A worker throw or a slice-count mismatch FATALs the shard (the
+     *  shard disarms — the belt carries /BAD honestly, the gate kills
+     *  the run: a skipped arm would be a silent missed write). */
+    private static volatile boolean IAP_DEAD; // the post-error disarm
+
+    private static void rvIApplyFork(int n, int fn, int epoch, int revBefore,
+            boolean qsa, int wid, int[] outI, double[] outD) {
+        IA_N = n; IA_FN = fn; IA_EPOCH = epoch; IA_REV = revBefore;
+        IA_QSA = qsa; IA_WID = wid; IA_OUTI = outI; IA_OUTD = outD;
+        RV_DONE.set(0);
+        RV_WORKER_ERR = null;
+        RV_BURST = 3;
+        for (int w = 0; w < RV_N; w++) {
+            java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
+        }
+        while (RV_DONE.get() < RV_N) {
+            java.util.concurrent.locks.LockSupport.parkNanos(
+                    Thread.currentThread(), 200_000L);
+        }
+        RV_BURST = 0;
+        iaBursts++;
+        long planned = 0;
+        for (int w = 0; w < RV_N; w++) {
+            long[] a = IA_ACC[w];
+            planned += a[7];
+            itemVanillaNext += a[0];
+            itemTailNone += a[1];
+            quietStamps += a[2];
+            ttlQuietBumps += a[3];
+            itemAbort += a[4];
+            dwrite += a[5];
+            dsame += a[6];
+            int bn = IA_WVN[w];
+            int[] bb = IA_WVB[w];
+            for (int bi = 0; bi < bn; bi++) {
+                int v = bb[bi];
+                wvBelt(IA_WID, v >>> 1, (v & 1) != 0);
+            }
+            IA_WVN[w] = 0;
+        }
+        iaPlanned += planned;
+        if (planned != n) iaErrs++;
+        Throwable we = RV_WORKER_ERR;
+        if (we != null || planned != n) {
+            IAP_DEAD = true; // the post-error disarm — no further shards
+            if (we != null) {
+                rvErr++;
+                rvErrText = "iap: " + we;
+                throw new IllegalStateException(
+                        "b103 iap worker FATAL: " + we);
+            }
+            throw new IllegalStateException(
+                    "b103 iap slice mismatch: planned " + planned + " != n " + n);
+        }
+    }
+
+    /** b103 γ: the worker's apply-arm slice — the contiguous row range
+     *  [ws,we) serves loop A's static arms (the verdict tables, the
+     *  ati/temp side effects, the quiet stamps, the L99 reset) and loop
+     *  B's static arms (delta/fd/ground/impulse) for the rows of its
+     *  slice. Every write is per-entity/per-slot disjoint; the inputs
+     *  are the fork-stable arrays (the tick thread is parked in the
+     *  join — the unpark/park pair is the happens-before edge). The
+     *  cursor walks (fastK/bK) ride the same monotone discipline as the
+     *  serial loops — the walk covers ALL rows, the arms only the slice
+     *  (the KEY positions are strictly increasing, so the cursor is
+     *  exact for any slice). */
+    private static void rvIApplySegment(int w) {
+        final int n = IA_N;
+        if (n <= 0) return;
+        final int fn = IA_FN;
+        final int epoch = IA_EPOCH;
+        final int revBefore = IA_REV;
+        final boolean quietStampArm = IA_QSA;
+        final int wid = IA_WID;
+        final int[] outI = IA_OUTI;
+        final double[] outD = IA_OUTD;
+        final long[] acc = IA_ACC[w];
+        final int K = RV_N;
+        final int ws = (int) ((long) n * w / K);
+        final int we = (int) ((long) n * (w + 1) / K);
+        long aVnext = 0, aTailNone = 0, aQstamps = 0, aQBumps = 0,
+                aAbort = 0, aDwrite = 0, aDsame = 0, aPlanned = 0;
+        int[] wvb = IA_WVB[w];
+        int wvn = 0;
+        Object[] rff = TT_REF;
+        long[] flf = TT_FLAT;
+        try {
+            // ---- loop A arms (the slice rows) ----
+            int fastK = 0;
+            for (int i = 0; i < n; i++) {
+                int bits = outI[i * 4 + 2];
+                while (fastK < fn && FAST_ROW_KEY != null
+                        && (int) (FAST_ROW_KEY[fastK] >>> 40) < i) {
+                    fastK++;
+                }
+                boolean rowFast = (bits & (1 << 23)) != 0
+                        && FAST_ROW_KEY != null && fastK < fn
+                        && (int) (FAST_ROW_KEY[fastK] >>> 40) == i;
+                int eidRow;
+                ItemEntity eRow;
+                if (rowFast) {
+                    eidRow = (int) FAST_ROW_KEY[fastK];
+                    eRow = FAST_ROW_REFS[fastK];
+                    fastK++;
+                } else {
+                    eidRow = (int) (IB_IDS[i] & 0xFFFF_FFFFL);
+                    eRow = IB_ITEM[i];
+                }
+                if (i < ws || i >= we) continue; // the cursor-only rows
+                aPlanned++;
+                int f = IB_FLAGS[i] & IF_CDMASK;
+                int mSlot = eidRow & MAMASK;
+                // the verdict tables (verbatim; the disabled REST arm
+                // rides the false constant exactly like the serial form)
+                if (MODE_GEN[mSlot] != epoch) {
+                    MODE_GEN[mSlot] = epoch;
+                }
+                if ((bits & (1 << 11)) != 0) { // VANILLA_NEXT
+                    if (MODE_REV[mSlot] != revBefore) {
+                        MODE_REV[mSlot] = revBefore;
+                    }
+                    if (MODE_VAL[mSlot] != 0) {
+                        MODE_VAL[mSlot] = 0;
+                    }
+                    FAST_STAMP[mSlot] = 0L;
+                    aVnext++;
+                } else if ((bits & (1 << 12)) != 0) { // NATIVE_OK
+                    ItemEntity r0 = IB_ITEM[i];
+                    if (false
+                            && (bits & (1 << 15)) != 0
+                            && r0 != null
+                            && !restSectionTouched(r0)) {
+                        MODE_VAL[mSlot] = 2;
+                        REST_ID[mSlot] = IB_IDS[i];
+                        MODE_REV[mSlot] = WORLD_REV;
+                        FAST_STAMP[mSlot] = 0L;
+                    } else {
+                        if (MODE_REV[mSlot] != revBefore) {
+                            MODE_REV[mSlot] = revBefore;
+                        }
+                        if (MODE_VAL[mSlot] != 1) {
+                            MODE_VAL[mSlot] = 1;
+                        }
+                    }
+                    if ((bits & ((1 << 18) | (1 << 20))) != 0) {
+                        FAST_STAMP[mSlot] = ((long) ((revBefore ^ epoch) & 0x7FFF_FFFF)
+                                << 32 | (eidRow & 0xFFFF_FFFFL))
+                                | ((bits & (1 << 18)) != 0
+                                        ? 0L : Long.MIN_VALUE);
+                    } else {
+                        FAST_STAMP[mSlot] = 0L;
+                    }
+                    if ((bits & (1 << 13)) == 0) {
+                        ItemEntity aw = eRow;
+                        if (aw != null) {
+                            if ((bits & (1 << 21)) != 0) {
+                                aw.activatedTick = (long) outD[i * 9 + 8];
+                            }
+                            boolean tv = (bits & (1 << 19)) != 0;
+                            if (tv || (rowFast
+                                    ? (bits & (1 << 27)) != 0
+                                    : (IB_ATI[i * 3 + 2] & 1) != 0)) {
+                                aw.isTemporarilyActive = tv;
+                            }
+                        }
+                    }
+                } else {
+                    if (MODE_REV[mSlot] != revBefore) {
+                        MODE_REV[mSlot] = revBefore;
+                    }
+                    if (MODE_VAL[mSlot] != 0) {
+                        MODE_VAL[mSlot] = 0;
+                    }
+                    FAST_STAMP[mSlot] = 0L;
+                }
+                if ((!rowFast && (f & IF_NATIVE) == 0)
+                        || (bits & (1 << 13)) != 0) {
+                    if ((bits & (1 << 13)) != 0) aAbort++;
+                    continue;
+                }
+                ItemEntity e = eRow;
+                if (e == null || RM_BIT[eidRow & AMASK] == 1) continue;
+                // L78 TAIL_NONE stamp block (the bit-16 arm) — the age
+                // check rides outI[i*4]: the value the serial counter
+                // write lands (vanilla reads e.age post-write; the
+                // worker reads the same value from the plan — exact).
+                if ((bits & (1 << 16)) != 0) {
+                    aTailNone++;
+                    if (quietStampArm && !e.syncVelocity) {
+                        int mq = eidRow & AMASK;
+                        long[] tq = TT_QUIET;
+                        if (tq == null
+                                || (tq[mq >> 6] & (1L << (mq & 63))) == 0) {
+                            Object[] rq = TT_REF;
+                            long[] fq = TT_FLAT;
+                            if (rq != null && fq != null) {
+                                int obq = mq * 5;
+                                if (rq[obq + 2] == e) {
+                                    long shq = fq[mq * 2];
+                                    if ((shq & TT_OK) != 0
+                                            && (shq & TT_SIT) == 0) {
+                                        tq[mq >> 6] |= 1L << (mq & 63);
+                                        aQBumps++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    boolean stampOk;
+                    if (SCANCLEAN_OFF) {
+                        stampOk = outD[i * 9] == 0.0
+                                && outD[i * 9 + 1] == 0.0
+                                && outD[i * 9 + 2] == 0.0
+                                && !isMergableMirror(e);
+                    } else {
+                        int qs0 = eidRow & AMASK;
+                        stampOk = outD[i * 9 + 1] == 0.0
+                                && (bits & (1 << 5)) == 0
+                                && (bits & (1 << 22)) == 0
+                                && ((SCAN_CLEAN != null
+                                    && (SCAN_CLEAN[qs0 >> 6]
+                                        & (1L << (qs0 & 63))) != 0
+                                    && SC_GEN[qs0] == (int) REG_REV)
+                                || (rowFast ? (bits & (1 << 26)) != 0
+                                        : IB_I[i * 4 + 2] == 32767)
+                                || fullStackQuiet(e));
+                    }
+                    if (CE_QUIET_ON && MERGP_ON && DS_QUIET != null
+                            && outI[i * 4] != -32768
+                            && stampOk) {
+                        int qs = eidRow & AMASK;
+                        DS_QUIET[qs >> 6] |= 1L << (qs & 63);
+                        QUIET_REV[qs] = WORLD_REV;
+                        QUIET_FR[qs] = (float) outD[i * 9 + 7];
+                        FAST_STAMP[mSlot] = 0L;
+                        aQstamps++;
+                        if (WV_ON) {
+                            // the belt append DEFERRED (wvBelt is a
+                            // read-modify-write append — the per-worker
+                            // buffer merges in slice order = the exact
+                            // serial order).
+                            if (wvn >= wvb.length) {
+                                int[] nb = new int[wvb.length * 2];
+                                System.arraycopy(wvb, 0, nb, 0, wvb.length);
+                                wvb = nb;
+                                IA_WVB[w] = nb;
+                            }
+                            wvb[wvn++] = eidRow << 1;
+                        }
+                    }
+                } else {
+                    // L99: the persistent-quiet reset (this applier tail
+                    // did WORK — the slot is tracker-visible again).
+                    if (quietStampArm) {
+                        Object[] rq2 = TT_REF;
+                        long[] fq2 = TT_FLAT;
+                        if (rq2 != null && fq2 != null) {
+                            int mq2 = eidRow & AMASK;
+                            int obq2 = mq2 * 5;
+                            if (rq2[obq2 + 2] == e) {
+                                TT_QUIET[mq2 >> 6] &= ~(1L << (mq2 & 63));
+                            }
+                        }
+                    }
+                }
+            }
+            // ---- loop B static arms (the slice rows of the compact
+            //      !TAIL_NONE list) — the cursor walk covers ALL
+            //      entries (the exact mapping), the arms only the slice.
+            int cn = outI[n * 4];
+            int bK = 0;
+            for (int j = 0; j < cn; j++) {
+                int i = outI[n * 4 + 1 + j];
+                int bits = outI[i * 4 + 2];
+                while (bK < fn && FAST_ROW_KEY != null
+                        && (int) (FAST_ROW_KEY[bK] >>> 40) < i) {
+                    bK++;
+                }
+                boolean rowFast = (bits & (1 << 23)) != 0
+                        && FAST_ROW_KEY != null && bK < fn
+                        && (int) (FAST_ROW_KEY[bK] >>> 40) == i;
+                int eidRow;
+                ItemEntity e;
+                if (rowFast) {
+                    eidRow = (int) FAST_ROW_KEY[bK];
+                    e = FAST_ROW_REFS[bK];
+                    bK++;
+                } else {
+                    eidRow = (int) (IB_IDS[i] & 0xFFFF_FFFFL);
+                    e = IB_ITEM[i];
+                }
+                if (e == null || RM_BIT[eidRow & AMASK] == 1) continue;
+                if ((bits & (1 << 16)) != 0) continue;
+                boolean inSlice = i >= ws && i < we;
+                if (!inSlice) continue;
+                int idSlot = eidRow;
+                int o = i * 9;
+                // the DELTA write (the static-input arm; the direct
+                // Unsafe store fires NO arena writeback — the vanilla
+                // fallback's woven probeDelta no-ops under
+                // IN_ITEM_APPLY, which the tick thread armed before the
+                // fork).
+                if ((bits & (1 << 14)) == 0) { // not DELTA_SAME
+                    aDwrite++;
+                    if (O_ENT_DELTA > 0 && U != null
+                            && REST_GEN[idSlot & AMASK] == 0) {
+                        if (Double.isFinite(outD[o])
+                                && Double.isFinite(outD[o + 1])
+                                && Double.isFinite(outD[o + 2])) {
+                            Object dv = vec3Cached(idSlot, outD[o],
+                                    outD[o + 1], outD[o + 2]);
+                            if (DELTA_VOL) {
+                                U.putObjectVolatile(e, O_ENT_DELTA, dv);
+                            } else {
+                                VarHandle vhD = PP_ENT_DELTA;
+                                if (vhD != null) vhD.set(e, dv);
+                                else U.putObject(e, O_ENT_DELTA, dv);
+                            }
+                        }
+                    } else {
+                        e.setDeltaMovement(new Vec3(outD[o], outD[o + 1],
+                                outD[o + 2]));
+                    }
+                } else {
+                    aDsame++;
+                }
+                float fd = (float) outD[o + 6];
+                if (AP_FD != null && FD_MIRROR_ARM != 0) {
+                    if ((bits & (1 << 26)) != 0) {
+                        // the core-proven fd-same skip (the B31 arm)
+                    } else {
+                        float m = AP_FD[idSlot];
+                        double cur = Float.isNaN(m) ? e.fallDistance
+                                : (double) m;
+                        if (fd != cur) {
+                            setFallDist(e, fd);
+                            AP_FD[idSlot] = fd;
+                        }
+                    }
+                } else if (fd != e.fallDistance) {
+                    setFallDist(e, fd);
+                }
+                boolean wantGround = (bits & (1 << 1)) != 0;
+                if (AP_GROUND != null) {
+                    int g = AP_GROUND[idSlot];
+                    boolean cur;
+                    if (g == 0) {
+                        cur = e.onGround;
+                        AP_GROUND[idSlot] = cur ? (byte) 2 : (byte) 1;
+                    } else {
+                        cur = g == 2;
+                    }
+                    if (wantGround != cur) {
+                        e.onGround = wantGround;
+                        AP_GROUND[idSlot] = wantGround ? (byte) 2 : (byte) 1;
+                    }
+                } else if (wantGround != e.onGround()) {
+                    e.onGround = wantGround;
+                }
+                if ((bits & (1 << 2)) != 0) { // HAS_IMPULSE (OR-only)
+                    e.needsSync = true;
+                }
+            }
+        } finally {
+            acc[0] = aVnext; acc[1] = aTailNone; acc[2] = aQstamps;
+            acc[3] = aQBumps; acc[4] = aAbort; acc[5] = aDwrite;
+            acc[6] = aDsame; acc[7] = aPlanned;
+            IA_WVB[w] = wvb;
+            IA_WVN[w] = wvn;
         }
     }
 
@@ -22063,6 +22514,58 @@ public final class CeHooks {
     static long wfLaned = 0, wfLaneCon = 0;    // the belt counters (the 1:1 witness)
     public static long wfForked = 0, wfDone = 0, wfDesp = 0, wfBelt = 0,
             wfSerial = 0, wfErr = 0;
+
+    // ==================================================================
+    // b103 γ (the fresh census rung 2 — addendum 136): THE READ-BACK
+    // APPLIER SHARD — the RV pool serves burst 3: the item read-back
+    // apply loop's STATIC-INPUT arms move to the worker slice. The arm
+    // partition (the honesty ledger):
+    //   WORKER (per-entity disjoint writes, static per-row inputs only):
+    //     loop A — the verdict tables (MODE_GEN/REV/VAL, FAST_STAMP, the
+    //       disabled REST arm verbatim), the ati/temp side effects, the
+    //       L92/L161a quiet stamps (the TT_QUIET bit + the DS_QUIET
+    //       stamp; the bit-16 age check rides outI[i*4] — the value the
+    //       serial counter write lands, vanilla reads it post-write),
+    //       the L99 persistent-quiet reset; the wvBelt stamp appends are
+    //       DEFERRED to per-worker buffers merged in slice order (the
+    //       append order = the row order = the serial order).
+    //     loop B (the compact !TAIL_NONE list) — the DELTA write (the
+    //       direct Unsafe arm + the vec3Cached slot; the vanilla
+    //       fallback's woven probeDelta no-ops under IN_ITEM_APPLY, so
+    //       NO arena writeback fires), the AP-FD fall-distance mirror,
+    //       the AP-GROUND mirror, the HAS_IMPULSE needsSync flag.
+    //   SERIAL (the order-sensitive class, the L119 interleave untouched):
+    //     the counters block (tickCount/totalEntityAge/age — the merge
+    //     predicate and the despawn check read OTHER rows' age; the
+    //     vanilla loop A/loop B split already serves all loop-B reads
+    //     post-loop-A, and the serial write order is exact), the
+    //     pickupDelay/PD_DIRTY writes (isMergableFast reads pd), setPos/
+    //     MOVED (probeBox + the positional drain), the MERGE scan (the
+    //     flushUpTo positional interleave + the JNI index + the live
+    //     stacks), the inactive arm (pd + the despawn event), the
+    //     DESPAWN/VOID/LAND event arms, the drainCursor release.
+    //   The counters ride per-worker accumulators merged at the join
+    //   (the b93 accumulator shape); the shared-bump silence rides
+    //   RV_CNT_MODE (the b92 phase-2 license).
+    //   A worker throw or a slice-count mismatch = iaErrs → /BAD — the
+    //   fork FATALs honestly (a skipped arm would be a silent missed
+    //   write; the b93 worker-throw precedent).
+    //   Kill switch CE_IAPPLY unset/0 = the exact pre-b103 shape (ia=
+    //   0/0/0/0/off); the shipped default stays OFF until the verdict
+    //   (the b91/b95/b96 consultable opt-in precedent).
+    public static final boolean CE_IAPPLY =
+            "1".equals(System.getenv("CE_IAPPLY"));
+    static long iaPlanned = 0, iaSerial = 0, iaBursts = 0, iaErrs = 0;
+    private static long[][] IA_ACC;   // per worker: the merged arm counters
+    private static int[][] IA_WVB;    // per worker: the deferred wvBelt appends (id<<1|clr)
+    private static int[] IA_WVN;      // per worker: this fork's belt-append count
+    // the fork args (the tick thread writes them BEFORE RV_BURST=3; the
+    // workers read them after the park edge — the unpark/park pair is
+    // the happens-before edge, the b93 arg-carry shape).
+    private static volatile int IA_N, IA_FN, IA_EPOCH, IA_REV, IA_WID;
+    private static volatile boolean IA_QSA;
+    private static volatile int[] IA_OUTI;
+    private static volatile double[] IA_OUTD;
 
     // ==================================================================
     // b96 A3-α (doc 69 §2 A3-α): THE REGION CENSUS — behavior-neutral,
