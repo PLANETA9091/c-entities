@@ -2895,12 +2895,28 @@ public final class CeHooks {
                         return out;
                     }
                     // fast refused (notReady/regrow/desync) — mirror is the
-                    // safe answer; no EMA record (this cost is anomaly, not
-                    // the mirror's steady-state price). The latch dies too:
-                    // routing must not stick to a refusing path.
+                    // safe answer. THE B99 VERDICT'S GAP FIX (the tail
+                    // micro-rung): the refused fast query PRICES the mirror
+                    // (mirrorMaybeTimed) — the bare mirror left MIRR_N at 0
+                    // on the bootstrap-stuck cells (the b99 consult: gate=
+                    // w0b15 f11339us3/m0us0 — MIRR_N=0 forever: every
+                    // refused query paid the native scan ~330us + the
+                    // refuse + the vanilla body ~2ms = the double body, and
+                    // 1010 refusals × 27.7k candidates = 335ms of scan
+                    // waste per flight). The serve's refusals are
+                    // RECURRENT traffic, not anomalies — the old "no EMA
+                    // record (this cost is anomaly)" reasoning priced the
+                    // assumption, not the workload; with the serve's
+                    // refusal rate invariant (42% served / 58% refused
+                    // across b95+b99), the timed mirror is the honest
+                    // steady-state price and the bootstrap COMPLETES (the
+                    // b98 freeze can harden the cell at its own known
+                    // thresholds FAST_N>=16 && MIRR_N>=64). The latch stays
+                    // dead (FAST_LATCH[gi]=0 — the routing must not stick
+                    // to a refusing path; unchanged).
                     FAST_LATCH[gi] = 0;
                     queriesMirror++;
-                    return mirror(level, source, box, predicate);
+                    return mirrorMaybeTimed(level, source, box, predicate, gi);
                 }
                 queriesMirror++;
                 return mirrorMaybeTimed(level, source, box, predicate, gi);
