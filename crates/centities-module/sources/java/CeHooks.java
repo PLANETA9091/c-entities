@@ -23451,14 +23451,26 @@ public final class CeHooks {
     // (ServerCommonPacketListenerImpl.player via the RefField
     // superclass walk) fail → the armed shape degrades to route 1
     // wholesale (inert-by-content — the b107 convention) and the belt
-    // names it /hfail.
+    // names it /hfail. THE B108 VERDICT (addendum 149): the mechanism is
+    // EXACT and flight-proven (parity 12/12 GREEN on the ARMED shape,
+    // the 1:1 invariant exact all flight, hfail never fired), but the
+    // win is BELOW the ±4-6 instrument resolution on the goal workload:
+    // the route-0 cohort DOES NOT EXIST on mixed-200k (the ±128 cluster
+    // sits inside the bot's view distance — every chunk carries the
+    // player, every in-range row needs the probe, every out-of-bound
+    // row is entity-ticking → route 2), the route-2 cohort (~754/tick)
+    // prices −0.3-0.5 ms, the route-1 cohort (~2027/tick) owns the
+    // family's real work. THE SHIPPED DEFAULT IS OFF (CE_TLANE=1 = the
+    // consultable opt-in, the b85/b107 convention). The lesson pin: the
+    // family's 9.2% lives in the route-1 rows' REAL work — the b109
+    // rung (the probe+send payload lanes) targets it.
     // Belt: tc=fast/tick/send/err + ok/hfail/arm/BAD. The 1:1
     // invariant: fast+tick+send == rvApplied (every APPLY row consumes
     // exactly one route) — a mismatch = the plumbing drift = the FATAL
     // class.
     // ==================================================================
     public static final boolean CE_TLANE =
-            !"0".equals(System.getenv("CE_TLANE"));
+            "1".equals(System.getenv("CE_TLANE"));
     private static Object[] TC_MEMO_CHUNK;   // per worker: the players-list memo key (the L59a license, per-worker — no static race)
     private static boolean[] TC_MEMO_NUL;    // per worker: the memo's null-list verdict (the clearPlayers route)
     private static Object[] TC_MEMO_REF;     // per worker: the memoized ReferenceList (null = the null-list)
