@@ -1,106 +1,106 @@
 # JVM hotspots (JFR ExecutionSample)
 
-Samples: 114468
+Samples: 96279
 
 ## Top 60 by self-time (leaf frames)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 35.69% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 2 | 3.64% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 3 | 2.95% | `java.util.HashMap.getNode(Object) line: 586` |
-| 4 | 2.73% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
-| 5 | 2.55% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
-| 6 | 2.49% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
-| 7 | 1.54% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
-| 8 | 1.40% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.flushStep() line: 70` |
-| 9 | 1.38% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1286` |
-| 10 | 1.37% | `net.minecraft.network.syncher.SynchedEntityData.getItem(EntityDataAccessor) line: 49` |
-| 11 | 1.26% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
-| 12 | 0.92% | `net.minecraft.world.entity.Entity.setOldPos(Vec3) line: 2409` |
-| 13 | 0.79% | `net.minecraft.world.entity.Entity.moonrise$getTrackedEntity() line: 542` |
-| 14 | 0.77% | `it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get(Object) line: 323` |
-| 15 | 0.70% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 544` |
-| 16 | 0.69% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks() line: 1420` |
-| 17 | 0.64% | `net.minecraft.world.entity.Entity.setDeltaMovement(Vec3) line: 5079` |
-| 18 | 0.60% | `java.util.EnumMap.get(Object) line: 248` |
-| 19 | 0.56% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
-| 20 | 0.54% | `net.minecraft.world.entity.EntityFluidInteraction.update(Entity, boolean) line: 39` |
-| 21 | 0.52% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
-| 22 | 0.51% | `net.minecraft.world.entity.LivingEntity.tickEffects() line: 947` |
-| 23 | 0.49% | `net.minecraft.world.level.NaturalSpawner.createState(int, ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean) line: 87` |
-| 24 | 0.49% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
-| 25 | 0.48% | `it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap$ValuesCollection.forEach(Consumer) line: 698` |
-| 26 | 0.47% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 162` |
-| 27 | 0.47% | `net.minecraft.world.entity.Entity.setSharedFlag(int, boolean) line: 3874` |
-| 28 | 0.46% | `net.minecraft.world.level.chunk.LevelChunkSection.hasFluid() line: 177` |
-| 29 | 0.43% | `net.minecraft.world.entity.LivingEntity.refreshDirtyAttributes() line: 1332` |
-| 30 | 0.41% | `net.minecraft.server.level.ServerChunkCache.getChunk(int, int, ChunkStatus, boolean) line: 312` |
-| 31 | 0.40% | `it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap$ValuesCollection.forEach(Consumer) line: 697` |
-| 32 | 0.40% | `java.util.function.Predicate.lambda$and$0(Predicate, Object) line: 69` |
-| 33 | 0.40% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
-| 34 | 0.39% | `net.minecraft.world.phys.Vec3.add(double, double, double) line: 123` |
-| 35 | 0.37% | `net.minecraft.world.phys.Vec3.distanceToSqr(Vec3) line: 138` |
-| 36 | 0.36% | `java.util.Collections$UnmodifiableCollection$1.<init>(Collections$UnmodifiableCollection) line: 1077` |
-| 37 | 0.35% | `java.util.Arrays.fill(Object[], int, int, Object) line: 3450` |
-| 38 | 0.31% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1296` |
-| 39 | 0.31% | `net.minecraft.world.entity.Mob.isPersistenceRequired() line: 1308` |
-| 40 | 0.30% | `java.lang.invoke.VarHandleReferences$FieldInstanceReadOnly.getVolatile(VarHandle, Object) line: 99` |
-| 41 | 0.29% | `net.minecraft.world.entity.Entity.getOnPos(float) line: 1575` |
-| 42 | 0.29% | `net.minecraft.core.Vec3i.getY() line: 67` |
-| 43 | 0.27% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 546` |
-| 44 | 0.27% | `it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet$SetIterator.next() line: 989` |
-| 45 | 0.27% | `java.util.Arrays.copyOf(Object[], int) line: 3478` |
-| 46 | 0.27% | `net.minecraft.core.component.DataComponentPatch.getFromPatchAndPrototype(Reference2ObjectMap, DataComponentGetter, DataComponentType) line: 167` |
-| 47 | 0.27% | `net.minecraft.world.level.chunk.ChunkAccess.getSectionIndexFromSectionY(int) line: 535` |
-| 48 | 0.25% | `net.minecraft.world.entity.LivingEntity.getHealth() line: 1395` |
-| 49 | 0.24% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.flushStep() line: 77` |
-| 50 | 0.23% | `it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get(Object) line: 324` |
-| 51 | 0.23% | `net.minecraft.world.entity.item.ItemEntity.getItem() line: 513` |
-| 52 | 0.22% | `java.util.concurrent.atomic.AtomicInteger.set(int) line: 101` |
-| 53 | 0.22% | `it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap.get(Object) line: 323` |
-| 54 | 0.21% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks() line: 1424` |
-| 55 | 0.21% | `net.minecraft.world.entity.ConversionTracker.setConverting(boolean) line: 89` |
-| 56 | 0.21% | `net.minecraft.world.entity.Entity.baseTick() line: 914` |
-| 57 | 0.20% | `ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(BlockPos) line: 15` |
-| 58 | 0.20% | `net.minecraft.world.entity.Entity.commonTick() line: 877` |
-| 59 | 0.20% | `net.minecraft.world.entity.item.ItemEntity.tick() line: 150` |
-| 60 | 0.19% | `net.minecraft.core.Vec3i.getX() line: 63` |
+| 1 | 27.66% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 2 | 5.60% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
+| 3 | 3.11% | `java.util.HashMap.getNode(Object) line: 586` |
+| 4 | 2.84% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
+| 5 | 2.64% | `net.minecraft.world.entity.Entity.setTicksFrozen(int) line: 3913` |
+| 6 | 2.54% | `net.minecraft.network.syncher.SynchedEntityData$DataItem.getValue() line: 216` |
+| 7 | 2.45% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer) line: 39` |
+| 8 | 1.63% | `net.minecraft.server.level.ChunkMap$TrackedEntity.moonrise$tick(NearbyPlayers$TrackedChunk) line: 1286` |
+| 9 | 1.54% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 543` |
+| 10 | 1.41% | `net.minecraft.network.syncher.SynchedEntityData.getItem(EntityDataAccessor) line: 49` |
+| 11 | 1.15% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 551` |
+| 12 | 1.09% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.flushStep() line: 70` |
+| 13 | 0.99% | `net.minecraft.world.entity.Entity.setOldPos(Vec3) line: 2409` |
+| 14 | 0.91% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks() line: 1420` |
+| 15 | 0.89% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 544` |
+| 16 | 0.82% | `net.minecraft.world.entity.Entity.moonrise$getTrackedEntity() line: 542` |
+| 17 | 0.75% | `java.util.EnumMap.get(Object) line: 248` |
+| 18 | 0.75% | `it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap$ValuesCollection.forEach(Consumer) line: 698` |
+| 19 | 0.73% | `net.minecraft.world.entity.Entity.setSharedFlag(int, boolean) line: 3874` |
+| 20 | 0.71% | `net.minecraft.world.level.NaturalSpawner.createState(int, ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean) line: 87` |
+| 21 | 0.71% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 162` |
+| 22 | 0.69% | `net.minecraft.world.entity.EntityFluidInteraction.update(Entity, boolean) line: 39` |
+| 23 | 0.53% | `net.minecraft.world.entity.Entity.setDeltaMovement(Vec3) line: 5079` |
+| 24 | 0.52% | `net.minecraft.world.entity.LivingEntity.tickEffects() line: 947` |
+| 25 | 0.49% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
+| 26 | 0.48% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
+| 27 | 0.46% | `net.minecraft.world.entity.LivingEntity.refreshDirtyAttributes() line: 1332` |
+| 28 | 0.43% | `net.minecraft.world.phys.Vec3.distanceToSqr(Vec3) line: 138` |
+| 29 | 0.42% | `net.minecraft.world.phys.Vec3.add(double, double, double) line: 123` |
+| 30 | 0.42% | `java.util.Arrays.copyOf(Object[], int) line: 3478` |
+| 31 | 0.42% | `net.minecraft.world.entity.ai.attributes.AttributeMap.getInstance(Holder) line: 46` |
+| 32 | 0.41% | `java.util.function.Predicate.lambda$and$0(Predicate, Object) line: 69` |
+| 33 | 0.39% | `it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get(Object) line: 323` |
+| 34 | 0.38% | `java.lang.invoke.VarHandleReferences$FieldInstanceReadOnly.getVolatile(VarHandle, Object) line: 99` |
+| 35 | 0.36% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.flushStep() line: 77` |
+| 36 | 0.35% | `java.util.Arrays.fill(Object[], int, int, Object) line: 3450` |
+| 37 | 0.33% | `net.minecraft.server.level.ServerChunkCache.getChunk(int, int, ChunkStatus, boolean) line: 312` |
+| 38 | 0.32% | `net.minecraft.world.entity.ai.goal.GoalSelector.tick() line: 88` |
+| 39 | 0.29% | `net.minecraft.server.level.ServerLevel.moonrise$midTickTasks() line: 357` |
+| 40 | 0.29% | `net.minecraft.core.component.DataComponentPatch.getFromPatchAndPrototype(Reference2ObjectMap, DataComponentGetter, DataComponentType) line: 167` |
+| 41 | 0.29% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 546` |
+| 42 | 0.28% | `net.minecraft.world.entity.Mob.isPersistenceRequired() line: 1308` |
+| 43 | 0.28% | `net.minecraft.world.level.chunk.LevelChunkSection.hasFluid() line: 177` |
+| 44 | 0.27% | `net.minecraft.world.item.enchantment.Enchantment.entityContext(ServerLevel, int, Entity, Vec3) line: 509` |
+| 45 | 0.27% | `net.minecraft.world.entity.LivingEntity.getHealth() line: 1395` |
+| 46 | 0.26% | `net.minecraft.core.Vec3i.getY() line: 67` |
+| 47 | 0.25% | `net.minecraft.world.entity.Entity.getOnPos(float) line: 1575` |
+| 48 | 0.25% | `net.minecraft.world.entity.LivingEntity.collectEquipmentChanges(Map) line: 3597` |
+| 49 | 0.25% | `java.lang.invoke.VarHandleReferences$Array.getAcquire(VarHandle, Object, int) line: 637` |
+| 50 | 0.23% | `net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayer(ServerPlayer) line: 1430` |
+| 51 | 0.23% | `it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet$SetIterator.next() line: 989` |
+| 52 | 0.22% | `net.minecraft.world.entity.LivingEntity.updateDirtyEffects() line: 996` |
+| 53 | 0.22% | `net.minecraft.core.Vec3i.getX() line: 63` |
+| 54 | 0.22% | `net.minecraft.server.level.ServerChunkCache.pollTask() line: 449` |
+| 55 | 0.21% | `ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.processTicketUpdates() line: 1485` |
+| 56 | 0.21% | `java.util.Collections$UnmodifiableCollection$1.<init>(Collections$UnmodifiableCollection) line: 1077` |
+| 57 | 0.21% | `net.minecraft.world.item.ItemStack.isEmpty() line: 335` |
+| 58 | 0.21% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 156` |
+| 59 | 0.20% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 122` |
+| 60 | 0.19% | `net.minecraft.world.entity.item.ItemEntity.getItem() line: 513` |
 
 ## Top 30 callers of hot leaves
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 35.69% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
-| 2 | 4.98% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 546` |
-| 3 | 3.91% | `net.minecraft.network.syncher.SynchedEntityData.get(EntityDataAccessor) line: 53` |
-| 4 | 2.99% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Entity, AABB, List, Predicate) line: 327` |
-| 5 | 2.90% | `java.util.HashMap.containsKey(Object) line: 603` |
-| 6 | 2.73% | `net.minecraft.server.level.ServerLevel.tick(BooleanSupplier) line: 896` |
-| 7 | 2.49% | `net.minecraft.world.entity.LivingEntity.aiStep() line: 3804` |
-| 8 | 1.80% | `net.minecraft.server.level.ChunkMap.newTrackerTick() line: 1107` |
-| 9 | 1.76% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.applyAndClear(Entity) line: 54` |
-| 10 | 0.96% | `net.minecraft.world.entity.Entity.setOldPos() line: 2401` |
-| 11 | 0.93% | `net.minecraft.world.entity.EntityFluidInteraction.update(Entity, boolean) line: 39` |
-| 12 | 0.82% | `java.util.Map.computeIfAbsent(Object, Function) line: 1065` |
-| 13 | 0.82% | `net.minecraft.server.level.ChunkMap.newTrackerTick() line: 1110` |
-| 14 | 0.79% | `net.minecraft.server.level.ChunkMap.newTrackerTick() line: 1103` |
-| 15 | 0.59% | `net.minecraft.world.entity.LivingEntity.aiStep() line: 3793` |
-| 16 | 0.57% | `net.minecraft.world.entity.Entity.updateFluidInteraction() line: 2218` |
-| 17 | 0.52% | `net.minecraft.server.level.ServerChunkCache.tickChunks(ProfilerFiller) line: 567` |
-| 18 | 0.52% | `net.minecraft.world.entity.LivingEntity.baseTick() line: 532` |
-| 19 | 0.49% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup.getEntities(Class, Entity, AABB, List, Predicate) line: 722` |
-| 20 | 0.49% | `net.minecraft.world.entity.Entity.applyGravity() line: 2091` |
-| 21 | 0.47% | `net.minecraft.world.entity.Entity.setSharedFlagOnFire(boolean) line: 970` |
-| 22 | 0.46% | `net.minecraft.world.entity.EntityFluidInteraction.hasFluidAndLoaded(Level, int, int, int, int, int, int) line: 135` |
-| 23 | 0.43% | `net.minecraft.world.entity.LivingEntity.tick() line: 3492` |
-| 24 | 0.41% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks(List) line: 1476` |
-| 25 | 0.41% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 550` |
-| 26 | 0.39% | `net.minecraft.world.level.Level.getChunk(int, int, ChunkStatus, boolean) line: 1040` |
-| 27 | 0.39% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 200` |
-| 28 | 0.37% | `it.unimi.dsi.fastutil.objects.ObjectArrayList.clear() line: 431` |
-| 29 | 0.36% | `java.util.Collections$UnmodifiableCollection.iterator() line: 1076` |
-| 30 | 0.36% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Class, Entity, AABB, List, Predicate) line: 381` |
+| 1 | 27.66% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
+| 2 | 8.27% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 546` |
+| 3 | 4.06% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices.getEntities(Entity, AABB, List, Predicate) line: 327` |
+| 4 | 3.94% | `net.minecraft.network.syncher.SynchedEntityData.get(EntityDataAccessor) line: 53` |
+| 5 | 3.01% | `java.util.HashMap.containsKey(Object) line: 603` |
+| 6 | 2.64% | `net.minecraft.world.entity.LivingEntity.aiStep() line: 3804` |
+| 7 | 2.45% | `net.minecraft.server.level.ServerLevel.tick(BooleanSupplier) line: 896` |
+| 8 | 1.92% | `net.minecraft.server.level.ChunkMap.newTrackerTick() line: 1107` |
+| 9 | 1.58% | `net.minecraft.world.entity.InsideBlockEffectApplier$StepBasedCollector.applyAndClear(Entity) line: 54` |
+| 10 | 1.42% | `net.minecraft.server.level.ChunkMap.newTrackerTick() line: 1110` |
+| 11 | 1.10% | `net.minecraft.world.entity.EntityFluidInteraction.update(Entity, boolean) line: 39` |
+| 12 | 1.05% | `net.minecraft.world.entity.Entity.setOldPos() line: 2401` |
+| 13 | 0.82% | `net.minecraft.server.level.ChunkMap.newTrackerTick() line: 1103` |
+| 14 | 0.74% | `net.minecraft.server.level.ServerChunkCache.tickChunks(ProfilerFiller) line: 567` |
+| 15 | 0.74% | `net.minecraft.world.entity.Entity.updateFluidInteraction() line: 2218` |
+| 16 | 0.70% | `net.minecraft.world.entity.Entity.setSharedFlagOnFire(boolean) line: 970` |
+| 17 | 0.69% | `net.minecraft.world.entity.LivingEntity.aiStep() line: 3793` |
+| 18 | 0.54% | `net.minecraft.world.entity.Entity.applyEffectsFromBlocks(List) line: 1476` |
+| 19 | 0.53% | `net.minecraft.world.entity.LivingEntity.baseTick() line: 532` |
+| 20 | 0.49% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup.getEntities(Class, Entity, AABB, List, Predicate) line: 722` |
+| 21 | 0.46% | `net.minecraft.world.entity.LivingEntity.tick() line: 3492` |
+| 22 | 0.44% | `net.minecraft.server.level.ServerEntity.sendChanges() line: 200` |
+| 23 | 0.41% | `net.minecraft.world.entity.LivingEntity.getAttribute(Holder) line: 2818` |
+| 24 | 0.41% | `ca.spottedleaf.moonrise.patches.chunk_system.level.entity.ChunkEntitySlices$EntityCollectionBySection.getEntities(Entity, AABB, List, Predicate) line: 550` |
+| 25 | 0.41% | `java.util.ArrayList.toArray() line: 370` |
+| 26 | 0.41% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.get(long) line: 264` |
+| 27 | 0.38% | `it.unimi.dsi.fastutil.objects.ObjectArrayList.clear() line: 431` |
+| 28 | 0.37% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable$TableEntry.getValueVolatile() line: 1812` |
+| 29 | 0.37% | `net.minecraft.world.item.enchantment.EnchantmentHelper.runIterationOnEquipment(LivingEntity, EnchantmentHelper$EnchantmentInSlotVisitor) line: 160` |
+| 30 | 0.35% | `net.minecraft.world.entity.Entity.setDeltaMovement(double, double, double) line: 5092` |
 
 GC pauses: 0, total 0 ms
 
