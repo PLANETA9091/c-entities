@@ -449,3 +449,101 @@ default = pre-b111 форма, собственный эффект ~−2.5-3 м�
 4. send-lanes A (sendChanges 5.15% минус probeSitMutate — 1-1.5 мс).
 5. intersects other-ведро (deep, ~5% окна) → хвост T1-T4.
 Планка: untaxed дневной бэнд p50 ~74-101 → 50.
+
+## 1g. b114 СЕССИЯ: ITEMFLUSH NATIVE APPLIER — ГЕЙТ PASS, РАЦИО ЭРА-БЕСТ, PARITY GREEN, SHIPPED DEFAULT ARMED (2026-12-21, дерево 46fe7555, полный стек эпохи qSweep+wvList+tbBatch+qmap+sepoch+spmemo+standReg+smirror+r6core+wfork+wlanes+rfreeze+tlanes=true + niapply=true, ttServe=false/vcfReuse=false консервация)
+
+### (1) РАНГ (очередь-160 пункт 1, doc 70 §3, свежая ценза §1e)
+
+itemFlush 19.52% окна: bucket self 33.6% + getBoolean 12.5% + putObject/putInt — потолок ~5-8 мс
+untaxed. Форма: loop-B СТАТИЧЕСКИЕ arms уходят с тик-потока ВНУТРИ вызова nativeItemTick — Rust-сторона
+проходит компакт-список на rayon-пуле (паттерн воркеров b32 quiet-sweep: per-worker attached env,
+дизъюнктные строки, join ДО loop B merge-сканов) и пишет через JNI: delta (свежий Vec3 NewObjectA на
+worker-TLAB — аллок-ранг (a) уходит с серверного потока вместе с arm; non-finite = ванильный скип
+реплицирован; DELTA_SAME считает dsame; REST_GEN-строки → work-список — setDeltaMovement fallback
+с probeDelta/rest семантикой остаётся серийным), AP-FD зеркало (B31 bit-26 fd-same skip, NaN
+first-apply GetDoubleField defer, штамп ТОЛЬКО на реальной записи), AP-GROUND зеркало (byte-зеркало,
+first-apply defer, нетто-штамп want?2:1 — точный фолд двух серийных сторoв), HAS_IMPULSE needsSync.
+ПОРЯДОК-ЧУВСТВИТЕЛЬНЫЙ КЛАСС СЕРИЙНЫМ (лицензия b103 + анализ pd-порядка чтения): счётчики
+(tickCount/totalEntityAge/age), таблицы вердиктов + тихие штампы, PICKUPDELAY/PD_DIRTY (абсорб
+мержа pickupDelay = Math.max(this, other) + isMergableFast читают ЖИВОЕ поле кандидата —
+ванильный mid-loop вид подаёт pd_pre непройденных строк; апфоронт-нативная запись pd подала бы
+pd_post и сдвинула max выжившего на один шаг декейа), setPos/MOVED (probeBox + позиционный
+дрейн), MERGE-скан, неактивный arm, DESPAWN/VOID/LAND события, i0-c tracker-quiet expansion.
+Два emission-списка (NIA_WORK, компакт-порядок): WORK-строки (серийные arms: pd/setPos/merge/
+despawn/void/land/inactive + i0-c) + I0C-строки (узкий tracker-quiet проход: резолюция + ВЕРБАТИМ
+i0-c блок). Инвариант seen==cn = FATAL-класс. JNI-дисциплина: P2 критические секции — ЧИСТЫЕ
+массивные операции (GetPrimitiveArrayCritical на rm_bit/rest_gen/ap_fd/ap_ground, БЕЗ JNI-вызовов
+внутри), P4 JNI-записи после релиза (GetObjectArrayElement + NewObjectA + Set*Field +
+DeleteLocalRef, exception-гейты на каждое действие), P5 короткий чистый re-pin отложенных штампов.
+rc=-2 = честный деград (результаты ядра валидны, Java гоняет ТОЧНЫЕ pre-b114 серийные arms —
+прецедент qs quietPass fallback) с поясом err. Kill CE_NIAPLY=0 = точная pre-b114 форма.
+Взаимоисключение с b103-шардом (CE_IAPPLY — гейт армировки). JNI-WIRE GUARD вырос дескриптором
+в одном коммите (урок b87 wire-gap): Object[] erasures + массивы зеркал + out/work списки + flags +
+три Class-пина. Слот astamp РЕЦИКЛЕН → niapply (четвёртый прецедент b110-fix; astamp закрыт
+двугейтовым вердиктом b113, токен CE_ASTAMP=0 пассивен как ct=/tpar=).
+
+### (2) ЛЕТОПИСЬ: ПЕРВЫЙ ПОЛЁТ УБИТ ПАРИТИ (корень найден и починен), maven-429 флейк
+
+Полёт-1 parity (50876004704, 061148e7, CE_NIAPLY=1): **FAIL — 44648 дрейфованных vx/vz на
+items/mixed/spread при НУЛЕВЫХ дельтах позиций** (пыль ~1e-16..1e-31 в сэмпле, worst vy 0.12 /
+vx 3.3e-4 — реальная физика). Полёт-1 ab-paired убит maven-429 (инфра-флейк, класс 50805558886).
+КОРЕНЬ (parity-dumps артефакт 17471104075): P4-действия резолвили рефы по ПОЗИЦИИ КОМПАКТ-СПИСКА
+jx вместо БАТЧ-ИНДЕКСА i = list[jx] — компакт-список пропускает TAIL_NONE-строки, маппинг съезжает
+под любую отдыхающую популяцию — дельты/impulse/first-apply писались НЕ ТЕМ сущностям; отравленные
+поля кормили ингест следующего диспатча → стор разошёлся → пыль скоростей отдыхающей когорты.
+Фикс (46fe7555): кортежи действий несут (batch_i, fast_lane, is_fast) — row_ref! берёт
+IB_ITEM[batch_i] / FAST_ROW_REFS[fast_lane] вербатим. Второй баг охоты: неактивный бит читался
+f & 0x08 — НЕ ТОТ БИТ (IF_-неймспейс: INACTIVE=1 NATIVE=2 RESYNC=4 FORCE_VANILLA=16) —
+неактивные строки уходили в активный путь (на бенче доброкачественно: их статические arms
+no-op на delta-same/fd-same/ground-same) — теперь f & 0x01 вербатим.
+
+### (3) ПОЛЁТЫ НА ФИКСЕ (46fe7555): parity 12/12 GREEN + module 32/32 + e2e GREEN + ГЕЙТ PASS
+
+Parity (run 50881701039, CE_NIAPLY=1): **PARITY-A-B-GATE: PASS — 12/12 бит-идентично** (mobs/
+items/mixed/spread legs, x/y/z/yaw/pitch/vx/vy/vz/hp worst 0.0 на всех тегах).
+Module (50881620895) SUCCESS 32/32, e2e (50881620945) SUCCESS.
+
+Консульт ab-paired (run 50881705163, job 157040084797, mixed-200k, niapply=true):
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [882.4]                [106.0]                  882.37   106.04  0.120  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+Распределения ног (baseline.json, 300-тиковое окно):
+
+```
+abp-r1-mixed-200k-off | mean 882.37 p50 872.07 p90 1013.16 p95 1107.05 p99 1192.98 max 1220.40
+abp-r1-mixed-200k-on  | mean 106.04 p50  93.34 p90  142.69 p95  187.60 p99  334.72 max  337.57
+```
+
+Пояс ON (hooks@800, хвост полёта): **nia=4,354,632/18,793,775/23,148,407/949,866/143,443/0/ok**
+(work/i0c/delta/fd/gd/rest) — машина ЖИВА: 23.15M дельта-записей + 18.79M i0c-строк + 4.35M
+work-строк ушли с тик-потока, ноль ошибок, инвариант seen==cn держался каждый тик;
+**ds=0/23,148,407 — ценза DELTA_SAME слилась с нативной долей ТОЧНО** (dwrite = niaDelta 1:1);
+desync=0, active=true, ts=0/0/off (b113-(A) консервация пассивна), vc=0/3.75M (свежие allocs
+только тихого хвоста — ранг (a) ушёл в worker-TLAB), qm/wf/wl/r6/tc/spf/sr/sm всё зелёное.
+
+### (4) ВЕРДИКТ: **KEPT — SHIPPED DEFAULT ARMED** (прецедент b112: гейт PASS + машина поясом + parity green)
+
+Рацио **0.120 = ЭРА-БЕСТ** (бэнд консалтов эры 0.126-0.141, дневной класс 0.134-0.169, прежний
+бест b92-p2 0.126 / b112-тихое 0.125 — 0.120 бьёт оба). ON p50 **93.34 = лучший ON-медиан эры**
+(бывший 100.73/103.01/98.51). Парное чтение против пропорции (наклон 0.0792): b112-тихая
+пропорция при off 882.37 ≈ 106.7 → читаем 106.04 ≈ **−0.7 (шумовой класс)** — честная оговорка:
+собственный эффект ранга (ценза ~2.5-4 мс untaxed) НЕ читается сольно на этой ноге; читают
+рацио-бест + p50-бест + живая машина пояса. Консервируемые направления: niapply=false =
+CE_NIAPLY=0 = точная pre-b114 форма (обе стороны консультируемы). Sentinel-свидетель (pd
+32767-crossing когорта — структурно пусто) не печатается в поясе (niaSent в памяти) — порядок
+pd накрыт parity-green бит-идентично на золоте. Хвост: p95 187.60 / p99 334.72 — спайк-класс
+(join-семья) без изменений — T1-T4.
+
+### ОЧЕРЕДЬ-161 (по свежим числам)
+
+1. **b115 putInt-ДИЕТА** (SIT_TICKS RMW ~1.4 мс — нативная партия TB-батча, форма i0-a2c
+   dispFast; ценза: drain-newTracker Unsafe.putInt 33.2% ведра).
+2. **NM_RES-зеркало** nativeMobBoundary (b85-класс, ~1.2 мс — itemFlush getBoolean 12.5% ведра).
+3. **send-lanes A** (sendChanges 5.15% минус probeSitMutate — 1-1.5 мс).
+4. **intersects other-ведро** (deep, ~5% окна) → **хвост T1-T4** (p95 187.6 / p99 334.7 → ≤50).
+Планка: untaxed p50 93.34 → 50 (20 TPS).

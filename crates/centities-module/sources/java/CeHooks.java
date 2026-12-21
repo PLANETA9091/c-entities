@@ -23880,8 +23880,14 @@ public final class CeHooks {
     // (CE_IAPPLY wins the conflict check at the arm gate — the honest
     // consult discipline: the two forms never combine).
     // ==================================================================
+    // THE b114 VERDICT FLIP (the b112 precedent: the gate PASS era-best
+    // ratio 0.120 + the belt machine proven 23.15M delta writes off-thread
+    // + the parity 12/12 GREEN armed): the shipped jar default ARMS the
+    // applier — the var UNSET = armed; CE_NIAPLY=0 restores the exact
+    // pre-b114 serial shape (the kill switch, both directions
+    // consultable via the niapply input).
     public static final boolean CE_NIAPLY =
-            "1".equals(System.getenv("CE_NIAPLY"));
+            !"0".equals(System.getenv("CE_NIAPLY"));
     // the JNI-crossing threshold: batches below ride the serial arms (the
     // pool dispatch + the fold would eat the win on a handful of rows).
     private static final int NIA_MIN = 256;
