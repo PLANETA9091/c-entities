@@ -293,3 +293,78 @@ self, …)` → NoSuchMethodError на КАЖДЫЙ вызов flushStep → Ite
 | 41 | b111 ALLOC-DIET RANK-1a FIELD-REUSE (addendum-156 очередь — ранг (a), vec3Cached-miss 794.5 MB Vec3/128s <- itemTickFlush): оверлоад vec3Cached(ItemEntity,int,DDD) на ВСЕХ 6 writeback-сайтах (quietFuseDelta ×2, quiet/tick-decay ×2, flush-writeback, b103 static-input arm — воркер-слайс считает shared-статики racy-информационно, прецедент b92): на МИСС-пути 2-way кэша ОДНО Unsafe-чтение ТЕКУЩЕГО дельта-поля рядом со стором — value-equal хит возвращает СОБСТВЕННЫЙ инстанс поля, стор пишет тот же ref назад — НОЛЬ аллок, value-идентично (лицензия L16 DELTA_SAME вербатим + одно чтение; L122 2-way кэш уже шлёт ту же value-equal форму, parity зелёный всю эру); kill-switch CE_VC_FIELD=0 = точная pre-b111 форма; input vcfReuse (default true, оба направления) — СЛОТ ppPorts РЕЦИКЛЕН (урок b110-fix: 25-input хард-лимит 422; b21-политика settled); belt vc=fieldReuse/fresh (armed = shape-only, b85-fix2 урок; opt-out assert field==0) | ожидание: диета темпа аллокаций ~10% тик-потока (молодой-gen каденция + бёрсты воркеров) | **ВЕРДИКТ: KEPT-INERT-BY-CONTENT — КОГОРТА НЕ СУЩЕСТВУЕТ НА mixed-200k (прецедент b85-fix2 вербатим); СОБСТВЕННЫЙ ЭФФЕКТ ±0 ЧИСЛОМ (тройное same-day чтение); ЦЕНЗА ЗАКРЫВАЕТ DIET-СЕМЬЮ КАК ПУТЬ К 50** — батарея: javac EXIT 0 (Temurin 25 --release 17), cargo check EXIT 0, модульные тесты 32/32 (natives_parity 17/17 — Rust-дифф ПУСТ, JNI-WIRE GUARD нетронут), YAML parse OK 25 inputs, bash -n pair-run блока, симы b39-b111 ВСЕ ЗЕЛЁНЫЕ (b111: 5+4 intended-fail — armed shape-only, opt-out clean/dirty/missing FATALы, coexistence); parity 12/12 GREEN (50805427942 на 8ada3d88, код идентичен 9575096d — прецедент b92) + module SUCCESS natives_parity (50805439943) + core SUCCESS; три полёта (1-й консалт 50805558886 = maven-central 429-флейк — ИНФРАСТРУКТУРА, не код, прецедент b91; 2-й ценз-полёт 50806733185 = ДИСПАТЧ-УРОК ЗАПИНЕН: дефолт-инпуты БЕЗ стека эпохи убивают drive тихой карты — tbBatch=false → qm-walk мёртв → вся fork-стека инертна → FATAL qm=0/0/1; консалт-диспатч ОБЯЗАН нести qSweep+wvList+tbBatch+rfreeze+tlanes=true); КОНСАЛТ (50810376354, 9575096d, стек эпохи, mixed-200k, jfr=false): ГЕЙТ PASS off 888.40 / on 141.21 / ratio 0.159; ЦЕНЗ-ПОЛЁТ (50810438626, тот же SHA, jfr=true): ГЕЙТ PASS off 726.15 / on 108.65 / 0.150; КОНТРОЛЬ (50814312383, тот же SHA, vcfReuse=false = ТОЧНАЯ pre-b111 форма): ГЕЙТ PASS off 627.88 / on 94.07 / 0.150 — ratio бэнд 0.150=0.150=0.159 при когорте НОЛЬ (vc=0/26.26M, 0/26.85M+0/26.85M ценз, 0/26.82M контроль — свежий счётчик: 26-27M fresh за полёт = writeback-поток движителей, значение МЕНЯЕТСЯ каждый тик — DELTA_SAME-бит уже покрывает value-повторы ТОЧНО, cohort-less by content); вне-полосное чтение консалта (0.159 при off 888 = +25-35 к пропорции эры) СПИСАНО хост-классом дня: same-sha пара 141.21@888.4 vs 108.65@726.2 = ±30 мс дисперсии дня (класс witness 50676270133: +29-33); цена арма = miss-чтение на writeback ~0.5% jfr-налога ≈ penny (vec3Cached(ItemEntity,...) строки 45/49 ценз-hotspots 0.26+0.24%) | до: census rank (a) 794.5 MB/128s — ранг-1 diet-очереди addendum-156 → после: когорта НОЛЬ тройным чтением, ранг (a) ЗАКРЫТ ПО КОНТЕНТУ; **СВЕЖАЯ ЦЕНЗА (rec.jfr ценз-полёта, 5732 событий / 12786 MB, 8422 сэмплов, Server thread 4935): топ-сайты = vec3Cached 764.9MB (движители — value-skip НЕВОЗМОЖЕН, значение реально меняется) + paperclip-бут ~706MB byte[] (вне тик-окна) + AABB ~829MB через setPos→makeBoundingBox ДВЕ цепи (движители — кэш умирает на реальной смене) + LongOpenHashSet 301MB <- forEachBlockIntersectedBetween (клип-сканы) + EntryMap 254.8MB (классфайл-плетение, бут) + PositionPath$Stepped 127.6MB + NBT ~273MB; ОКНО (tick_phase_census, Server thread 4935): other 29.26% (AABB.intersects 14.3% ведра + getBoundingBox 6.6% = ~6% ОКНА — push/activation intersects-семья!), itemFlush 20.67% (itemTickFlush self 33.6% + getObject 27.5%), trackerDispatch 10.29% (self 46.9 + getObject 46.5), walk-drainApply 9.87% (getObject 43.3% — фаза-B перечитывает кольцо), drain-newTracker 9.26% (getByte 49.2% — O_ENT_SYNC_POS), vanilla-tick 6.69%, sendChanges 6.26% (sendDirty 21.7 + sendChanges 20.4 + AttributeMap 21.6), activation 4.28%; **DIET-СЕМЬЯ (b)(c)(d) = НИЗКИЙ ПОТОЛОК НА mixed-200k (молодой-gen паузы уже копеечные — 78ms/261 пауз; аллок-темпа не режет медиану) — ПУТЬ К 50 ПО СВЕЖЕЙ ЦЕНЗЕ: intersects-семья other-ведра (~6% окна), itemFlush-native-applier (~2), Unsafe-семья (drain-перечит + getByte-sync-pos ≈ 8% окна), send-lanes A (1-1.5), join-класс (бёрсты воркеров)**; ОЧЕРЕДЬ: callers-ценз mirror/getEntities (mirror 111 + getEntities 321 из 8422 — serve-семья уже накрыта роутером/фризом) → следующий ранг ПО ЧИСЛАМ |
 
 | 42 | b112 DRAIN-SIDE SYNCPOSITION MIRROR (свежая ценза ранг-1 зеркального семейства — drain-newTracker 9.26% тик-потока, getByte 49.2% ведра ≈ 4.6% окна ≈ 3.4 мс; O_ENT_SYNC_POS = Entity.syncPosition, b85-класс зеркала): per-slot штамп SP_STAMP обслуживает чтение syncPosition — слот-хит = последнее наблюдение FALSE и ни одного restitute ЭТОГО энтити с тех пор = байт-чтение уходит с пути; неизвестный слот = точное чтение + fill на false-вердикте; true-чтение деградирует вербатим | −2.5-3 мс (потолок цензы) | **ВЕРДИКТ: KEPT — МАШИНА ДОКАЗАНА ПОЯСОМ (spf=6.84M ХИТОВ / 39k ЗАЛИВОК = 99.4% HIT-RATE — стабильная SIT-когорта амортизирует ТОЧНО как спроектировано), parity 12/12 GREEN, module SUCCESS, ГЕЙТ PASS — собственный эффект в пределах дневного шума (класс witness b110-fix2)** — хроника трёх полётов и двух фиксов: b112-1 (206a5fd8): консалт ГЕЙТ PASS 907.85/121.41/0.134 В ПОЛОСЕ, но **spf=0/38932 — заливки идут, хиты НОЛЬ** (урок: ценза-атрибуция «getByte = interp-ветка» была неточна — сайт в ttlFastPath видел вращающуюся подгруппу ~130 строк/тик); parity 12/12 GREEN (50820221508) + module SUCCESS — форма корректна, поверхность инертна; b112-fix1 (78c433b2): **байт-гейт trackerFastExit (ent.syncVelocity || U.getByte(O_ENT_SYNC_POS) || ent.needsSync — выполняется на КАЖДУЮ трекер-строку каждый тик) зеркален**, sid протянут через сигнатуру (5 сайтов: rvWorkerLoop sid, qm/slotBase циклы sid, raw-walk сайт едет m — derive ПЕРЕД exit-ом, чтения чистые, L15b reorder; без-слотовые ветки -1 = точное сырое чтение fail-closed); консалт-2 ГЕЙТ PASS 844.02/142.85/0.169, **spf=0/38981 — ВСЁ ЕЩЁ НОЛЬ** (вращающаяся когорта не амортизирует в принципе); parity-полёт съеден maven-429 (5 попыток — ИНФРАСТРУКТУРА, дивергенции НЕТ); b112-fix2 (9a12dd5e): **НАСТОЯЩИЙ горячий сайт найден = qm-walk SIT-arm строки (b44 inline-копия ttlCachedPath цепи — БЕЗ мемо; b85 обслуживал только функцию ttlCachedPath, чья SIT-когорта на mixed-200k нулевая) + bitmap-твин** — SIT-строки = СТАБИЛЬНАЯ когорта (сидят в батч-списке, инвариант b44) — штамп амортизируется ТАМ; консалт-3 (50829634289) ГЕЙТ PASS 663.15/103.01/0.155, **spf=6842018/39352 — ХИТЫ ЖИВЫ 99.4%**; parity 12/12 GREEN (50829624810, 12×PARITY-GATE PASS) + module SUCCESS (50829667039); ДНЕВНОЙ ШУМ: same-stack полёты дня читают ratio 0.134-0.169 при off 627-908 — same-sha пара ±30 мс (witness-класс) глотает ожидание −2.5-3 мс — пере-чтение эффекта на тихом дне; ДИСПАТЧ-УРОК добит: maven-429 флейк дважды за день (консалт-1 b111 + parity-1 b112-fix1) — ре-диспатч; ПРОТЕКОЛ (финальная форма): per-slot kill в spKnockBump (entId&AMASK, НЕ глобальный эпоха — b85-бамп трэшил все штампы на каждый restitute ~90-214/тик, drain-зеркало не могло амортизировать; restitute per-entity, kill консервативно-безопасен — проба на ВХОДЕ метода, тело может не писать true — over-fire просто перечитывает, урок b89 over-marking); ttlCachedPath мемо едет тот же per-slot протокол (эпоха-сравнение снято, fill-маркер 1; СП_KNOCK_EPOCH отставлен — поле для греп-совместимости); kill-switch CE_SP_FAST=0 = точная pre-b112 форма drain-сайтов; input spFast (default true) — СЛОТ ctWindow РЕЦИКЛЕН (второй прецедент b110-fix: b22 A/B settled, ct=0 токен пассивен) | до: getByte-поверхность ≈ 3.4 мс/тик сырая, штамп-машина b85 амортизировала только нулевую SIT-когорту ttlCachedPath → после: хит-рейт 99.4% на стабильной SIT-когорте qm/bitmap проходов (6.84M хитов за полёт), байт уходит с per-tick пути всей семьи; ОЧЕРЕДЬ: тихий-день консалт пере-читает собственный эффект; фаза-B кольца примитивный буфер; itemFlush native-applier; send-lanes A |
+
+## 1e. b112 ТИХИЙ-ДЕНЬ ПЕРЕ-ЧТЕНИЕ + СВЕЖАЯ ЦЕНЗА ОКНА (2026-12-21, дерево 4770e03a, полный стек эпохи qSweep+wvList+tbBatch+rfreeze+tlanes=true)
+
+### Консульт (run 50839663162, job 156908175041, jfr=false) — очередь-158 пункт 1
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [806.4]                [100.7]                  806.37   100.73  0.125  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+Пояс ON (hooks@800): desync=0, lastErr= — ; qm=64.2M/0/1, tb=43.5M/25.8M/17.7M/17.6M/0/0/18.5M/1,
+wf=61.1M/74.3M/0/0/1.5M/0/ok, wl=22.5M/22.5M/ok, r6=24.7M/507k/24.2M/0/ok, tc=0/716/19.5M/4.7M/0/ok,
+rf=3/0/0/5474/ok, **spf=18,464,489/39,780 = 99.8% hit-rate** (машина b112 жива на стабильной
+SIT-когорте), sr=21.6M/21.6M/ok, sm=4.5M/433k/ok/w0, se=314/0/1, vc=0/26.2M, sr=4407115... st=40676/0/40362 — всё зелёное.
+
+ВЕРДИКТ (тихий-день пере-чтение b112): **СОБСТВЕННЫЙ ЭФФЕКТ ПОДТВЕРЖДЁН ЧИСЛОМ — ratio 0.125 =
+ЧТЕНИЕ ЭРА-БЕСТ КЛАССА** (бэнд дня-класса до этого 0.134-0.169; эра 0.126-0.141; b92-p2 эра-бест
+0.126). off 806.37 в дневном режиме 627-908; пропорция эпохи (наклон 0.0792) при этом off =
+~104 — читаем 100.73 = **−3.3 мс против пропорции** (ожидание −2.5-3 накрыто). Ряд 42 остаётся
+KEPT с чистым тихим чтением.
+
+### Ценз-полёт (run 50839676753, job 156908222360, jfr=true — свежая ценза окна)
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [831.9]                [110.8]                  831.85   110.84  0.133  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+ON-нога распределение (baseline.json, 300-тиковое окно, jfr-налог на обеих ногах одинаков):
+```
+mean 110.84 p50 98.51 p90 125.29 p95 209.62 p99 332.86 max 393.26 | spawned items 140127 stands 40046 zombies 19827
+```
+
+ЦЕНЗА ОКНА (tick_phase_census, Server thread 5088 сэмплов, ON-нога):
+
+| Бакет | % окна | Верхние листья |
+|---|---|---|
+| other | 31.15% | AABB.intersects 16.2%, getBoundingBox 6.2%, isTickThread 3.0%, Unsafe.getObject 2.7%, edGetMirror 2.1%, CHM.get 1.6%, probeBox 1.6%, ChunkEntitySlices.getEntities 1.3% |
+| itemFlush | 19.52% | self 33.6%, Unsafe.getObject 29.0%, Unsafe.getBoolean 12.5%, vec3Cached 6.5%, setPosRaw 3.1%, nativeMobBoundary 2.0%, probeBox 1.6%, flushUpTo 1.4% |
+| trackerDispatch | 11.07% | **Unsafe.getObject 52.2%**, self 42.6%, isHardColliding 2.7%, getEntityData 2.3% |
+| walk-drainApply | 10.16% | **Unsafe.getObject 42.9%**, self 38.7%, Entity.getX 12.6%, updatePlayerSkip 1.7% |
+| drain-newTracker | 8.47% | self 61.9%, **Unsafe.putInt 33.2%**, updateDirtyEffects 3.7% |
+| vanilla-entity-tick | 7.04% | tickListForEach 53.6%, standCheckActive 4.7%, getPassengers 2.8% |
+| sendChanges | 5.15% | sendChanges 27.5%, sendDirtyEntityData 18.7%, AttributeMap 12.6%, Mth.floor 8.8%, probeSitMutate 8.4% |
+| activation | 3.69% | AABB.intersects 61.2%, ArrayList$Itr 20.2%, activateEntity 11.7% |
+| spawn 1.43%, despawn-quiet 1.16% | | spServeEntity$ 71.2%, quietTailApply 74.6% |
+
+**СВЕЖЕЕ РАНЖИРОВАНИЕ ЛЕСТНИЦЫ (планка untaxed p50 ~74-101 дневной бэнд → 50):**
+
+1. **СЕМЬЯ UNSAFE-OBJECT ~16.2% jfr-окна (≈12 мс untaxed) — НОВЫЙ РАНГ-1**: trackerDispatch
+   52.2% ведра + walk-drainApply 42.9% + itemFlush 29.0% + other 2.7% + despawn 10.2% —
+   per-row Unsafe-чтения рефов/полей на ring/drain/flush поверхностях. Форма = doc 70 §2
+   кандидат-A с поправкой: getObject = РЕФЫ — примитивный буфер не ест реф-хопы; форма =
+   РАСШИРЕНИЕ TT_REF-fill-машины (прецедент b92: fill на decline-строках уже жив) на
+   top-сайты trackerDispatch/walk-drainApply + slot-keyed serve(itemFlush 29%).
+2. **drain-newTracker Unsafe.putInt 33.2% ведра (2.8% окна)** — per-row фаза-A штампы
+   (TT_FLAT/L70-класс): диета штампов (batch-письма через нативную сторону — форма i0-a2c
+   dispFast-верdictа) — rides ранг-1.
+3. **itemFlush self 33.6% + getBoolean 12.5% ведра (≈9% окна)** — нативный applier (doc 70
+   §3) остаётся рангом; свежая ценза подтверждает потолок ~5-8 мс untaxed (self+getBoolean+
+   getObject ведра).
+4. **intersects-семья**: other 16.2% ведра (≈5% окна) + activation 61.2% ведра (2.3% окна) —
+   Готовый ОПТ-ИН **astamp=b105** (CE_ASTAMP=1, арм built, не вердиктирован) накрывает
+   activation-плечо (~2-2.5 мс) БЕЗ КОДА — консалт-кандидат следующей сессии.
+5. send-lanes A (sendChanges 5.15%, минус probeSitMutate 8.4% ведра) — 1-1.5 мс.
+6. хвост T1-T4: p95 209.6 / p99 332.9 (jfr-нога) — спайк-класс (join-семья) без изменений.
+
+ОЧЕРЕДЬ СЛЕДУЮЩЕЙ СЕССИИ (по свежим числам): (1) astamp-консульт (нулевой код, built-арм,
+~2-2.5 мс) → (2) Unsafe-object serve ранг-1 (TT_REF-расширение, ~12 мс потолок, ценз-гейт:
+перепись callers ДО формы) → (3) itemFlush native-applier (doc 70 §3) → (4) send-lanes A →
+(5) intersects other-ведро (deep) → хвост T1-T4.

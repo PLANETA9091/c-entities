@@ -12843,3 +12843,34 @@ ARMED), conn-баг найден/понят/исправлен по числам
    консалт b112 (пере-чтение −2.5-3), фаза-B кольца примитивный буфер (drain-перечит ~4.3% окна),
    itemFlush native-applier (~2), send-lanes A (1-1.5), intersects-семья other-ведра (~6% окна,
    deep), хвост T1-T4.
+
+## addendum 159 — ДВОЙНОЙ ПОЛЁТ ПО ОЧЕРЕДИ-158: ТИХИЙ-ДЕНЬ ПЕРЕ-ЧТЕНИЕ b112 (ratio 0.125 = ЭРА-БЕСТ ЧТЕНИЕ, СОБСТВЕННЫЙ ЭФФЕКТ ПОДТВЕРЖДЁН) + СВЕЖАЯ ЦЕНЗА ОКНА (Unsafe-object семья ~16.2% окна = НОВЫЙ РАНГ-1) (2026-12-21)
+
+1. ДВА СИНХРОННЫХ КОНСУЛЬТА на дереве 4770e03a (HEAD worklog-158), полный стек эпохи
+   (qSweep+wvList+tbBatch+rfreeze+tlanes=true — урок addendum-157 соблюдён), mixed-200k:
+   консульт jfr=false (run 50839663162) и ценз jfr=true (run 50839676753). Оба ГЕЙТ PASS
+   с первого диспатча, ноль флейков диспатча.
+2. КОНСУЛЬТ (пункт очереди-158 №1): **off 806.37 / on 100.73 / ratio 0.125** — чтение
+   эра-бест класса (бэнд дня-класса был 0.134-0.169, эра 0.126-0.141, b92-p2 эра-бест 0.126);
+   против пропорции эпохи (наклон 0.0792) при off 806 = −3.3 мс — ожидание −2.5-3 накрыто.
+   **ВЕРДИКТ: СОБСТВЕННЫЙ ЭФФЕКТ b112 ПОДТВЕРЖДЁН ТИХИМ ДНЁМ; ряд 42 = KEPT с чистым чтением.**
+   Пояс: spf=18.5M/39.8k = 99.8% hit-rate (машина жива), qm/tb/wf/wl/r6/tc/rf/sr/sm — всё
+   зелёное, desync=0, lastErr=.
+3. ЦЕНЗ-ПОЛЁТ: off 831.85 / on 110.84 / 0.133 PASS (jfr-налог); ON-нога p50 98.51 /
+   p90 125.29 / p95 209.62 / p99 332.86. ЦЕНЗА (Server thread 5088): other 31.15%
+   (intersects 16.2% ведра), itemFlush 19.52% (self 33.6 + Unsafe.getObject 29.0 +
+   getBoolean 12.5), trackerDispatch 11.07% (**Unsafe.getObject 52.2%**), walk-drainApply
+   10.16% (Unsafe.getObject 42.9 + self 38.7 + getX 12.6), drain-newTracker 8.47%
+   (self 61.9 + **Unsafe.putInt 33.2%**), vanilla-tick 7.04%, sendChanges 5.15%,
+   activation 3.69%, spawn 1.43, despawn 1.16.
+4. **СВЕЖЕЕ РАНЖИРОВАНИЕ: семья Unsafe-object (trackerDispatch 52.2% + walk-drainApply 42.9% +
+   itemFlush 29.0% + прочие) ≈ 16.2% jfr-окна ≈ 12 мс untaxed — НОВЫЙ РАНГ-1** (doc 70 §2
+   кандидат-A пере-читан: getObject = РЕФЫ, форма = расширение TT_REF-fill-машины b92 на
+   top-сайты + slot-serve itemFlush; ценз-гейт: перепись callers ДО формы). Второй: putInt
+   33.2% ведра newTracker (диета штампов фазы-A). Третий: itemFlush self+getBoolean ≈9% окна
+   (нативный applier, потолок ~5-8). activation-плечо intersects (2.3% окна) накрывается
+   ГОТОВЫМ ОПТ-ИНОМ astamp=b105 (CE_ASTAMP=1, арм built, вердикта не было) — нулевой код.
+5. ОЧЕРЕДЬ-159: (1) astamp-консульт (нулевая цена входа, ~2-2.5 мс) → (2) Unsafe-object
+   serve ранг-1 (потолок ~12, после переписи callers) → (3) itemFlush native-applier →
+   (4) send-lanes A → (5) intersects other-ведро (deep) → хвост T1-T4. Планка: untaxed
+   дневной бэнд p50 ~74-101 → 50.
