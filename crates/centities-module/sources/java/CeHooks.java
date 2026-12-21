@@ -1627,9 +1627,9 @@ public final class CeHooks {
                 double ndz = v3.z * qf;
                 if (ndx != v3.x || ndz != v3.z) {
                     if (vhD != null) {
-                        vhD.set(e, vec3Cached(q, ndx, v3.y, ndz));
+                        vhD.set(e, vec3Cached(e, q, ndx, v3.y, ndz));
                     } else {
-                        U.putObject(e, O_ENT_DELTA, vec3Cached(q, ndx, v3.y, ndz));
+                        U.putObject(e, O_ENT_DELTA, vec3Cached(e, q, ndx, v3.y, ndz));
                     }
                 }
             }
@@ -2613,6 +2613,11 @@ public final class CeHooks {
                 + " item=" + itemChecks + "/" + itemNative + "/" + itemResync + "/tn" + itemTailNone
                 + "/" + itemVanillaNext + "/" + itemAbort + "/" + itemFlushes
                 + " ds=" + dsame + "/" + dwrite
+                // b111: the field-reuse arm of the delta writeback —
+                // vc=fieldReuse/fresh (fieldReuse>0 = the diet's cohort
+                // served; fresh = the misses that allocated; the L175
+                // dead-port lesson — the silent cohort must be visible)
+                + " vc=" + vcField + "/" + vcFresh
                 + " disp=" + dispChecks + "/" + dispNative + "/" + dispInactive
                 + "/" + dispPass + "/" + dispGate + "/r" + WORLD_REV
                 + "/f" + dispFast
@@ -4933,9 +4938,30 @@ public final class CeHooks {
     private static final Object[] VEC_CACHE = new Object[2 * (AMASK + 1)];
     private static final boolean VEC_CACHE_ON =
             !"0".equals(System.getenv("CE_VEC_CACHE"));
+    // b111 (the alloc-diet rank-1a): the delta writeback's FIELD-REUSE
+    // arm. The census (scripts/alloc_census.py, jdk.ObjectAllocationSample,
+    // the era stack): vec3Cached-miss 794.5 MB of fresh Vec3 per 128s
+    // window <- itemTickFlush — the moving-item cohort (the value really
+    // changed, the 2-way cache misses). The arm serves the cohort whose
+    // output still lands on the field's OWN value (the core's pre-tick
+    // snapshot stale by one mid-tick write, or the DELTA_SAME bit
+    // uncomputed for the row class): one Unsafe read next to the store,
+    // a value-equal hit returns the field's instance and the caller's
+    // store writes the same ref back — zero alloc, value-identical (the
+    // L16 DELTA_SAME license verbatim extended by one read; the L122
+    // cache already ships the same value-equal reuse shape). CE_VC_FIELD=0
+    // restores the exact pre-b111 fresh shape; the belt token
+    // vc=fieldReuse/fresh counts the cohort (a silent zero would be the
+    // L175 dead-port class).
+    public static final boolean VC_FIELD_ON =
+            !"0".equals(System.getenv("CE_VC_FIELD"));
+    public static long vcField = 0, vcFresh = 0;
 
     /** The delta Vec3 for a writeback — reused from the 2-way per-slot
-     *  cache when a cached instance carries the exact value. */
+     *  cache when a cached instance carries the exact value. The
+     *  pre-b111 bisect base shape (the entity-aware overload below adds
+     *  the b111 field-reuse arm on the miss path; every live writeback
+     *  site rides the overload). */
     private static Vec3 vec3Cached(int idSlot, double x, double y, double z) {
         if (!VEC_CACHE_ON) {
             return new Vec3(x, y, z);
@@ -4952,6 +4978,42 @@ public final class CeHooks {
             return v;
         }
         Vec3 fresh = new Vec3(x, y, z);
+        vcFresh++;
+        VEC_CACHE[base + 1] = a;
+        VEC_CACHE[base] = fresh;
+        return fresh;
+    }
+
+    /** b111: the entity-aware overload — every writeback site knows the
+     *  entity it is storing into, so the miss path can serve the
+     *  field-reuse arm (the alloc-diet rank-1a above). The 2-way cache
+     *  behavior is byte-identical to the pre-b111 shape. */
+    private static Vec3 vec3Cached(ItemEntity e, int idSlot, double x, double y, double z) {
+        if (!VEC_CACHE_ON) {
+            return new Vec3(x, y, z);
+        }
+        int base = (idSlot & AMASK) * 2;
+        Object a = VEC_CACHE[base];
+        if (a instanceof Vec3 v && v.x == x && v.y == y && v.z == z) {
+            return v;
+        }
+        Object b = VEC_CACHE[base + 1];
+        if (b instanceof Vec3 v && v.x == x && v.y == y && v.z == z) {
+            VEC_CACHE[base] = b;
+            VEC_CACHE[base + 1] = a;
+            return v;
+        }
+        // the b111 field-reuse arm on the miss path (the license block
+        // above — the L16 DELTA_SAME shape extended by one field read).
+        if (VC_FIELD_ON && e != null && O_ENT_DELTA > 0 && U != null) {
+            Object cur = U.getObject(e, O_ENT_DELTA);
+            if (cur instanceof Vec3 v && v.x == x && v.y == y && v.z == z) {
+                vcField++;
+                return v;
+            }
+        }
+        Vec3 fresh = new Vec3(x, y, z);
+        vcFresh++;
         VEC_CACHE[base + 1] = a;
         VEC_CACHE[base] = fresh;
         return fresh;
@@ -10720,7 +10782,7 @@ public final class CeHooks {
                         double ndz = v3.z * qf;
                         if (ndx != v3.x || ndz != v3.z) {
                             U.putObject(e, O_ENT_DELTA,
-                                    vec3Cached(slot, ndx, v3.y, ndz));
+                                    vec3Cached(e, slot, ndx, v3.y, ndz));
                         }
                     }
                 }
@@ -11044,7 +11106,7 @@ public final class CeHooks {
                         double ndz = v3.z * qf;
                         if (ndx != v3.x || ndz != v3.z) {
                             U.putObject(e, O_ENT_DELTA,
-                                    vec3Cached(slot, ndx, v3.y, ndz));
+                                    vec3Cached(e, slot, ndx, v3.y, ndz));
                         }
                     }
                 }
@@ -11902,7 +11964,7 @@ public final class CeHooks {
                             // fresh-allocation identity term is served by
                             // the cache only when x/y/z compare equal, so
                             // the field's observable value is exact.
-                            Object dv = vec3Cached(idSlot, outD[o], outD[o + 1], outD[o + 2]);
+                            Object dv = vec3Cached(e, idSlot, outD[o], outD[o + 1], outD[o + 2]);
                             if (DELTA_VOL) {
                                 U.putObjectVolatile(e, O_ENT_DELTA, dv);
                             } else {
@@ -23060,7 +23122,7 @@ public final class CeHooks {
                         if (Double.isFinite(outD[o])
                                 && Double.isFinite(outD[o + 1])
                                 && Double.isFinite(outD[o + 2])) {
-                            Object dv = vec3Cached(idSlot, outD[o],
+                            Object dv = vec3Cached(e, idSlot, outD[o],
                                     outD[o + 1], outD[o + 2]);
                             if (DELTA_VOL) {
                                 U.putObjectVolatile(e, O_ENT_DELTA, dv);
