@@ -111,8 +111,15 @@ on:
         description: "true = the b103 γ READ-BACK APPLIER SHARD arms on BOTH legs: CE_IAPPLY=1 via the EXTRA_ENV slot (the fresh census rung 2 — addendum 136: itemTickFlush ~4.6% of the window; the item read-back apply loop's STATIC-INPUT arms ride the RV pool's burst 3 — the verdict tables (MODE_GEN/REV/VAL, FAST_STAMP, the ati/temp side effects), the L92/L161a quiet stamps (the bit-16 age check rides outI — the exact value the serial write lands), the L99 reset, and loop B's delta/fd/ground/impulse writes (the direct Unsafe arm + vec3Cached; the vanilla fallback's probeDelta no-ops under IN_ITEM_APPLY — NO arena writeback fires, the L119 drain untouched). THE ORDER-SENSITIVE CLASS STAYS SERIAL: the counters block (tickCount/totalEntityAge/age — the merge predicate and the despawn check read OTHER rows' age), the pickupDelay/PD_DIRTY writes (isMergableFast reads pd), setPos/MOVED (probeBox + the positional drain), the MERGE scan (the flushUpTo positional interleave + the JNI index + the live stacks), the inactive arm, the DESPAWN/VOID/LAND event arms. The contiguous-slice partition keeps the per-worker wvBelt appends' merged order EXACT (slice order = row order = the serial order); the counters ride per-worker accumulators merged at the join (the b93 accumulator shape); a worker throw or a slice-count mismatch FATALs the shard honestly (ia=/BAD — a skipped arm would be a silent missed write; the post-error disarm stops further shards). false = CE_IAPPLY=0 = the exact pre-b103 shape (ia=0/0/0/0/off). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96 consultable opt-in precedent)"
         required: false
         default: 'false'
-      astamp:
-        description: "true = the b105 ACTIVATION STAMP SERVE arms on BOTH legs: CE_ASTAMP=1 via the EXTRA_ENV slot (the fresh census rung 1 — the f148 ON-leg profile: the activation scan cluster = the largest single coherent block left on the tick thread, AABB.intersects 4.06% + ChunkEntitySlices.getEntities 2.58% + the list/consumer tail). THE B95 SERVE'S LIST-FREE TAIL: the native index scan (the b95-proven half — three flight-proven, parity-green) feeds the RV pool burst 4 — the workers stamp activatedTick DIRECTLY with the EXACT vanilla activateEntity algebra (javap 26.3 bc 0-53: the currentTick guard, the defaultActivationState stamp, the activationType.boundingBox.intersects(e.getBoundingBox()) stamp — the fields are PUBLIC, the worker replica reads/writes them plainly; the type box rides the fork-arg capture — the 7 enum constants' package-private boundingBox read ONCE per fork while the per-player loop that rewrites the boxes is parked inside the serve; the AABB test calls the REAL intersects(AABB), the bb read the REAL getBoundingBox()). THE KILLED per tick: the serve's list tail (the arenaRef resolve + the constant-true predicate calls + the ArrayList per candidate, ~27.7k/tick) AND the vanilla consumer loop (activateEntity per candidate + the Marker skip — the marker guard replicates in the same order BEFORE the algebra). THE ORDER-INDEPENDENT WRITE CLASS (the b95 ledger): the stamp = f(the box, currentTick) for ANY interleaving — the cohort theorem carries the fork; the cross-player double stamp is idempotent (the currentTick guard); the worker throw = the FATAL class (the RV_WORKER_ERR surfaces — the flight dies honestly, the b93 precedent). The removal hygiene (arenaRef null + RM_BIT) skips exactly what the vanilla scan would not return (the b95 ledger). The empty-list sentinel keeps the caller's shape (the consumer iterates zero candidates). false = CE_ASTAMP=0 = the exact pre-b105 serve shape (the list tail + the consumer — the b104 consultable form). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103 consultable opt-in precedent)"
+      niapply:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (fourth use): the 25-input hard
+        # limit - this slot carried the b105 ACTIVATION STAMP SERVE (the
+        # astamp arm: CLOSED by the b113 session's two honest gates - the
+        # cohort is structurally zero without actQuery, the row-36 verdict
+        # stands, the activation cluster closed by the fifth flight; the
+        # CE_ASTAMP=0 token stays passive in EXTRA_ENV like the ct=/tpar=
+        # precedents). It now carries the b114 niapply rung.
+        description: "true = the b114 ITEMFLUSH NATIVE APPLIER arms on BOTH legs: CE_NIAPLY=1 via the EXTRA_ENV slot (doc 70 \u00a73 - the fresh census \u00a71e rank: itemFlush 19.52% of the window, bucket self 33.6% + getBoolean 12.5% + putObject/putInt = 5-8 ms untaxed ceiling). THE LOOP-B STATIC ARMS LEAVE THE TICK THREAD INSIDE THE TICK CALL: the Rust side walks the compact list on the rayon pool (the b32 quiet-sweep worker pattern - per-worker attached env, disjoint rows, the join completes BEFORE the flush's loop B merge scans) and writes through JNI - the delta write (fresh Vec3 NewObject on the worker TLAB - the alloc-diet rank (a) leaves the server thread with the arm; the non-finite rows replicate the vanilla skip; the DELTA_SAME rows count dsame; the REST_GEN rows route to the work list - the setDeltaMovement fallback keeps its probe/rest semantics), the AP-FD mirror arm (the B31 bit-26 fd-same skip, the NaN first-apply field read, the store + the stamp), the AP-GROUND mirror arm (the byte mirror, the first-apply read, the net stamp = want?2:1), the HAS_IMPULSE needsSync store. THE ORDER-SENSITIVE CLASS STAYS SERIAL (the b103 license + the pd field-read-order analysis): the counters block (the merge predicate and the despawn check read OTHER rows' age), the verdict tables + the quiet stamps, PICKUPDELAY/PD_DIRTY (the merge absorb's pickupDelay = Math.max(this, other) + isMergableFast read the candidate's LIVE pd field - vanilla's mid-loop view serves pd_pre for the not-yet-visited rows; an upfront native pd write would serve pd_post and shift the survivor's max by one decay step), setPos/MOVED (probeBox + the positional drain), the MERGE scan (flushUpTo + the JNI index + the live stacks), the inactive arm, the DESPAWN/VOID/LAND events, the i0-c tracker-quiet expansion. The applier emits TWO compact-ordered lists (NIA_WORK): the WORK rows (the serial arms walk them) + the I0C rows (the tight tracker-quiet walk). The seen==cn invariant is the FATAL class; rc=-2 = the graceful degrade (the exact pre-b114 serial arms) with the belt err witness. The JNI-WIRE GUARD grew the descriptor row in the same commit (the b87 wire-gap lesson). Belt nia=work/i0c/delta/fd/gd/rest + ok/arm/off/BAD; the opt-out (niapply=false) asserts nia=0/0/0/0/0/0/off - the counters never move without the arm. false = CE_NIAPLY=0 = the exact pre-b114 shape. Default false - the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103/b105/b107 consultable opt-in precedent)"
         required: false
         default: 'false'
       insideFast:
@@ -198,7 +205,7 @@ jobs:
           CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
           CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
           CE_IAPPLY_INPUT: ${{ github.event.inputs.iapply || 'false' }}
-          CE_ASTAMP_INPUT: ${{ github.event.inputs.astamp || 'false' }}
+          CE_NIAPLY_INPUT: ${ github.event.inputs.niapply || 'false' }
           CE_INSIDE_INPUT: ${{ github.event.inputs.insideFast || 'false' }}
           CE_TLANES_INPUT: ${{ github.event.inputs.tlanes || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
@@ -409,11 +416,20 @@ jobs:
             # directions on BOTH legs. The static-input apply arms ride the
             # RV pool burst 3; the order-sensitive class stays serial.
             if [ "${CE_IAPPLY_INPUT:-false}" = "false" ]; then IAENV="CE_IAPPLY=0"; else IAENV="CE_IAPPLY=1"; fi
-            # b105 — the ACTIVATION STAMP SERVE rides the SAME EXTRA_ENV slot
-            # pattern (the b96/b97/b103 precedent): the input pins BOTH
-            # directions on BOTH legs. The stamp fork = RV burst 4; the
-            # order-independent write class; the killed list+consumer tails.
-            if [ "${CE_ASTAMP_INPUT:-false}" = "false" ]; then ASTENV="CE_ASTAMP=0"; else ASTENV="CE_ASTAMP=1"; fi
+            # b105 - the ACTIVATION STAMP SERVE arm was CLOSED by the b113
+            # session's two honest gates (the cohort is structurally zero
+            # without actQuery; the row-36 verdict stands). The input slot is
+            # RECYCLED to the b114 niapply rung (the fourth b110-fix
+            # precedent); the CE_ASTAMP=0 line stays PASSIVE (the arm code
+            # ships, the token as= prints, nobody dispatches the old A/B).
+            ASTENV="CE_ASTAMP=0"
+            # b114 - the ITEMFLUSH NATIVE APPLIER rides the SAME EXTRA_ENV
+            # slot pattern (the b105/b107/b108 precedent): the input pins
+            # BOTH directions on BOTH legs. The static arms leave the tick
+            # thread inside the tick call; the order-sensitive class stays
+            # serial; the pd arm stays serial (the Math.max field-read
+            # order). Mutually exclusive with the b103 shard (CE_IAPPLY).
+            if [ "${CE_NIAPLY_INPUT:-false}" = "false" ]; then NIAENV="CE_NIAPLY=0"; else NIAENV="CE_NIAPLY=1"; fi
             # b107 — the INSIDE-BLOCKS AIR SERVE rides the SAME EXTRA_ENV slot
             # pattern (the b105 precedent): the input pins BOTH directions on
             # BOTH legs. The weave = the Entity (List) overload replace; the
@@ -497,7 +513,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV $TLENV $VCFENV" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $NIAENV $INENV $TLENV $VCFENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -986,32 +1002,35 @@ jobs:
                       fi ;;
                     *) echo "FATAL: ia= snapshot missing (r$r $SC snap=$IANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
-                  # b105 - the ACTIVATION STAMP SERVE belt: the as= snapshot
-                  # (the forked stamps / the removal-hygiene misses / the
-                  # forks + the state). The token carries the LEADING-SPACE
-                  # anchor (the b85 lesson) and must not shadow aq=/rf=/wl=
-                  # (the token-collision lesson). Armed (astamp=true): the
-                  # state MUST NOT be off; /BAD = the latch died (the
-                  # honest refuse class). The mixed-200k legs MUST show
-                  # forks>0 and stamped>0 (the goal-scale activation query
-                  # rides the serve every tick — a zero names a dead fork;
-                  # the b35 lesson's workload assert rides the same leg the
-                  # ia= belt uses). Off asserts the clean shape 0/0/0/off
-                  # (the exact pre-b105 shape — the list tail serves, the
-                  # stamp counters never move).
-                  ASNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " as=[0-9]+/[0-9]+/[0-9]+/(ok|off|BAD)" || true)
-                  case "$ASNAP" in
-                    *"as="*)
-                      echo "$ASNAP" | grep -q "/BAD" && { echo "FATAL: as stamp latch died - the honest refuse class (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      if [ "${CE_ASTAMP_INPUT:-false}" != "false" ]; then
-                        echo "$ASNAP" | grep -q "/off" && { echo "FATAL: as state off while astamp=true (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        if [ "$SC" = "mixed-200k" ]; then
-                          echo "$ASNAP" | grep -qE "as=[1-9][0-9]*/[0-9]+/[1-9][0-9]*/" || { echo "FATAL: the stamp fork empty on mixed-200k (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        fi
+                  # b105 - the as= gate asserts MOVED OUT with the recycled
+                  # slot (the pp=/ct= precedent): the astamp arm is
+                  # CLOSED (the b113 two-gate verdict), the token
+                  # as=0/0/0/off stays a passive witness on the tail.
+                  # b114 - the ITEMFLUSH NATIVE APPLIER belt: the nia=
+                  # snapshot (work/i0c/delta/fd/gd/rest + the state).
+                  # The token carries the LEADING-SPACE anchor (the
+                  # b85 lesson) and shadows no neighbor (nia= unique).
+                  # Armed (niapply=true): the state MUST NOT be off;
+                  # /BAD = the internal failure or the seen!=cn
+                  # invariant drift (the graceful degrade ran, the
+                  # flight must die loudly - the tc= 1:1 lesson). The
+                  # workload asserts (work>0 on the goal leg) ride the
+                  # VERDICT read, not the gate (the b85-fix2 lesson:
+                  # the cohort is workload-dependent - the belt NAMES
+                  # the cohort, the verdict reads it). Off asserts the
+                  # clean shape 0/0/0/0/0/0/off (the exact pre-b114
+                  # shape - the counters never move without the arm).
+                  NIANAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " nia=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|arm|off|BAD)" || true)
+                  case "$NIANAP" in
+                    *"nia="*)
+                      echo "$NIANAP" | grep -q "/BAD" && { echo "FATAL: nia applier failed - the degrade witness class (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_NIAPLY_INPUT:-false}" != "false" ]; then
+                        echo "$NIANAP" | grep -q "/off" && { echo "FATAL: nia state off while niapply=true (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+
                       else
-                        [ "$ASNAP" = " as=0/0/0/off" ] || { echo "FATAL: as counters dirty with the stamp serve off (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        [ "$NIANAP" = " nia=0/0/0/0/0/0/off" ] || { echo "FATAL: nia counters dirty with the applier off (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
-                    *) echo "FATAL: as= snapshot missing (r$r $SC snap=$ASNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    *) echo "FATAL: nia= snapshot missing (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b107 - the INSIDE-BLOCKS AIR SERVE belt: the inb= snapshot
                   # (fast/slow/fill/judge/bad/gate-miss/ground + the state).

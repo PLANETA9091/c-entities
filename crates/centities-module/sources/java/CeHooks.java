@@ -2792,6 +2792,18 @@ public final class CeHooks {
                 + (iaErrs > 0 ? "/BAD"
                         : (!CE_IAPPLY || RV_N <= 0 ? "/off"
                                 : (iaBursts > 0 ? "/ok" : "/arm")))
+                // b114: the native applier belt — work/i0c/delta/fd/gd/rest
+                // + the state. ok = the applier live (the two emission
+                // lists walked); BAD = an internal failure witness (the
+                // out err or the seen!=cn invariant — the graceful degrade
+                // ran the serial arms, the flight must die loudly); arm =
+                // armed but the flag never armed (the threshold/others);
+                // off = CE_NIAPLY unset/0 (the exact pre-b114 shape).
+                + " nia=" + niaWork + "/" + niaI0c + "/" + niaDelta
+                + "/" + niaFd + "/" + niaGd + "/" + niaRest
+                + (niaErrs > 0 ? "/BAD"
+                        : (!CE_NIAPLY ? "/off"
+                                : (niaCalls > 0 ? "/ok" : "/arm")))
                 // b108: the commit-route lane belt — the route-0 rows (the
                 // tick thread paid nothing) / the route-1 rows (the exact
                 // woven pair) / the route-2 rows (sendChanges only) + the
@@ -11396,11 +11408,74 @@ public final class CeHooks {
                 System.out.println("[ce-baseline] " + bb2);
             }
             int fdSnap = FD_PROBE_CNT; // B31: the fd-same gate snapshot
+            // b114: the native applier flag — bit0 armed (CE_NIAPLY, no b103
+            // shard conflict, the batch above the JNI-crossing threshold, the
+            // mirrors the applier needs present), bit1 the AP-FD mirror armed
+            // (the applier takes the fd arm only when it can ride the same
+            // dense-slot mirror the serial arm rides), bit2 the AP-GROUND
+            // mirror armed. The disarmed-mirror rows route to the work list
+            // (the exact serial arm serves them — the fail-closed shape).
+            final boolean niaWant = CE_NIAPLY && !NIA_DEAD && !CE_IAPPLY
+                    && n >= NIA_MIN
+                    && PD_DIRTY != null && AP_FD != null && AP_GROUND != null;
+            final int niaFlags = (niaWant ? 1 : 0)
+                    | ((AP_FD != null && FD_MIRROR_ARM != 0) ? 2 : 0)
+                    | (AP_GROUND != null ? 4 : 0);
             int rc = nativeItemTick(wid, n, IB_IDS, IB_FLAGS, IB_CD, cdN, IB_I,
                     envD, envI, outD, outI, IB_ATI,
-                    fn, FAST_ROW_KEY, FAST_ROW_PD, fdSnap);
-            if (rc != 0) {
+                    fn, FAST_ROW_KEY, FAST_ROW_PD, fdSnap,
+                    IB_ITEM, fn > 0 ? FAST_ROW_REFS : null,
+                    PD_DIRTY, AP_FD, AP_GROUND, REST_GEN, RM_BIT,
+                    NIA_OUT, NIA_WORK, niaFlags,
+                    ItemEntity.class, net.minecraft.world.entity.Entity.class,
+                    net.minecraft.world.phys.Vec3.class);
+            if (rc == 1 || rc == -1) {
                 return; // core not ready: everything stays vanilla this tick
+            }
+            // b114: the native applier's belt merge — the counters the
+            // workers produced this flush (the b103 acc-merge shape, the
+            // join already inside the call). rc == -2 = the apply phase
+            // failed honestly: the core results are valid, the Java side
+            // runs the EXACT pre-b114 serial arms (the graceful degrade,
+            // the qs quietPass-fallback precedent) and the belt carries
+            // the err witness the gate FATALs on.
+            final boolean niaArm;
+            if (rc == 0 && niaWant && NIA_OUT[15] == 0
+                    && NIA_OUT[9] == outI[n * 4]) {
+                niaArm = true;
+                niaCalls++;
+                niaWork += NIA_OUT[0];
+                niaI0c += NIA_OUT[1];
+                niaDelta += NIA_OUT[2];
+                niaFd += NIA_OUT[3];
+                niaGd += NIA_OUT[4];
+                niaRest += NIA_OUT[5];
+                niaPdWork += NIA_OUT[8];
+                // L60: the DELTA_SAME census counters — the native's share
+                // (the direct-write rows incl. the non-finite skip cohort,
+                // the dsame rows) merged with the serial share the work
+                // walk counts itself (the REST rows ride the serial arm).
+                dwrite += NIA_OUT[2];
+                dsame += NIA_OUT[6];
+                if (NIA_OUT[10] > 0) {
+                    // the sentinel-flip cohort: (pre==32767) != (post==32767)
+                    // on a native pd verdict — the structural-empty claim's
+                    // live witness (the isMergable pd term + the absorb's
+                    // Math.max read the candidate's LIVE field; a sentinel
+                    // crossing would be a real divergence surface — the belt
+                    // names it, the verdict reads it).
+                    niaSent += NIA_OUT[10];
+                }
+            } else {
+                niaArm = false;
+                if (rc == -2 || (niaWant && NIA_OUT[15] != 0)) {
+                    niaErrs++;
+                    if (niaErrs > 0 && NIA_OUT[15] != 0) {
+                        lastError = System.nanoTime();
+                        lastErrorText = "nativeItemApply: out_err="
+                                + NIA_OUT[15];
+                    }
+                }
             }
             // L7 world revision: the stamps written below record the revision
             // CURRENT BEFORE this drain — any bump after an item's stamp
@@ -11895,12 +11970,30 @@ public final class CeHooks {
             // unobservable (discard fires no reads of them; the store
             // mirror already holds the core's committed values).
             int cn = outI[n * 4];
+            // b114: the two-list walk source. Under niaArm the compact list
+            // splits into the WORK rows (the serial arms: pd/setPos/merge/
+            // despawn/void/land/inactive + the i0-c) and the I0C rows (the
+            // tight tracker-quiet walk) — both compact-ordered, both riding
+            // NIA_WORK. The static arms (delta/fd/ground/impulse) already
+            // ran NATIVELY inside the tick call (the guards below skip them).
+            final int niaWorkN = niaArm ? NIA_OUT[0] : 0;
+            final int niaI0cN = niaArm ? NIA_OUT[1] : 0;
+            final int[] niaSrc = niaArm ? NIA_WORK : null;
+            // b114: the mirror-armed snapshots at the call — the serial
+            // fd/ground arms run under niaArm ONLY when the native side did
+            // NOT take them (the flags bit1/bit2 clear = the disarmed
+            // mirrors routed the rows to the work list, the exact serial
+            // arm serves them — the fail-closed shape).
+            final boolean niaFdNative = (niaFlags & 2) != 0;
+            final boolean niaGdNative = (niaFlags & 4) != 0;
             // B22: the compact list is batch-ordered (the core lists the
             // !TAIL_NONE rows in order), so one forward KEY cursor maps the
             // fast rows exactly like loop A's.
             int bK = 0;
-            for (int j = 0; j < cn; j++) {
-                int i = outI[n * 4 + 1 + j];
+            final int walkN = niaArm ? niaWorkN : cn;
+            for (int j = 0; j < walkN; j++) {
+                int i = niaArm ? niaSrc[j]
+                        : outI[n * 4 + 1 + j];
                 int bits = outI[i * 4 + 2];
                 while (bK < fn && FAST_ROW_KEY != null
                         && (int) (FAST_ROW_KEY[bK] >>> 40) < i) {
@@ -11962,7 +12055,11 @@ public final class CeHooks {
                 // (the counters merged at the join; the vanilla fallback's
                 // probeDelta no-ops under IN_ITEM_APPLY either way — no
                 // arena writeback, the L119 drain untouched).
-                if (!iapArm) {
+                // b114: under niaArm the arm runs ONLY for the REST_GEN rows
+                // (the native wrote the direct rows — the fallback's
+                // setDeltaMovement probe/rest semantics stay serial); the
+                // REST rows ride the internal gate to the exact fallback.
+                if (!iapArm && (!niaArm || REST_GEN[idSlot & AMASK] != 0)) {
                 if ((bits & (1 << 14)) == 0) { // not DELTA_SAME
                     dwrite++;
                     // L63a: the direct delta write. javap 26.3 — the whole
@@ -12033,7 +12130,11 @@ public final class CeHooks {
                     }
                 }
                 float fd = (float) outD[o + 6];
-                if (!iapArm) {
+                // b114: under niaArm the serial fd arm runs only when the
+                // AP-FD mirror was disarmed at the call (the flags bit1
+                // clear — the applier routed those rows here fail-closed;
+                // the armed shape rode the native mirror arm verbatim).
+                if (!iapArm && (!niaArm || !niaFdNative)) {
                 if (AP_FD != null && FD_MIRROR_ARM != 0) {
                     if ((bits & (1 << 26)) != 0) {
                         // B31: the core-proven fd-same skip — the field
@@ -12060,7 +12161,9 @@ public final class CeHooks {
                 }
                 } // the b103 iapArm fd guard
                 boolean wantGround = (bits & (1 << 1)) != 0;
-                if (!iapArm) {
+                // b114: the ground twin of the fd guard — the native mirror
+                // arm covered the armed shape, the disarmed rows stay serial.
+                if (!iapArm && (!niaArm || !niaGdNative)) {
                 if (AP_GROUND != null) {
                     // L184 AP-GROUND MIRROR: the "current" side rides the
                     // dense slot byte (the license at the declaration) — the
@@ -12084,7 +12187,7 @@ public final class CeHooks {
                 if ((bits & 1) != 0) { // MOVED
                     e.setPos(outD[o + 3], outD[o + 4], outD[o + 5]);
                 }
-                if (!iapArm) {
+                if (!iapArm && !niaArm) {
                 if ((bits & (1 << 2)) != 0) { // HAS_IMPULSE (OR-only)
                     // 26.3: Entity.hasImpulse was renamed needsSync
                     // (same role: forces the tracker to sync the delta)
@@ -12510,6 +12613,62 @@ public final class CeHooks {
                     }
                 }
             }
+            // b114: the I0C walk — the native-applied rows whose ONLY
+            // remaining tail is the i0-c tracker-quiet expansion (every
+            // serial arm was native for them: no pd/setPos/merge/event
+            // work, so the row never entered the work list). The block is
+            // VERBATIM (the identity gate + the TT_FLAT shape read + the
+            // bit ops); the resolution rides the same monotone KEY cursor;
+            // the rm re-check is the defensive twin (the applier already
+            // filtered — the serial walk skipped these rows the same way).
+            if (niaArm && niaI0cN > 0) {
+                int bK2 = 0;
+                for (int j = 0; j < niaI0cN; j++) {
+                    int i = niaSrc[niaWorkN + j];
+                    int bits = outI[i * 4 + 2];
+                    while (bK2 < fn && FAST_ROW_KEY != null
+                            && (int) (FAST_ROW_KEY[bK2] >>> 40) < i) {
+                        bK2++;
+                    }
+                    boolean rowFast2 = (bits & (1 << 23)) != 0
+                            && FAST_ROW_KEY != null && bK2 < fn
+                            && (int) (FAST_ROW_KEY[bK2] >>> 40) == i;
+                    int eid2;
+                    ItemEntity e2;
+                    if (rowFast2) {
+                        eid2 = (int) FAST_ROW_KEY[bK2];
+                        e2 = FAST_ROW_REFS[bK2];
+                        bK2++;
+                    } else {
+                        eid2 = (int) (IB_IDS[i] & 0xFFFF_FFFFL);
+                        e2 = IB_ITEM[i];
+                    }
+                    if (e2 == null || RM_BIT[eid2 & AMASK] == 1) {
+                        continue; // L115b defensive twin
+                    }
+                    if (quietStampArm) {
+                        Object[] rq3 = TT_REF;
+                        long[] fq3 = TT_FLAT;
+                        if (rq3 != null && fq3 != null) {
+                            int mq3 = (int) (IB_IDS[i] & AMASK);
+                            int obq3 = mq3 * 5;
+                            if (rq3[obq3 + 2] == e2) {
+                                if ((bits & ((1) | (1 << 2) | (1 << 5) | (1 << 7)
+                                        | (1 << 8) | (1 << 9))) == 0
+                                        && !e2.syncVelocity) {
+                                    long sh3 = fq3[mq3 * 2];
+                                    if ((sh3 & TT_OK) != 0 && (sh3 & TT_SIT) == 0) {
+                                        TT_QUIET[mq3 >> 6] |= 1L << (mq3 & 63);
+                                        ttlQuietI0C++;
+                                    }
+                                } else {
+                                    TT_QUIET[mq3 >> 6] &= ~(1L << (mq3 & 63));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             MODE_EPOCH = epoch;
             // L119 POSITIONAL DRAIN: the boundary — the held leftovers (the
             // boxes of the entities whose vanilla bodies ran after the last
@@ -12827,7 +12986,25 @@ public final class CeHooks {
             int wid, int n, long[] ids, int[] flags,
             double[] cd, int cdN, int[] inI, double[] envD, int[] envI,
             double[] outD, int[] outI, int[] at,
-            int fastN, long[] frKey, int[] frPd, int fdSnap);
+            int fastN, long[] frKey, int[] frPd, int fdSnap,
+            // b114: the NATIVE APPLIER wire — the loop-B static arms
+            // (delta/AP-FD/AP-GROUND/impulse) leave the tick thread onto the
+            // rayon pool INSIDE this call (the b32 quiet-sweep worker pattern:
+            // per-worker attached env, disjoint rows, the join before return).
+            // The refs ride the batch arrays (IB_ITEM batch-indexed + the
+            // fast-row lane), the mirrors ride the same dense-slot arrays the
+            // serial arms ride (PD_DIRTY stays SERIAL — the b103 license: the
+            // merge absorb's Math.max + isMergableFast read the candidate's
+            // LIVE pd field, the serial write order IS the vanilla mid-loop
+            // view). NIA_OUT carries the counters (the seen==cn invariant is
+            // the FATAL class), NIA_WORK the two emission lists (the work rows
+            // = the serial arms' walk, then the i0-c rows = the tight
+            // tracker-quiet walk, both in compact order). itemCls/entityCls/
+            // vec3Cls = the boot-once class pins (the qs Class-param precedent).
+            Object[] items, Object[] fastRefs, byte[] pdDirty,
+            float[] apFd, byte[] apGround, int[] restGen, int[] rmBit,
+            int[] applyOut, int[] applyWork, int applyFlags,
+            Class<?> itemCls, Class<?> entityCls, Class<?> vec3Cls);
     public static native int nativeMergeScan(
             int wid, double x, double y, double z, double r, double yinf,
             long selfId, long[] out);
@@ -23655,6 +23832,72 @@ public final class CeHooks {
     private static volatile boolean IA_QSA;
     private static volatile int[] IA_OUTI;
     private static volatile double[] IA_OUTD;
+
+    // ==================================================================
+    // b114 — THE ITEMFLUSH NATIVE APPLIER (doc 70 §3; the fresh census
+    // §1e: itemFlush 19.52% of the window — bucket self 33.6% +
+    // getBoolean 12.5% + putObject/putInt ≈ 5-8 ms untaxed ceiling).
+    // The loop-B STATIC arms leave the tick thread INSIDE the tick call:
+    // the Rust side walks the compact list on the rayon pool (the b32
+    // quiet-sweep worker pattern — per-worker attached env, disjoint
+    // rows, the fold at the join) and writes the fields through JNI:
+    //   - the DELTA write: the finite direct-write rows get a fresh
+    //     Vec3 (NewObject on the worker TLAB — the alloc-diet rank (a)
+    //     leaves the server thread with the arm) + SetObjectField; the
+    //     non-finite rows replicate the vanilla skip (no write); the
+    //     DELTA_SAME rows count dsame (the L60 census stays exact); the
+    //     REST_GEN rows route to the work list (the serial arm's
+    //     setDeltaMovement fallback keeps its probeDelta/rest semantics).
+    //   - the AP-FD mirror arm (the B31 bit-26 fd-same skip, the NaN
+    //     first-apply field read, the setFallDist store + the stamp).
+    //   - the AP-GROUND mirror arm (the byte mirror, the first-apply
+    //     field read, the net stamp = want?2:1 — the two serial stores'
+    //     exact fold).
+    //   - the HAS_IMPULSE needsSync=true store (the OR-only write).
+    // SERIAL (the order-sensitive class — the b103 license verbatim, plus
+    // the pd field-read-order analysis):
+    //   the counters block (tickCount/totalEntityAge/age — the merge
+    //   predicate and the despawn check read OTHER rows' age),
+    //   the verdict tables + the quiet stamps, PICKUPDELAY/PD_DIRTY (the
+    //   merge absorb's pickupDelay = Math.max(this, other) + isMergableFast
+    //   read the candidate's LIVE pd field: vanilla's mid-loop view sees
+    //   pd_pre for the not-yet-visited rows — an upfront native pd write
+    //   would serve pd_post and shift the survivor's max by one decay step
+    //   — the serial write order IS the vanilla order), setPos/MOVED
+    //   (probeBox + the positional drain), the MERGE scan (flushUpTo +
+    //   the JNI index + the live stacks), the inactive arm, the
+    //   DESPAWN/VOID/LAND event arms, the i0-c tracker-quiet expansion.
+    // The applier emits TWO lists in compact order (NIA_WORK): the WORK
+    // rows (the serial arms walk them: pd/setPos/merge/despawn/void/land/
+    // inactive + the i0-c) and the I0C rows (the tight tracker-quiet walk:
+    // resolution + the i0-c block only). The seen==cn invariant is the
+    // FATAL class (the tc= 1:1 lesson). Any internal failure returns
+    // rc=-2: the core results stay valid and the Java side runs the EXACT
+    // pre-b114 serial arms (the graceful degrade, the qs quietPass
+    // fallback precedent) with the belt err witness.
+    // Kill switch CE_NIAPLY unset/0 = the exact pre-b114 shape (nia=
+    // 0/0/0/0/0/0/off). Mutually exclusive with the b103 shard
+    // (CE_IAPPLY wins the conflict check at the arm gate — the honest
+    // consult discipline: the two forms never combine).
+    // ==================================================================
+    public static final boolean CE_NIAPLY =
+            "1".equals(System.getenv("CE_NIAPLY"));
+    // the JNI-crossing threshold: batches below ride the serial arms (the
+    // pool dispatch + the fold would eat the win on a handful of rows).
+    private static final int NIA_MIN = 256;
+    static long niaWork = 0, niaI0c = 0, niaDelta = 0, niaFd = 0,
+            niaGd = 0, niaRest = 0, niaPdWork = 0, niaSent = 0,
+            niaCalls = 0, niaErrs = 0;
+    private static volatile boolean NIA_DEAD; // the post-error disarm
+    /** the native out counters (the fold writes them before the return):
+     *  [0] work_n [1] i0c_n [2] delta_w (the native dwrite) [3] fd_w
+     *  [4] gd_w [5] rest_w [6] dsame [7] inactive_w [8] pd_work [9] seen
+     *  [10] sentinel (the pd flip witness) [11] imp_w [12] rm_skip
+     *  [13] belt_skip [14] spare [15] err. */
+    private static final int[] NIA_OUT = new int[16];
+    /** the two emission lists (compact order): [0..work) = the serial
+     *  arms' rows, [work..work+i0c) = the i0-c rows. */
+    private static final int[] NIA_WORK = new int[IB_CAP];
 
     // ==================================================================
     // b108 — THE TRACKER COMMIT ROUTE LANES (doc 68 §1a phase-2 — the

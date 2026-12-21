@@ -5551,7 +5551,10 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     );
     push!(
         "nativeItemTick",
-        "(II[J[I[DI[I[D[I[D[I[II[J[II)I",
+        // b114: + the NATIVE APPLIER wire — the refs (the batch arrays as
+        // Object[] — the Java declaration's erasure), the mirror/marker
+        // arrays, the out/work lists, the flags and the three Class pins.
+        "(II[J[I[DI[I[D[I[D[I[II[J[II[Ljava/lang/Object;[Ljava/lang/Object;[B[F[B[I[I[I[IILjava/lang/Class;Ljava/lang/Class;Ljava/lang/Class;)I",
         itemcore::n_item_tick as *const c_void
     );
     // B21: the kernel verdict walk — the walk-verdict precompute (doc 66).

@@ -36,7 +36,11 @@ fn rust_registered() -> BTreeSet<(&'static str, &'static str)> {
     s.insert(("nativeReset", "()V"));
     // B22 (doc 67): + the fast-row lane (fastN, frKey, frPd).
     // B31: + fdSnap — the fd-same probe-generation gate.
-    s.insert(("nativeItemTick", "(II[J[I[DI[I[D[I[D[I[II[J[II)I"));
+    // b114: + the NATIVE APPLIER wire — the refs (Object[] erasures), the
+    // mirror/marker arrays, the out/work lists, the flags, the Class pins.
+    // The descriptor and the Java declaration moved in the SAME commit
+    // (the b87 wire-gap lesson).
+    s.insert(("nativeItemTick", "(II[J[I[DI[I[D[I[D[I[II[J[II[Ljava/lang/Object;[Ljava/lang/Object;[B[F[B[I[I[I[IILjava/lang/Class;Ljava/lang/Class;Ljava/lang/Class;)I"));
     // B21: the kernel verdict walk — the walk-verdict precompute (doc 66).
     // b87: + the trailing I — the diet flag (the lib.rs RegisterNatives
     // descriptor and the Java declaration both grew it in the b87 fix;

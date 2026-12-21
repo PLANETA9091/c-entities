@@ -836,6 +836,824 @@ thread_local! {
     static T_FRPD: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
 }
 
+// ================================================================
+// b114 — THE ITEMFLUSH NATIVE APPLY (doc 70 §3; the fresh census §1e:
+// itemFlush 19.52% of the window — bucket self 33.6% + getBoolean 12.5%
+// + putObject/putInt ≈ 5-8 ms untaxed). The loop-B STATIC arms (the
+// delta write, the AP-FD mirror, the AP-GROUND mirror, the HAS_IMPULSE
+// store) leave the tick thread onto the rayon pool — the b32
+// quiet-sweep worker pattern: per-worker attached env (a daemon attach,
+// latched per thread), disjoint rows, the fold at the join. THE
+// ORDER-SENSITIVE CLASS STAYS JAVA (the b103 license + the pd
+// field-read-order analysis): the counters block, the verdict tables,
+// the quiet stamps, PICKUPDELAY/PD_DIRTY (the merge absorb's
+// pickupDelay = Math.max(this, other) + isMergableFast read the
+// candidate's LIVE pd field — vanilla's mid-loop view serves pd_pre for
+// the not-yet-visited rows; an upfront native pd write would serve
+// pd_post and shift the survivor's max by one decay step — the serial
+// write order IS the vanilla order), setPos/MOVED (probeBox + the
+// positional drain), the MERGE scan, the inactive arm, the
+// DESPAWN/VOID/LAND events, the i0-c tracker-quiet expansion.
+//
+// THE WORKER SHAPE (three phases per chunk, the JNI spec discipline):
+//   P2: the mirror/marker arrays pinned via GetPrimitiveArrayCritical —
+//       PURE array reads/writes only (no JNI calls inside the critical)
+//       — the row decisions, the mirror stamps, the counters, the two
+//       emission lists (work/i0c, compact order preserved).
+//   P4: the criticals released — the JNI writes per action row
+//       (GetObjectArrayElement + the NewObject Vec3 + SetObjectField /
+//       SetDoubleField / SetBooleanField + DeleteLocalRef), the
+//       first-apply field reads, the deferred mirror stamps collected.
+//   P5: the short pure-array re-pin — the deferred stamps land.
+// The seen==cn invariant is the FATAL class; any internal failure
+// flags err → the caller returns rc=-2 → the Java side runs the EXACT
+// pre-b114 serial arms (the graceful degrade, the qs quietPass
+// fallback precedent) with the belt err witness.
+// ================================================================
+
+/// The boot-once applier context (the QsCtx license: the global refs +
+/// the field ids are captured ONCE on the server thread; the workers
+/// only read them; the chunk rows are DISJOINT so the concurrent JNI
+/// field writes never collide).
+struct ApCtx {
+    vm: *mut jni::JavaVM,
+    items: jni::jobject, // the global ref of IB_ITEM (static final)
+    fast_refs: std::cell::UnsafeCell<jni::jobject>, // the lazy global ref of FAST_ROW_REFS (null until the first non-null param)
+    fid_pd: jni::jfieldID, // ItemEntity.pickupDelay "I" (the arm stays serial — kept for the wire symmetry)
+    fid_fd: jni::jfieldID, // Entity.fallDistance "D"
+    fid_gd: jni::jfieldID, // Entity.onGround "Z"
+    fid_ns: jni::jfieldID, // Entity.needsSync "Z"
+    fid_dm: jni::jfieldID, // Entity.deltaMovement "Lnet/minecraft/world/phys/Vec3;"
+    vec3_cls: jni::jobject, // the global ref of Vec3.class
+    mid_vec3: jni::jmethodID, // Vec3.<init> (DDD)V
+    amask: usize,        // ARENA.length - 1 (derived from RM_BIT's length)
+    arr_len: usize,      // the mirror arrays' shared length (= amask + 1)
+}
+unsafe impl Send for ApCtx {}
+unsafe impl Sync for ApCtx {}
+
+static AP_CTX: std::sync::Mutex<Option<std::sync::Arc<ApCtx>>> =
+    std::sync::Mutex::new(None);
+/// The permanent veto latch: a failed boot init retires the applier for
+/// the process — the caller returns rc=-2 and the Java side serves the
+/// exact serial arms from then on.
+static AP_DEAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The per-worker JNIEnv latch (the qs_worker_env twin): rayon workers
+/// persist, so each attaches to the JVM exactly once (as a daemon) and
+/// reuses the env forever.
+fn ap_worker_env(vm: *mut jni::JavaVM) -> Option<JniEnv> {
+    thread_local! {
+        static WENV: std::cell::Cell<*mut jni::JNIEnv> =
+            const { std::cell::Cell::new(std::ptr::null_mut()) };
+    }
+    WENV.with(|c| {
+        let cur = c.get();
+        if !cur.is_null() {
+            return Some(unsafe { JniEnv::from_raw(cur) });
+        }
+        unsafe {
+            let attach = (**vm).AttachCurrentThreadAsDaemon;
+            let mut p: *mut std::ffi::c_void = std::ptr::null_mut();
+            if attach(vm, &mut p, std::ptr::null_mut()) != jni::JNI_OK || p.is_null() {
+                return None;
+            }
+            let env = p as *mut jni::JNIEnv;
+            c.set(env);
+            Some(JniEnv::from_raw(env))
+        }
+    })
+}
+
+/// The per-chunk apply result (the parallel fold unit).
+#[derive(Default)]
+struct ApChunk {
+    work: Vec<i32>,
+    i0c: Vec<i32>,
+    // the P4 action rows: (array idx, is_fast, payload…)
+    delta_rows: Vec<(u32, bool, f64, f64, f64)>,
+    fd_rows: Vec<(u32, bool, i32, f32)>,
+    fd_defers: Vec<(u32, bool, i32, f32)>,
+    gd_rows: Vec<(u32, bool, i32, bool)>,
+    gd_defers: Vec<(u32, bool, i32, bool)>,
+    imp_rows: Vec<(u32, bool)>,
+    delta_w: u64,
+    dsame: u64,
+    fd_w: u64,
+    gd_w: u64,
+    imp_w: u64,
+    rest_w: u64,
+    inactive_w: u64,
+    pd_work: u64,
+    sentinel: u64,
+    seen: u64,
+    rm_skip: u64,
+    belt_skip: u64,
+    err: bool,
+}
+
+/// The boot-once context ensure (the QS_CTX pattern): the global refs +
+/// the field ids + the Vec3 ctor captured on the server thread; a miss
+/// latches AP_DEAD (the honest retire) and returns None.
+unsafe fn ap_ctx_ensure(
+    e: &JniEnv,
+    items: jni::jobjectArray,
+    fast_refs: jni::jobjectArray,
+    item_cls: jni::jclass,
+    entity_cls: jni::jclass,
+    vec3_cls: jni::jclass,
+    rm_bit: jni::jintArray,
+    rest_gen: jni::jintArray,
+    ap_fd: jni::jfloatArray,
+    ap_ground: jni::jbyteArray,
+) -> Option<std::sync::Arc<ApCtx>> {
+    if AP_DEAD.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let raw = e.raw();
+    let vt = *raw;
+    let mut g = match AP_CTX.lock() {
+        Ok(g) => g,
+        Err(_) => {
+            AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
+    };
+    if let Some(c) = g.as_ref() {
+        // the IB_ITEM is a static final array — the IsSameObject sanity
+        // gate per call (the qs arena pattern); a mismatch retires the
+        // applier honestly.
+        if !e.is_same_object(c.items, items as jni::jobject) {
+            drop(g);
+            AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
+        // the lazy FAST_ROW_REFS capture (the lane allocates on the first
+        // armed fast visit — the boot call may pass null).
+        let fr_cur = (*c.fast_refs.get()) as jni::jobject;
+        if !fast_refs.is_null() {
+            if fr_cur.is_null() {
+                let gref = e.new_global_ref(fast_refs as jni::jobject);
+                if gref.is_null() {
+                    drop(g);
+                    AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return None;
+                }
+                *c.fast_refs.get() = gref;
+            } else if !e.is_same_object(fr_cur, fast_refs as jni::jobject) {
+                drop(g);
+                AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            }
+        }
+        // the mirror arrays' length gate (the per-call sanity; the arrays
+        // are stable statics so a mismatch names a Java-side resize —
+        // never expected, fail-closed).
+        let len = ((*vt).GetArrayLength)(raw, rm_bit as jni::jobject) as usize;
+        if len != c.arr_len
+            || ((*vt).GetArrayLength)(raw, ap_fd as jni::jobject) as usize != c.arr_len
+            || ((*vt).GetArrayLength)(raw, ap_ground as jni::jobject) as usize != c.arr_len
+            || ((*vt).GetArrayLength)(raw, rest_gen as jni::jobject) as usize != c.arr_len
+        {
+            drop(g);
+            AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
+        return Some(c.clone());
+    }
+    // ---- the first-ever boot ----
+    let items_g = e.new_global_ref(items as jni::jobject);
+    let vec3_g = e.new_global_ref(vec3_cls as jni::jobject);
+    if items_g.is_null() || vec3_g.is_null() {
+        drop(g);
+        AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    }
+    let (Some(f_pd), Some(f_fd), Some(f_gd), Some(f_ns), Some(f_dm)) = (
+        e.get_field_id(item_cls, "pickupDelay", "I"),
+        e.get_field_id(entity_cls, "fallDistance", "D"),
+        e.get_field_id(entity_cls, "onGround", "Z"),
+        e.get_field_id(entity_cls, "needsSync", "Z"),
+        e.get_field_id(
+            entity_cls,
+            "deltaMovement",
+            "Lnet/minecraft/world/phys/Vec3;",
+        ),
+    ) else {
+        drop(g);
+        AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    };
+    let Some(mid) = e.get_method_id(vec3_cls, "<init>", "(DDD)V") else {
+        drop(g);
+        AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    };
+    let Ok(vm) = e.get_java_vm() else {
+        drop(g);
+        AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    };
+    let len = ((*vt).GetArrayLength)(raw, rm_bit as jni::jobject) as usize;
+    if len == 0
+        || ((*vt).GetArrayLength)(raw, ap_fd as jni::jobject) as usize != len
+        || ((*vt).GetArrayLength)(raw, ap_ground as jni::jobject) as usize != len
+        || ((*vt).GetArrayLength)(raw, rest_gen as jni::jobject) as usize != len
+    {
+        drop(g);
+        AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    }
+    let fr_g = if fast_refs.is_null() {
+        std::ptr::null_mut()
+    } else {
+        let gref = e.new_global_ref(fast_refs as jni::jobject);
+        if gref.is_null() {
+            drop(g);
+            AP_DEAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
+        gref
+    };
+    let c = std::sync::Arc::new(ApCtx {
+        vm,
+        items: items_g,
+        fast_refs: std::cell::UnsafeCell::new(fr_g),
+        fid_pd: f_pd,
+        fid_fd: f_fd,
+        fid_gd: f_gd,
+        fid_ns: f_ns,
+        fid_dm: f_dm,
+        vec3_cls: vec3_g,
+        mid_vec3: mid,
+        amask: len - 1,
+        arr_len: len,
+    });
+    *g = Some(c.clone());
+    Some(c)
+}
+
+/// The Send-licensed call-scoped args (the arrays are stable JVM refs
+/// for the call's duration; the workers use them only inside the join —
+/// the QsCtx partition license: the chunk rows are disjoint).
+struct ApArgs {
+    items: jni::jobjectArray,
+    fast_refs: jni::jobjectArray,
+    ap_fd: jni::jfloatArray,
+    ap_ground: jni::jbyteArray,
+    rest_gen: jni::jintArray,
+    rm_bit: jni::jintArray,
+    fd_armed: bool,
+    gd_armed: bool,
+    amask: usize,
+    arr_len: usize,
+}
+unsafe impl Send for ApArgs {}
+unsafe impl Sync for ApArgs {}
+
+/// The b114 apply phase: the compact list walks the rayon pool, the
+/// static arms write through JNI, the fold merges the counters + the
+/// emission lists. Returns Ok(()) when the phase completed (the caller
+/// returns rc=0), Err(()) on any internal failure (the caller returns
+/// rc=-2 — the Java side serves the exact serial arms).
+#[allow(clippy::too_many_arguments)]
+unsafe fn item_apply_phase(
+    e: &JniEnv,
+    od: &[f64],
+    oi: &[i32],
+    idv: &[i64],
+    fv: &[i32],
+    iv: &[i32],
+    frk: &[i64],
+    frpd: &[i32],
+    fast_n: usize,
+    cn: usize,
+    n: usize,
+    items: jni::jobjectArray,
+    fast_refs: jni::jobjectArray,
+    ap_fd: jni::jfloatArray,
+    ap_ground: jni::jbyteArray,
+    rest_gen: jni::jintArray,
+    rm_bit: jni::jintArray,
+    apply_out: jni::jintArray,
+    apply_work: jni::jintArray,
+    apply_flags: i32,
+    item_cls: jni::jclass,
+    entity_cls: jni::jclass,
+    vec3_cls: jni::jclass,
+) -> Result<(), ()> {
+    let raw = e.raw();
+    let vt = *raw;
+    if oi.len() < n * 5 + 1 || cn > n {
+        return Err(());
+    }
+    let list: &[i32] = &oi[n * 4 + 1..n * 4 + 1 + cn];
+    let Some(ctx) = ap_ctx_ensure(
+        e,
+        items,
+        fast_refs,
+        item_cls,
+        entity_cls,
+        vec3_cls,
+        rm_bit,
+        rest_gen,
+        ap_fd,
+        ap_ground,
+    ) else {
+        return Err(());
+    };
+    let fd_armed = apply_flags & 2 != 0;
+    let gd_armed = apply_flags & 4 != 0;
+
+    // ---- the parallel apply: row chunks on the rayon pool ----
+    use rayon::prelude::*;
+    let n_threads = rayon::current_num_threads().max(1);
+    const CHUNK_ROWS: usize = 8192;
+    let chunk = if n_threads <= 1 { cn.max(1) } else { CHUNK_ROWS };
+    let n_chunks = cn.div_ceil(chunk);
+    let args = ApArgs {
+        items,
+        fast_refs,
+        ap_fd,
+        ap_ground,
+        rest_gen,
+        rm_bit,
+        fd_armed,
+        gd_armed,
+        amask: ctx.amask,
+        arr_len: ctx.arr_len,
+    };
+    let ctx_ref: &ApCtx = &ctx;
+    let results: Vec<Option<ApChunk>> = (0..n_chunks)
+        .into_par_iter()
+        .map(|ci| {
+            let js = ci * chunk;
+            let je = ((js + chunk) as usize).min(cn);
+            if js >= je {
+                return None;
+            }
+            let Some(wenv) = ap_worker_env((*ctx_ref).vm) else {
+                return None; // the attach failure: the caller vetoes the tick
+            };
+            ap_chunk_apply(
+                &wenv, ctx_ref, &args, js, je, list, od, oi, idv, fv, iv, frk, frpd, fast_n,
+            )
+        })
+        .collect();
+    // ---- the fold (chunk order = compact order) ----
+    let mut work: Vec<i32> = Vec::new();
+    let mut i0c: Vec<i32> = Vec::new();
+    let mut delta_rows: Vec<(u32, bool, f64, f64, f64)> = Vec::new();
+    let mut fd_rows: Vec<(u32, bool, i32, f32)> = Vec::new();
+    let mut fd_defers: Vec<(u32, bool, i32, f32)> = Vec::new();
+    let mut gd_rows: Vec<(u32, bool, i32, bool)> = Vec::new();
+    let mut gd_defers: Vec<(u32, bool, i32, bool)> = Vec::new();
+    let mut imp_rows: Vec<(u32, bool)> = Vec::new();
+    let mut delta_w = 0u64;
+    let mut dsame = 0u64;
+    let mut fd_w = 0u64;
+    let mut gd_w = 0u64;
+    let mut imp_w = 0u64;
+    let mut rest_w = 0u64;
+    let mut inactive_w = 0u64;
+    let mut pd_work = 0u64;
+    let mut sentinel = 0u64;
+    let mut seen = 0u64;
+    let mut rm_skip = 0u64;
+    let mut belt_skip = 0u64;
+    for r in &results {
+        let Some(c) = r else {
+            return Err(()); // a worker attach failure: the caller vetoes
+        };
+        if c.err {
+            return Err(());
+        }
+        work.extend_from_slice(&c.work);
+        i0c.extend_from_slice(&c.i0c);
+        delta_rows.extend_from_slice(&c.delta_rows);
+        fd_rows.extend_from_slice(&c.fd_rows);
+        fd_defers.extend_from_slice(&c.fd_defers);
+        gd_rows.extend_from_slice(&c.gd_rows);
+        gd_defers.extend_from_slice(&c.gd_defers);
+        imp_rows.extend_from_slice(&c.imp_rows);
+        delta_w += c.delta_w;
+        dsame += c.dsame;
+        fd_w += c.fd_w;
+        gd_w += c.gd_w;
+        imp_w += c.imp_w;
+        rest_w += c.rest_w;
+        inactive_w += c.inactive_w;
+        pd_work += c.pd_work;
+        sentinel += c.sentinel;
+        seen += c.seen;
+        rm_skip += c.rm_skip;
+        belt_skip += c.belt_skip;
+    }
+    if seen != cn as u64 {
+        // the tc= 1:1 lesson: the walk invariant is the FATAL class
+        return Err(());
+    }
+    if work.len() + i0c.len()
+        > ((*vt).GetArrayLength)(raw, apply_work as jni::jobject) as usize
+    {
+        return Err(());
+    }
+
+    // ---- P4: the JNI writes (no criticals held) ----
+    let fr_cur = (*ctx.fast_refs.get()) as jni::jobject;
+    let mut fd_stamps: Vec<(i32, f32)> = Vec::with_capacity(fd_defers.len());
+    let mut gd_stamps: Vec<(i32, bool)> = Vec::with_capacity(gd_defers.len());
+    // the row ref resolve: the packed rows ride IB_ITEM[row], the fast
+    // rows ride FAST_ROW_REFS[lane] (the null lane ref = the honest fail).
+    macro_rules! row_ref {
+        ($idx:expr, $fast:expr) => {{
+            let arr: jni::jobject = if $fast {
+                if fr_cur.is_null() {
+                    return Err(());
+                }
+                fr_cur
+            } else {
+                items as jni::jobject
+            };
+            let obj = ((*vt).GetObjectArrayElement)(raw, arr, ($idx) as jni::jsize);
+            if obj.is_null() {
+                return Err(());
+            }
+            obj
+        }};
+    }
+    macro_rules! chk {
+        () => {
+            if e.exception_check() {
+                e.exception_clear();
+                return Err(());
+            }
+        };
+    }
+    for &(idx, fast, dx, dy, dz) in &delta_rows {
+        let obj = row_ref!(idx, fast);
+        let jargs = [
+            jni::jvalue { d: dx },
+            jni::jvalue { d: dy },
+            jni::jvalue { d: dz },
+        ];
+        let v = ((*vt).NewObjectA)(raw, ctx.vec3_cls, ctx.mid_vec3, jargs.as_ptr());
+        if v.is_null() {
+            ((*vt).DeleteLocalRef)(raw, obj);
+            chk!();
+            return Err(());
+        }
+        ((*vt).SetObjectField)(raw, obj, ctx.fid_dm, v);
+        ((*vt).DeleteLocalRef)(raw, v);
+        ((*vt).DeleteLocalRef)(raw, obj);
+        chk!();
+    }
+    for &(idx, fast, _slot, fdv) in &fd_rows {
+        let obj = row_ref!(idx, fast);
+        ((*vt).SetDoubleField)(raw, obj, ctx.fid_fd, fdv as f64);
+        ((*vt).DeleteLocalRef)(raw, obj);
+        chk!();
+    }
+    for &(idx, fast, slot, fdv) in &fd_defers {
+        let obj = row_ref!(idx, fast);
+        let cur = ((*vt).GetDoubleField)(raw, obj, ctx.fid_fd);
+        // the NaN-path verbatim: the stamp lands ONLY on a real write
+        // (fd == cur leaves the mirror NaN — the next apply re-reads).
+        if (fdv as f64) != cur {
+            ((*vt).SetDoubleField)(raw, obj, ctx.fid_fd, fdv as f64);
+            fd_stamps.push((slot, fdv));
+        }
+        ((*vt).DeleteLocalRef)(raw, obj);
+        chk!();
+    }
+    for &(idx, fast, _slot, want) in &gd_rows {
+        let obj = row_ref!(idx, fast);
+        ((*vt).SetBooleanField)(raw, obj, ctx.fid_gd, want as jni::jboolean);
+        ((*vt).DeleteLocalRef)(raw, obj);
+        chk!();
+    }
+    for &(idx, fast, slot, want) in &gd_defers {
+        let obj = row_ref!(idx, fast);
+        let cur = ((*vt).GetBooleanField)(raw, obj, ctx.fid_gd) != 0;
+        if want != cur {
+            ((*vt).SetBooleanField)(raw, obj, ctx.fid_gd, want as jni::jboolean);
+        }
+        // the net first-apply stamp: the serial arm stores cur?2:1 then
+        // want?2:1 on a flip — the fold is want?2:1 in both branches.
+        gd_stamps.push((slot, want));
+        ((*vt).DeleteLocalRef)(raw, obj);
+        chk!();
+    }
+    for &(idx, fast) in &imp_rows {
+        let obj = row_ref!(idx, fast);
+        ((*vt).SetBooleanField)(raw, obj, ctx.fid_ns, 1);
+        ((*vt).DeleteLocalRef)(raw, obj);
+        chk!();
+    }
+
+    // ---- P5: the deferred mirror stamps (the short pure-array re-pin) ----
+    if !fd_stamps.is_empty() {
+        let p = ((*vt).GetPrimitiveArrayCritical)(raw, ap_fd as jni::jobject, std::ptr::null_mut());
+        if p.is_null() {
+            return Err(());
+        }
+        let fp = p as *mut f32;
+        for &(slot, fdv) in &fd_stamps {
+            *fp.add(slot as usize) = fdv;
+        }
+        ((*vt).ReleasePrimitiveArrayCritical)(raw, ap_fd as jni::jobject, p, 0);
+    }
+    if !gd_stamps.is_empty() {
+        let p = ((*vt).GetPrimitiveArrayCritical)(
+            raw,
+            ap_ground as jni::jobject,
+            std::ptr::null_mut(),
+        );
+        if p.is_null() {
+            return Err(());
+        }
+        let gp = p as *mut i8;
+        for &(slot, want) in &gd_stamps {
+            *gp.add(slot as usize) = if want { 2 } else { 1 };
+        }
+        ((*vt).ReleasePrimitiveArrayCritical)(raw, ap_ground as jni::jobject, p, 0);
+    }
+
+    // ---- the write-backs: the emission lists + the out counters ----
+    if !work.is_empty() {
+        ((*vt).SetIntArrayRegion)(raw, apply_work, 0, work.len() as i32, work.as_ptr());
+    }
+    if !i0c.is_empty() {
+        ((*vt).SetIntArrayRegion)(
+            raw,
+            apply_work,
+            work.len() as i32,
+            i0c.len() as i32,
+            i0c.as_ptr(),
+        );
+    }
+    // the Java NIA_OUT layout: [0] work [1] i0c [2] delta [3] fd [4] gd
+    // [5] rest [6] dsame [7] inactive [8] pd_work [9] seen [10] sentinel
+    // [11] imp [12] rm_skip [13] belt_skip [14] spare [15] err
+    let out = [
+        work.len() as i32,
+        i0c.len() as i32,
+        delta_w as i32,
+        fd_w as i32,
+        gd_w as i32,
+        rest_w as i32,
+        dsame as i32,
+        inactive_w as i32,
+        pd_work as i32,
+        seen as i32,
+        sentinel as i32,
+        imp_w as i32,
+        rm_skip as i32,
+        belt_skip as i32,
+        0i32, // spare
+        0i32, // err = ok
+    ];
+    ((*vt).SetIntArrayRegion)(raw, apply_out, 0, 16, out.as_ptr());
+    chk!();
+    Ok(())
+}
+
+/// The per-chunk apply body: P2 (the critical-pinned decisions) + the
+/// action collection. The P4/P5 JNI writes run in the caller after the
+/// fold (no criticals held across JNI calls — the spec discipline).
+#[allow(clippy::too_many_arguments)]
+unsafe fn ap_chunk_apply(
+    wenv: &JniEnv,
+    _ctx: &ApCtx,
+    args: &ApArgs,
+    js: usize,
+    je: usize,
+    list: &[i32],
+    od: &[f64],
+    oi: &[i32],
+    idv: &[i64],
+    fv: &[i32],
+    iv: &[i32],
+    frk: &[i64],
+    frpd: &[i32],
+    fast_n: usize,
+) -> Option<ApChunk> {
+    let wr = wenv.raw();
+    let wvt = *wr;
+    let mut c = ApChunk::default();
+    // the chunk's KEY cursor start: the first lane entry whose position
+    // is >= the chunk's first row (the keys are validated strictly
+    // increasing — the exact serial cursor state at list[js]).
+    let mut cur = if fast_n > 0 && !frk.is_empty() {
+        frk.partition_point(|&k| (((k as u64) >> 40) as i32) < list[js] as i32)
+    } else {
+        0
+    };
+    // P2: the mirror/marker arrays pinned — PURE array ops only inside
+    // (no JNI calls while the criticals are held — the spec discipline).
+    let rm_p = ((*wvt).GetPrimitiveArrayCritical)(
+        wr,
+        args.rm_bit as jni::jobject,
+        std::ptr::null_mut(),
+    );
+    let rg_p = ((*wvt).GetPrimitiveArrayCritical)(
+        wr,
+        args.rest_gen as jni::jobject,
+        std::ptr::null_mut(),
+    );
+    let fd_p = if args.fd_armed {
+        ((*wvt).GetPrimitiveArrayCritical)(wr, args.ap_fd as jni::jobject, std::ptr::null_mut())
+    } else {
+        std::ptr::null_mut()
+    };
+    let gd_p = if args.gd_armed {
+        ((*wvt).GetPrimitiveArrayCritical)(
+            wr,
+            args.ap_ground as jni::jobject,
+            std::ptr::null_mut(),
+        )
+    } else {
+        std::ptr::null_mut()
+    };
+    if rm_p.is_null()
+        || rg_p.is_null()
+        || (args.fd_armed && fd_p.is_null())
+        || (args.gd_armed && gd_p.is_null())
+    {
+        if !rm_p.is_null() {
+            ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.rm_bit as jni::jobject, rm_p, 0);
+        }
+        if !rg_p.is_null() {
+            ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.rest_gen as jni::jobject, rg_p, 0);
+        }
+        if !fd_p.is_null() {
+            ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.ap_fd as jni::jobject, fd_p, 0);
+        }
+        if !gd_p.is_null() {
+            ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.ap_ground as jni::jobject, gd_p, 0);
+        }
+        return None;
+    }
+    let rm = rm_p as *const i32;
+    let rg = rg_p as *const i32;
+    let fdp = fd_p as *mut f32;
+    let gdp = gd_p as *mut i8;
+    let amask = args.amask;
+    let arr_len = args.arr_len;
+    'rows: for jx in js..je {
+        let i = list[jx] as usize;
+        let bits = oi[i * 4 + 2];
+        while cur < fast_n && (((frk[cur] as u64) >> 40) as i32) < (i as i32) {
+            cur += 1;
+        }
+        let row_fast = (bits & (1 << 23)) != 0
+            && fast_n > 0
+            && cur < fast_n
+            && (((frk[cur] as u64) >> 40) as i32) == (i as i32);
+        let (eid, lane) = if row_fast {
+            ((frk[cur] & 0xFFFF_FFFF) as usize, cur)
+        } else {
+            ((idv[i] & 0xFFFF_FFFF) as usize, 0usize)
+        };
+        c.seen += 1;
+        if *rm.add(eid & amask) == 1 {
+            c.rm_skip += 1;
+            continue; // L115b
+        }
+        if bits & (1 << 16) != 0 {
+            c.belt_skip += 1;
+            continue; // belt: the core excludes these (the defensive twin)
+        }
+        let f = fv[i] & 0x3F;
+        let inactive = if row_fast {
+            (bits & (1 << 24)) != 0
+        } else {
+            (f & 0x08) != 0 // F_INACTIVE (the IF_ namespace bit 3)
+        };
+        if inactive {
+            c.work.push(i as i32);
+            c.inactive_w += 1;
+            continue;
+        }
+        let o = i * 9;
+        let id_slot = eid; // the Java idSlot = eidRow unmasked
+        let mut need_java = false;
+        // 1. the delta arm — the direct write rows go native, the REST
+        //    rows route to the serial arm (the setDeltaMovement fallback
+        //    keeps its probe/rest semantics), the DELTA_SAME rows count
+        //    dsame (the L60 census stays exact, the non-rest share only —
+        //    the rest rows ride the serial arm's own counters).
+        if *rg.add(id_slot & amask) != 0 {
+            need_java = true;
+            c.rest_w += 1;
+        } else if bits & (1 << 14) == 0 {
+            let (dx, dy, dz) = (od[o], od[o + 1], od[o + 2]);
+            c.delta_w += 1; // the dwrite census: ALL bit14-clear non-rest rows
+            if dx.is_finite() && dy.is_finite() && dz.is_finite() {
+                c.delta_rows.push((jx as u32, row_fast, dx, dy, dz));
+            }
+            // non-finite: the vanilla skip — replicated (no write)
+        } else {
+            c.dsame += 1;
+        }
+        // 2. the pd arm — STAYS SERIAL (the merge absorb's Math.max +
+        //    isMergableFast read the candidate's LIVE field); the changed
+        //    rows enter the work list. The sentinel-flip witness counts
+        //    the structural-empty claim's live surface.
+        let pd = oi[i * 4 + 1];
+        let pd_changed = if row_fast {
+            (bits & (1 << 25)) == 0
+        } else {
+            pd != iv[i * 4 + 2]
+        };
+        if pd_changed {
+            need_java = true;
+            c.pd_work += 1;
+            let pre_pd = if row_fast {
+                if ((frk[lane] as u64) >> 32) & 1 != 0 {
+                    frpd[lane]
+                } else {
+                    pd // the lane unwritten = no change (the kernel's verdict)
+                }
+            } else {
+                iv[i * 4 + 2]
+            };
+            if (pre_pd == 32767) != (pd == 32767) {
+                c.sentinel += 1;
+            }
+        }
+        // 3. the fd arm — the B31 bit-26 fd-same skip, the NaN first-apply
+        //    defer (the field read is a JNI call — deferred to P4), the
+        //    compare-hit store + the stamp land in P2.
+        if args.fd_armed {
+            if bits & (1 << 26) == 0 {
+                if id_slot >= arr_len {
+                    c.err = true;
+                    break 'rows;
+                }
+                let fdv = od[o + 6] as f32;
+                let m = *fdp.add(id_slot);
+                if m.is_nan() {
+                    c.fd_defers.push((jx as u32, row_fast, id_slot as i32, fdv));
+                } else if (fdv as f64) != (m as f64) {
+                    *fdp.add(id_slot) = fdv;
+                    c.fd_rows.push((jx as u32, row_fast, id_slot as i32, fdv));
+                    c.fd_w += 1;
+                }
+            }
+        } else if bits & (1 << 26) == 0 {
+            need_java = true; // the disarmed mirror: the exact serial arm
+        }
+        // 4. the ground arm — the byte mirror, the first-apply defer, the
+        //    net stamp = want?2:1 (the two serial stores' exact fold).
+        if args.gd_armed {
+            if id_slot >= arr_len {
+                c.err = true;
+                break 'rows;
+            }
+            let want = bits & (1 << 1) != 0;
+            let g = *gdp.add(id_slot);
+            if g == 0 {
+                c.gd_defers.push((jx as u32, row_fast, id_slot as i32, want));
+            } else {
+                let cur_g = g == 2;
+                if want != cur_g {
+                    *gdp.add(id_slot) = if want { 2 } else { 1 };
+                    c.gd_rows.push((jx as u32, row_fast, id_slot as i32, want));
+                    c.gd_w += 1;
+                }
+            }
+        } else {
+            need_java = true; // the disarmed mirror: the exact serial arm
+        }
+        // 5. the impulse arm — the OR-only needsSync=true store (native);
+        //    the row may still owe the i0-c (the mask includes bit 2).
+        if bits & (1 << 2) != 0 {
+            c.imp_rows.push((jx as u32, row_fast));
+            c.imp_w += 1;
+        }
+        // 6. the serial-work bits: MOVED/MERGE/DESPAWN/VOID/LAND
+        if bits & ((1 << 0) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 9)) != 0 {
+            need_java = true;
+        }
+        if need_java {
+            c.work.push(i as i32);
+        } else {
+            c.i0c.push(i as i32);
+        }
+    }
+    // release the criticals (P2 done)
+    ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.rm_bit as jni::jobject, rm_p, 0);
+    ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.rest_gen as jni::jobject, rg_p, 0);
+    if args.fd_armed {
+        ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.ap_fd as jni::jobject, fd_p, 0);
+    }
+    if args.gd_armed {
+        ((*wvt).ReleasePrimitiveArrayCritical)(wr, args.ap_ground as jni::jobject, gd_p, 0);
+    }
+    Some(c)
+}
+
 /// JNI native: env is live on the calling (server) thread.
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn n_item_tick(
@@ -857,13 +1675,36 @@ pub extern "system" fn n_item_tick(
     fr_key: jni::jlongArray,
     fr_pd: jni::jintArray,
     fd_snap: i32,
-) -> i32 { let _site_guard = centities_core::SiteGuard::enter(6); 
+    // b114: the NATIVE APPLIER wire — the loop-B static arms leave the
+    // tick thread onto the rayon pool inside this call (the b32
+    // quiet-sweep worker pattern). The refs ride the batch arrays; the
+    // mirrors ride the same dense-slot arrays the serial arms ride;
+    // apply_out/apply_work carry the counters + the two emission lists;
+    // apply_flags: bit0 armed, bit1 the AP-FD mirror armed, bit2 the
+    // AP-GROUND mirror armed. The Class params are the boot-once pins
+    // (the qs Class-param precedent).
+    items: jni::jobjectArray,
+    fast_refs: jni::jobjectArray,
+    pd_dirty: jni::jbyteArray,
+    ap_fd: jni::jfloatArray,
+    ap_ground: jni::jbyteArray,
+    rest_gen: jni::jintArray,
+    rm_bit: jni::jintArray,
+    apply_out: jni::jintArray,
+    apply_work: jni::jintArray,
+    apply_flags: i32,
+    item_cls: jni::jclass,
+    entity_cls: jni::jclass,
+    vec3_cls: jni::jclass,
+) -> i32 { let _site_guard = centities_core::SiteGuard::enter(6);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors the
     // vtable pattern proven in lib.rs.
     return unsafe {
         n_item_tick_impl(
             env, _cls, wid, n, ids, flags, in_d, cdn, in_i, env_d, env_i, out_d, out_i, at,
             fast_n, fr_key, fr_pd, fd_snap,
+            items, fast_refs, pd_dirty, ap_fd, ap_ground, rest_gen, rm_bit,
+            apply_out, apply_work, apply_flags, item_cls, entity_cls, vec3_cls,
         )
     };
 }
@@ -888,6 +1729,19 @@ unsafe fn n_item_tick_impl(
     fr_key: jni::jlongArray,
     fr_pd: jni::jintArray,
     fd_snap: i32,
+    items: jni::jobjectArray,
+    fast_refs: jni::jobjectArray,
+    pd_dirty: jni::jbyteArray,
+    ap_fd: jni::jfloatArray,
+    ap_ground: jni::jbyteArray,
+    rest_gen: jni::jintArray,
+    rm_bit: jni::jintArray,
+    apply_out: jni::jintArray,
+    apply_work: jni::jintArray,
+    apply_flags: i32,
+    item_cls: jni::jclass,
+    entity_cls: jni::jclass,
+    vec3_cls: jni::jclass,
 ) -> i32 {
     let n = n.max(0) as usize;
     if n == 0 || wid < 0 || wid >= 8 {
@@ -1913,7 +2767,51 @@ unsafe fn n_item_tick_impl(
                                     ));
                                 }
                             }
-                            0
+                            // ---- b114: the NATIVE APPLY phase (the loop-B
+                            // static arms off the tick thread — the rayon
+                            // join completes INSIDE this call, before the
+                            // Java loop B runs its merge scans). rc = -2 on
+                            // an internal failure: the core results above
+                            // stay valid, the Java side runs the EXACT
+                            // pre-b114 serial arms (the graceful degrade)
+                            // with the belt err witness. The skipped shape
+                            // zeroes the out counters (a stale belt witness
+                            // from a previous tick would dirty the
+                            // off-shape asserts).
+                            if apply_flags & 1 != 0 && cn > 0 {
+                                match item_apply_phase(
+                                    &e,
+                                    &od,
+                                    &oi,
+                                    &idv,
+                                    &fv,
+                                    &iv,
+                                    &frk,
+                                    &frpd,
+                                    fast_n,
+                                    cn,
+                                    n,
+                                    items,
+                                    fast_refs,
+                                    ap_fd,
+                                    ap_ground,
+                                    rest_gen,
+                                    rm_bit,
+                                    apply_out,
+                                    apply_work,
+                                    apply_flags,
+                                    item_cls,
+                                    entity_cls,
+                                    vec3_cls,
+                                ) {
+                                    Ok(()) => 0,
+                                    Err(()) => -2,
+                                }
+                            } else {
+                                let z = [0i32; 16];
+                                ((*vt).SetIntArrayRegion)(raw, apply_out, 0, 16, z.as_ptr());
+                                0
+                            }
                         })
                     })
                 })
