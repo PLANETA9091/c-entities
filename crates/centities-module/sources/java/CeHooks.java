@@ -21564,7 +21564,7 @@ public final class CeHooks {
      *  The moonrise$tick skip is implied by the caller's continue: the
      *  te's own update-count gate would skip its seenBy walk, and the
      *  per-player updatePlayer loop is the no-op proven above. */
-    private static boolean trackerFastExit(Entity ent, Object te) {
+    private static boolean trackerFastExit(Entity ent, Object te, int sid) {
         if (!TRACKER_EXIT_OK) return false;
         // a mirror-owned slot (the fill's TT_OK identity) owes its tickCount
         // increments to the TT_FLAT mirror — the quiet/cached pair owns it;
@@ -21587,7 +21587,32 @@ public final class CeHooks {
             if (!(seen instanceof java.util.Set<?> ss) || ss.isEmpty()) {
                 return false;
             }
-            if (ent.syncVelocity || U.getByte(ent, O_ENT_SYNC_POS) != 0
+            // b112: the FAST-EXIT mirror — the syncPosition term of the
+            // three-flag OR-gate served by the per-slot stamp (the census
+            // rank 1: this site is the drain's dominant getByte — the exit
+            // runs per tracked row per tick). Slot hit = the byte term is
+            // FALSE provably (the last observation false, no restitute of
+            // THIS entity since) — the gate reduces to the other two flags;
+            // unknown slot = the exact read + the fill on a false verdict;
+            // a true read declines verbatim (the stamp already unknown).
+            boolean spTrueF;
+            int[] spV = SP_STAMP;
+            if (SP_MEMO_SCHEME == 1 && SP_FAST_ON && spV != null
+                    && sid >= 0) {
+                int spVs = sid & AMASK;
+                if (spV[spVs] != 0) {
+                    spFastHits++; // the stamped false — the byte read skipped
+                    spTrueF = false;
+                } else if ((spTrueF = U.getByte(ent, O_ENT_SYNC_POS) != 0)) {
+                    return false; // the syncPosition term is live — decline
+                } else {
+                    spFastFills++; // the real false read — stamp the slot
+                    spV[spVs] = 1;
+                }
+            } else {
+                spTrueF = U.getByte(ent, O_ENT_SYNC_POS) != 0;
+            }
+            if (ent.syncVelocity || spTrueF
                     || ent.needsSync) {
                 return false;
             }
@@ -22739,7 +22764,7 @@ public final class CeHooks {
                     }
                     if (te == null) continue;     // vanilla bc 46-51 — SKIP
                     // the fast exit (21543 verbatim).
-                    if (trackerFastExit(ent, te)) {
+                    if (trackerFastExit(ent, te, sid)) {
                         RV_EXIT_L[w]++;
                         continue; // SKIP
                     }
@@ -24914,7 +24939,7 @@ public final class CeHooks {
                 if (te == null) continue;                     // vanilla bc 46-51
                 // L151: the exact sendChanges fast-exit (the same license
                 // the raw loop runs — the per-entity chain is order-free).
-                if (trackerFastExit(ent, te)) {
+                if (trackerFastExit(ent, te, sid)) {
                     ttlExit++;
                     continue;
                 }
@@ -25243,7 +25268,7 @@ public final class CeHooks {
                         if (te == null) continue;                     // vanilla bc 46-51
                         // L151: the exact sendChanges fast-exit (the same license
                         // the raw loop runs — the per-entity chain is order-free).
-                        if (trackerFastExit(ent, te)) {
+                        if (trackerFastExit(ent, te, sid)) {
                             ttlExit++;
                             continue;
                         }
@@ -25558,14 +25583,16 @@ public final class CeHooks {
                     // skip moonrise$tick (the stable-geometry + pos==base
                     // license proves updatePlayer a no-op) AND sendChanges,
                     // replicating the vanilla fast-exit tail exactly.
-                    if (trackerFastExit(ent, te)) {
+                    // b112: the slot derives BEFORE the exit — the mirror rides
+                    // the same read (the reads are pure, the L15b reorder rule).
+                    int m = entId(ent) & AMASK;
+                    if (trackerFastExit(ent, te, m)) {
                         ttlExit++;
                         continue;
                     }
-                    int m = entId(ent) & AMASK;
                     Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                             .moonrise$getChunkData().nearbyPlayers;
-                    if (ttlFastPath(ent, te, chunk, m)) { // b112: the slot already paid — the mirror rides free
+                    if (ttlFastPath(ent, te, chunk, m)) { // the slot already paid — the mirror rides free
                         ttlFuse++;
                         // L190c: the warm-slot gate — the raw-loop twin of the
                         // sweep's gate above; same license, the slot rides m.
