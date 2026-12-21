@@ -12874,3 +12874,36 @@ ARMED), conn-баг найден/понят/исправлен по числам
    serve ранг-1 (потолок ~12, после переписи callers) → (3) itemFlush native-applier →
    (4) send-lanes A → (5) intersects other-ведро (deep) → хвост T1-T4. Планка: untaxed
    дневной бэнд p50 ~74-101 → 50.
+
+## addendum 160 — СЕССИЯ b113: astamp-КОНСАЛЬТ ЗАКРЫТ (два честных гейта, ноль кода), ПЕРЕПИСЬ CALLERS (ранг-1 имена), b113-ПАКЕТ (A фальсифицирован поясом, C kept) (2026-12-21)
+
+1. АСТАМП-КОНСАЛЬТ (очередь-159 п.1): полёт-1 50847090269 — инфра-флейк (JVM умер после
+   baseline.json, JFR-дамп оборван, «jfr parse failed»; пояс жив spf=20.4M/41.3k=99.8%);
+   полёт-2 50849801720 — честный FATAL воркфлоу «stamp fork empty on mixed-200k
+   (as=0/0/0/ok)»: когорта структурно ноль без actQuery (aq=0/0/0/off), армировка когорты =
+   точная b105-форма = ряд 36 (ОТБРОШЕНО +8.5..+15, кластер закрыт пятым полётом).
+   Оговорка worklog-159 «вердикта не было» — ОШИБКА, вердикт в ряду 36 есть. Ранг закрыт.
+2. ПЕРЕПИСЬ CALLERS (бесплатно): scripts/b113_callers_census.py на ON-ноге rec.jfr
+   50839676753 — бакеты 1:1 с таблицей §1e; ранг-1 имена: itemFlush getObject 287/294 =
+   vec3Cached miss-путь (b111 O_ENT_DELTA, vc=0/26.2M — чистый налог ~2.5-3 мс);
+   walk-drainApply 150 = RefField.getObj(te) (serverEntity hop); 72 = updatePlayerSkip;
+   drain putInt 143 = qm SIT-arm O_SIT_TICKS RMW (строка 24863 старого дерева); NM_RES
+   getBoolean 126; trackerDispatch 294 = собственные три direct-offset чтения. НЕ СТРОИТСЯ:
+   trk/interp-serve (капчеры только у SIT-arm — NO_OP-когорта без капчеры = ложный
+   fast-exit = дивергенция; e-serve 1 из 3 при слабой warm-аргументации — запарковано).
+3. b113 (c9a69ae9): (A) TT-REF final-field serve (CE_TTSERVE; слот tpar→ttServe — третий
+   прецедент b110-fix) + (C) b111 miss-read retirement (VC_FIELD_ON оптин, vcfReuse default
+   false). Батарея вся зелёная (javac/cargo/32 теста/YAML 25/belt-sim 5+6/bash -n);
+   parity 12/12 GREEN (50853235313) + module SUCCESS (50853240772) + консульт
+   50852884410 ГЕЙТ PASS 864.89/143.72/0.166 — дневной witness-класс (пара b112-fix1
+   844→142.85/0.169). ПОЯС: ts=0/24M — serve-когорта НОЛЬ (applied = дeклайн-когорта,
+   te в RING, не в TT_REF) — **форма A фальсифицирована по контенту, консервируется
+   input-gated (прецедент b94); (C) KEPT (ценз-ранг-1, чтение = чистый налог, shipped
+   default = pre-b111 форма; эффект ~−2.5-3 по цензе, сольный замер нечитаем шумом дня)**.
+   Ряд 43 targets.md финален.
+4. ФЛЕЙКИ ДНЯ: два (JFR-dump race 50847090269 + честный FATAL 50849801720 — не флейки
+   кода, гейты сработали как спроектированы). Ноль maven-429.
+5. ОЧЕРЕДЬ-160: (1) b114 itemFlush NATIVE APPLIER (doc 70 §3, потолок ~5-8, loop-B записи
+   через JNI Set*-поля, Rust garant-пул) → (2) putInt-диета (SIT_TICKS, нативная партия,
+   ~1.4) → (3) NM_RES-зеркало (~1.2) → (4) send-lanes A (1-1.5) → (5) intersects deep
+   (~5) → хвост T1-T4. Планка: untaxed p50 ~74-101 → 50.

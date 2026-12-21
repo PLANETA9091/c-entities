@@ -368,3 +368,84 @@ mean 110.84 p50 98.51 p90 125.29 p95 209.62 p99 332.86 max 393.26 | spawned item
 ~2-2.5 мс) → (2) Unsafe-object serve ранг-1 (TT_REF-расширение, ~12 мс потолок, ценз-гейт:
 перепись callers ДО формы) → (3) itemFlush native-applier (doc 70 §3) → (4) send-lanes A →
 (5) intersects other-ведро (deep) → хвост T1-T4.
+
+## 1f. b113 СЕССИЯ: astamp-КОНСАЛЬТ (ЗАКРЫТ ЧЕСТНЫМИ ГЕЙТАМИ) + ПЕРЕПИСЬ CALLERS (Ранг-1 имена) + b113-ПАКЕТ (2026-12-21, дерево c9a69ae9, стек эпохи)
+
+### (1) astamp-консульт (очередь-158/159 пункт 1) — ДВА ПОЛЁТА, ОБА УБИТЫ ЧЕСТНЫМИ ГЕЙТАМИ, НОЛЬ КОДА
+
+Полёт-1 (run 50847090269, e168e4f0, astamp=true без actQuery): ГЕЙТ НЕ НАПЕЧАТАЛСЯ — JVM умер
+после baseline.json (BOT-KICKED → обрыв graceful JFR-дампа → «jfr parse failed» → exit 1) — класс
+инфра-флейка (прецедент b110-полёт-2), пояс жив: spf=20.36M/41.3k = 99.8% hit-rate, r6/wf/tb/qm
+зелёные, desync=0, as=0/0/0/ok. Полёт-2 (run 50849801720, тот же payload): честный FATAL гейта
+воркфлоу «stamp fork empty on mixed-200k (as=0/0/0/ok)» — астamp-форк ТРЕБУЕТ непустой когорты,
+а когорта структурно ноль: astamp едет ПОВЕРХ b95 actQuery-serve (aq=0/0/0/off — дефолт).
+**ВЕРДИКТ: астamp-ранг ЗАКРЫТ — армировка без actQuery инертна (as=0/0/0), армировка когорты =
+точная b105-форма = ряд 36 ОТБРОШЕНО ЧИСЛАМИ (+8.5..+15.0 парной регрессии, активационный
+кластер закрыт ПЯТЫМ полётом). Оговорка worklog-159 «вердикта не было» ОШИБОЧНА — ряд 36
+содержит вердикт; очередь-159 пункт (1) исполнен нулевой ценой и закрыт.**
+
+### (2) ПЕРЕПИСЬ CALLERS (ценз-гейт ряда 42, БЕСПЛАТНО локально — scripts/b113_callers_census.py на ON-ноге rec.jfr ценз-полёта 50839676753)
+
+Бакеты воспроизводят таблицу §1e 1:1 (drain-newTracker 145 / itemFlush 431 / walk-drainApply 222 /
+trackerDispatch 294 unsafe-листьев). Именованные сайты (лист → непосредственный звонящий):
+
+| Бакет | Лист | Сэмплы | Сайт |
+|---|---|---|---|
+| trackerDispatch | getObject | 294 | сам trackerDispatch — три direct-offset чтения (entity/trackedPlayers/interp), ~1/3 = e-хоп |
+| walk-drainApply | getObject | 150 | RefField.getObj(te) <- rvDrainApply — te.serverEntity hop на applied-строку |
+| walk-drainApply | getObject | 72 | updatePlayerSkip — te→e + pos-хопы на route-1 gate |
+| itemFlush | getObject | 287 | **vec3Cached miss-путь — b111 O_ENT_DELTA-чтение (vc=0/26.2M — ноль хитов = чистый налог ~2.5-3 мс)** |
+| itemFlush | getBoolean | 126 | nativeMobBoundary — NM_RES per-row |
+| drain-newTracker | putInt | 143 | **qm SIT-arm строки — O_SIT_TICKS RMW (строка 24863 старого дерева; vhST.set инлайнится в Unsafe.putInt)** |
+
+НЕ СТРОИТСЯ (ценз называет, лицензии не проходят): trackerDispatch trk/interp — TT_REF-капчеры
+[ob+3]/[ob+4] существуют ТОЛЬКО для SIT-arm строк (fill под SteppedInterpolationTracker-шейпом) —
+доминирующая NO_OP-когорта fast-exit капчеры НЕ имеет (serve = ложный fast-exit = дивергенция);
+e-serve экономит 1 из 3 чтений при слабой warm-аргументации — запарковано.
+
+### (3) b113-ПАКЕТ: (A) TT-REF FINAL-FIELD SERVE + (C) b111 MISS-READ RETIREMENT (коммит c9a69ae9)
+
+(A) под CE_TTSERVE (новый инпут ttServe — слот tpar РЕЦИКЛЕН, третий прецедент b110-fix: b81-эра
+settled фазой-2 r6core/wfork; токен tpar= пассивен /off): serve VH_TE_SERVERENT.getObj(te) из
+TT_REF[sid*5+1] под identity TT_REF[sid*5]==te на сайтах sendChanges route-2/3 + route-1 gate + L70
+recapture; лицензии = FINALITY (te.serverEntity — FINAL-поле, javap-пин) + IDENTITY (release нулит
+[ob] первым, fill пишет пару [ob]/[ob+1] рядом, drain после join — окна не пересекаются).
+(C) VC_FIELD_ON = оптин-паттерн («1».equals — инверт из armed): shipped jar default = точная
+pre-b111 fresh-форма; инпут vcfReuse дефолт false (арм консультируем, оба направления).
+
+Батарея: javac EXIT 0, cargo check EXIT 0, module 32/32 (JNI-WIRE GUARD GREEN), YAML 25 инпутов,
+b113 belt-sim 5+6 ALL GREEN, pair-run bash -n OK. Полёты: parity 12/12 GREEN (50853235313,
+c9a69ae9) + module SUCCESS (50853240772) + консульт (50852884410, ttServe=true, vcfReuse=false,
+mixed-200k):
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [864.9]                [143.7]                  864.89   143.72  0.166  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+Пояс: **ts=0/24,025,242/ok — serve-когорта НОЛЬ: applied-строки = дeклайн-когорта
+(ttlFastPath-FALSE), их te живёт в RING-кольце, НЕ в TT_REF (TT_REF наполняет fill
+противоположной — кэш/тихой — когорты); identity-гейт = чистые +2 чтения на строку без
+экономии. ФОРМА A ФАЛЬСИФИЦИРОВАНА ПОЯСОМ ПО КОНТЕНТУ** (класс b85-fix2: когорта не существует).
+Ratio 0.166 = дневной witness-класс (same-stack полёты дня 0.134-0.169 при off 627-908, пара
+b112-fix1 844→142.85/0.169; same-sha ±30 мс) — собственный эффект формы в шуме не читается,
+но фальсификация по поясу НЕ зависит от шума.
+
+**ВЕРДИКТ: (A) ОТБРОШЕНО ПО КОНТЕНТУ — консервируется input-gated (прецедент b94: CE_TTSERVE
+жив, shipped default OFF, ts=0/0/off пассивен на будущих полётах); (C) KEPT — отмена b111
+miss-чтения (ценз-ранг-1 itemFlush, когорта ноль всю эру, чтение = чистый налог) — shipped
+default = pre-b111 форма, собственный эффект ~−2.5-3 мс по цензе (сольный замер нечитаем
+дневным шумом — ряд ведётся по цензе, не по консалту); ряд 43 финален.**
+
+### ОЧЕРЕДЬ-160 (по свежим числам, перепись-160)
+
+1. **b114 itemFlush NATIVE APPLIER** (doc 70 §3, потолок ~5-8 мс untaxed: itemFlush self 33.6% +
+   getBoolean 12.5% + putObject/putInt — loop-B delta/fd/ground/impulse записи через JNI Set*-поля,
+   Rust garant-пул, natives_parity-таблица растёт в одном коммите с нативом).
+2. putInt-диета (SIT_TICKS RMW ~1.4 мс — нативная партия TB-батча, форма i0-a2c dispFast).
+3. nativeMobBoundary NM_RES-зеркало (b85-класс, ~1.2 мс).
+4. send-lanes A (sendChanges 5.15% минус probeSitMutate — 1-1.5 мс).
+5. intersects other-ведро (deep, ~5% окна) → хвост T1-T4.
+Планка: untaxed дневной бэнд p50 ~74-101 → 50.
