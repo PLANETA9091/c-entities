@@ -19,10 +19,16 @@ on:
         description: "true = the b111 ALLOC-DIET RANK-1a FIELD-REUSE of the delta writeback ships its default armed shape on BOTH legs: CE_VC_FIELD=1 via the EXTRA_ENV slot (the alloc census rank (a) — vec3Cached-miss 794.5 MB of fresh Vec3 per 128s window <- itemTickFlush, the moving-item cohort whose DELTA_SAME bit was not raised yet the output still lands on the field's own value: the miss path reads the CURRENT delta field (one Unsafe read next to the store) and on a value-equal hit returns the FIELD'S instance — the caller's store writes the same ref back, zero alloc, value-identical (the L16 DELTA_SAME license verbatim extended by one read; the L122 2-way cache already ships the same value-equal reuse shape, parity green across the era). The diet feeds BOTH the young-gen cadence (the spike class = the joins) AND the worker-burst stretch (the flush writeback allocs sit on the apply path). The belt vc=fieldReuse/fresh counts the cohort — shape-only when armed (the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (vcfReuse=false) asserts fieldReuse==0 — the counters never move without the arm. false = CE_VC_FIELD=0 = the exact pre-b111 fresh shape (the fresh alloc on every miss). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
-      ctWindow:
-        description: "true = both legs get CE_CT_WINDOW=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b22 checkThread window; the switch is System.getenv-read so it rides the process env, not the argv; default false = the var is not set at all — the shipped b23 behavior, the window OFF byte-identical: the ct-off pricing flight 46595949474 restored despawn ON to the b21 level)"
+      spFast:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (second use): the 25-input hard
+        # limit — this slot carried the b22 checkThread-window A/B (the
+        # shipped b23 behavior settled long ago, the ct-off pricing flight
+        # 46595949474 graded it); it now carries the b112 spFast rung. The
+        # ct=0 belt token still prints (the module keeps the window OFF by
+        # default — nobody dispatches the old A/B anymore).
+        description: "true = the b112 DRAIN-SIDE SYNCPOSITION MIRROR ships its default armed shape on BOTH legs: CE_SP_FAST=1 via the EXTRA_ENV slot (the fresh census rank 1 of the mirror family: drain-newTracker 9.26% of the tick thread with the O_ENT_SYNC_POS getByte at 49.2% of the bucket ≈ 4.6% of the window ≈ 3.4 ms — the ttlFastPath interp branch reads Entity.syncPosition per tracked row per tick; the b85 per-slot stamp SP_STAMP serves it: a slot hit = the last observation was FALSE and no restitute OF THIS ENTITY ran since (the b112 probe kills the SLOT, not the epoch — the b85 global bump thrashed every stamp on every restitute, the drain mirror could never amortize; the restitutes are per-entity and rare ~90/tick — the stamps hold for the resting cohort); the row's arena slot rides FREE (the sid param — the walk loops already index every array by it, the b91 SM_CUR_SID pin license); unknown slot = the exact read + the fill on a false verdict; the true read declines verbatim. The b85 memo site (ttlCachedPath SIT branch) rides the SAME per-slot protocol. Belt spf=hits/fills — armed = the hits must pair with the drain cohort (shape-only while the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (spFast=false) asserts spf=0/0 — the counters never move without the arm. false = CE_SP_FAST=0 = the exact pre-b112 raw read at the drain site. Default true — the shipped jar default is armed"
         required: false
-        default: 'false'
+        default: 'true'
       pfcCache:
         description: "true = both legs get CE_PFC_CACHE=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b24 pushFlags chunk-flag cache; default false = the var not set = the shipped b26 default OFF — the flight-graded verdict: the cache taxed the mob-heavy ON legs, the opt-out flight 46920711901 read mobs 0.022 / spread 0.068 / despawn 0.076, the best rows of the campaign)"
         required: false
@@ -163,7 +169,7 @@ jobs:
       - name: Paired off/on runs
         env:
           CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'true' }}
-          CE_CT_WINDOW_INPUT: ${{ github.event.inputs.ctWindow || 'false' }}
+          CE_SPFAST_INPUT: ${{ github.event.inputs.spFast || 'true' }}
           CE_PFC_INPUT: ${{ github.event.inputs.pfcCache || 'true' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
@@ -430,8 +436,12 @@ jobs:
             # opts in via CE_CT_WINDOW=1; the ON-leg judge belt proves the
             # honored direction straight from the module's own log — the
             # same belt pattern as pp=.
+            # the ctWindow slot is RECYCLED (the second b110-fix precedent use):
+            # the input now carries the b112 spFast rung; the old CE_CT_WINDOW
+            # opt-in is gone (the shipped b23 behavior = the window OFF — the
+            # module's own disabled line still prints, the ct=0 token passive).
             CTENV=""
-            if [ "${CE_CT_WINDOW_INPUT:-false}" = "true" ]; then CTENV="CE_CT_WINDOW=1"; fi
+            if [ "${CE_SPFAST_INPUT:-true}" = "false" ]; then SPFASTENV="CE_SP_FAST=0"; else SPFASTENV="CE_SP_FAST=1"; fi
             # b26 — the PFC default FLIP: the shipped default is cache OFF
             # (the var NOT set at all = the shipped b26 behavior, byte-
             # identical to the flight-proven opt-out shape); pfcCache=true
@@ -464,14 +474,14 @@ jobs:
             # flag set without the unlock killed the JVM at boot, the leg
             # died in 5s, the bot hit the dead port ECONNREFUSED).
             if [ "${GCTAIL_INPUT:-false}" = "true" ]; then EJVM="$EJVM -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25"; fi
-                echo "=== pair r$r $SC arm=$ARM ctWindow=${CE_CT_WINDOW_INPUT:-true} pfcCache=${CE_PFC_INPUT:-false} vcfReuse=${CE_VCFIELD_INPUT:-true} extra=[$EJVM] env=[$CTENV $PFCENV $VCFENV] ==="
+                echo "=== pair r$r $SC arm=$ARM pfcCache=${CE_PFC_INPUT:-false} vcfReuse=${CE_VCFIELD_INPUT:-true} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $VCFENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$CTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV $TLENV $VCFENV" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV $TLENV $VCFENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -489,20 +499,27 @@ jobs:
                   # ppPorts A/B input is RECYCLED (the b110-fix 25-input
                   # precedent) — the pp honored asserts moved out with the
                   # slot; the pp= snapshot stays a passive token.
-                  # addendum 51 — the ctWindow belt, the b23 default: the
-                  # shipped default flight (ctWindow=false, env unset) asserts
-                  # the module's own disabled line + NO arm line + ct=0 even
-                  # with the applier traffic (the window OFF honored); the
-                  # opt-in flight (ctWindow=true -> CE_CT_WINDOW=1) asserts
-                  # the arm line (a silent handle-probe failure kept vanilla
-                  # behind a PASS once — the L185 lesson, now judge-graded in
-                  # both directions).
-                  if [ "${CE_CT_WINDOW_INPUT:-false}" = "true" ]; then
-                    grep -q "precomputed ServerEntityLookup.checkThread window (both overloads)" "$LOG" || { echo "FATAL: CT window arm line missing (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
+                  # the ctWindow A/B input is RECYCLED (the second b110-fix
+                  # precedent) — the addendum-51 asserts moved out with the
+                  # slot; the ct=0 token stays passive (the window OFF ships).
+                  # b112 — the drain-side syncPosition mirror belt: the spf=
+                  # snapshot (hits/fills) must exist and parse on EVERY ON
+                  # leg. Armed (spFast=true, the default): SHAPE-ONLY — the
+                  # drain cohort is workload-dependent (the b85-fix2 lesson:
+                  # the consult-1 proved the SIT cohort ZERO at mixed-200k —
+                  # an assert hits>0 would FATAL on a legit kept-inert-by-
+                  # content leg; the cohort's SIZE is the flight's read). The
+                  # opt-out (spFast=false) asserts spf=0/0 — the counters
+                  # never move without the arm (CE_SP_FAST=0).
+                  if [ "${CE_SPFAST_INPUT:-true}" != "false" ]; then
+                    SPFSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spf=[0-9]+/[0-9]+" || true)
+                    case "$SPFSNAP" in
+                      spf=*/[0-9]*) : ;;
+                      *) echo "FATAL: spf= snapshot missing (r$r $SC snap=$SPFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
                   else
-                    grep -q "checkThread window disabled (CE_CT_WINDOW)" "$LOG" || { echo "FATAL: ct window OFF default NOT honored (r$r $SC)"; grep "checkThread" "$LOG" | tail -3; exit 1; }
-                    grep -q "precomputed ServerEntityLookup.checkThread window" "$LOG" && { echo "FATAL: CT weave armed with the window off (r$r $SC)"; exit 1; }
-                    grep -q "ct=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ct nonzero with the window off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                    SPFSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spf=[0-9]+/[0-9]+" || true)
+                    [ "$SPFSNAP" = "spf=0/0" ] || { echo "FATAL: spf= counters dirty with the arm off (r$r $SC snap=$SPFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b24 — the PFC belt, both directions judge-graded: the
                   # opt-in flight (pfcCache=true -> CE_PFC_CACHE=1) asserts

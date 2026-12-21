@@ -2647,6 +2647,11 @@ public final class CeHooks {
                 // sit-bearing legs is the memo serving the classification.
                 + " spm=" + spMemoHits + "/" + spRealReads
                 + "/" + spKnockBumps + "/" + spArm
+                // b112: the drain-side mirror belt — spf=hits/fills (the hits
+                // = the getByte reads skipped on the stamped slots, the fills
+                // = the first real reads that stamped; the arm rides the b85
+                // scheme gate + CE_SP_FAST, a silent cohort = the L175 class)
+                + " spf=" + spFastHits + "/" + spFastFills
                 // b90: the stand-registry belt — sr= arm/walkSkips/flips/
                 // bad/rearm. The arm walk-skips pair per pass (40k certified
                 // stands): arm>0 AND walkSkips>0 on every stand-bearing leg
@@ -7731,10 +7736,26 @@ public final class CeHooks {
     // (2^31 calls ≈ hours — the wrap pays one 4MB fill, sound).
     public static final boolean SP_MEMO_ON =
             !"0".equals(System.getenv("CE_SP_MEMO"));
+    // b112: the DRAIN-SIDE mirror door (the ttlFastPath getByte serve — the
+    // fresh census rank 1 of the mirror family: drain-newTracker 9.26% of
+    // the tick thread, the getByte 49.2% of the bucket ≈ 3.4 ms). The
+    // protocol rides the SAME SP_STAMP table as the b85 memo but with the
+    // b112 PER-SLOT validity: stamp != 0 ⟺ the last observation of THIS
+    // slot was FALSE and no restitute OF THIS ENTITY ran since (the probe
+    // kills the slot, not the epoch — the restitutes are per-entity and
+    // RARE: ~90/tick across ~20k slots — the stamps hold for the whole
+    // resting cohort). CE_SP_FAST=0 = the exact pre-b112 raw read at the
+    // drain site (the b85 memo site keeps its upgraded shape).
+    public static final boolean SP_FAST_ON =
+            !"0".equals(System.getenv("CE_SP_FAST"));
     public static volatile int[] SP_STAMP;
-    public static volatile int SP_KNOCK_EPOCH = 1;
+    public static volatile int SP_KNOCK_EPOCH = 1; // b112: retired — the per-slot kills replaced the global epoch (the field stays for the arm-state greps)
     public static int SP_MEMO_SCHEME = 0; // 1 = the probe is WOVEN
     public static long spMemoHits = 0, spRealReads = 0, spKnockBumps = 0;
+    // b112: the drain-side mirror belt — spf=hits/fills (the hits = the byte
+    // reads skipped, the fills = the first real reads that stamped the slot;
+    // the L175 dead-port lesson — the silent cohort must be visible).
+    public static long spFastHits = 0, spFastFills = 0;
     public static int spArm = 0;
     public static boolean SPMEMO_OK = false;
     // b85-fix1: the arm setters — the set_java_int convention calls the
@@ -7778,21 +7799,22 @@ public final class CeHooks {
                 && ACC_HEALTH_OBJ != null;
     }
 
-    /** b85: the woven Entity.restituteMovementAfterCollisions prefix — the
-     *  ONLY true-writer of syncPosition (the census). One static read + one
-     *  increment per movement call; the int-epoch wrap pays one stamp fill
-     *  (the soundness license — a wrapped 0 must never equal a live stamp). */
+    /** b85 (upgraded b112): the woven Entity.restituteMovementAfterCollisions
+     *  prefix — the ONLY true-writer of syncPosition (the census). The b112
+     *  PER-SLOT KILL: the restitute is per-entity (aload 0 = the entity), so
+     *  only THAT entity's stamp dies — the global epoch bump would thrash
+     *  every stamp on every restitute (~90/tick) and the drain-side mirror
+     *  could never amortize. The kill is conservative-safe: the probe fires
+     *  at the method ENTRY (the body may not write true — the over-fire
+     *  just re-reads, the b89 over-marking lesson). No epoch, no wrap fill. */
     public static void spKnockBump(Object self) {
         if (SP_MEMO_SCHEME != 1) return;
         spKnockBumps++;
-        int e = SP_KNOCK_EPOCH + 1;
-        if (e == 0) {
-            int[] sp0 = SP_STAMP;
-            if (sp0 != null) java.util.Arrays.fill(sp0, 0);
-            SP_KNOCK_EPOCH = 1;
-            return;
+        int[] sp0 = SP_STAMP;
+        if (sp0 == null) return;
+        if (self instanceof net.minecraft.world.entity.Entity) {
+            sp0[entId((net.minecraft.world.entity.Entity) self) & AMASK] = 0;
         }
-        SP_KNOCK_EPOCH = e;
     }
 
     /** b85: the handle probe — O_ENT_SYNC_POS + O_ENT_ID resolved (the
@@ -21309,7 +21331,7 @@ public final class CeHooks {
      *  classic two-effect tail is the L61 syncVelocity consumption (below)
      *  — it runs only after every read has proven the empty-tracking shape,
      *  so the reads' relative order is still free. */
-    private static boolean ttlFastPath(Entity ent, Object te, Object chunk) {
+    private static boolean ttlFastPath(Entity ent, Object te, Object chunk, int sid) {
         if (!RV_CNT_MODE) ttlFuseChecks++;
         if (!TTL_ON || !TTL_HANDLES_OK || U == null) return false;
         if (O_TE_SEEN <= 0 || O_TE_SE <= 0 || O_SE_TRACKED_PLAYERS <= 0
@@ -21394,7 +21416,32 @@ public final class CeHooks {
                     if (!RV_CNT_MODE) ttlDeclInterp++; // a later replaceAll/addStep would mutate
                     return false;
                 }
-                if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
+                // b112: the DRAIN-SIDE mirror of the b85 syncPosition stamp —
+                // the same per-slot protocol (the fresh census: drain-newTracker
+                // 9.26% of the tick thread with the getByte 49.2% of the bucket
+                // ≈ 4.6% of the window ≈ 3.4 ms — the single largest named
+                // mirror-class surface). The row's arena slot rides FREE (the
+                // sid param — the walk loops already index every array by it,
+                // the b91 SM_CUR_SID pin license); a slot hit = the last
+                // observation was FALSE and no restitute OF THIS ENTITY ran
+                // since (the b112 probe kills the slot, not the epoch) — the
+                // byte read leaves the path. Unknown slot = the exact read +
+                // the fill on a false verdict. CE_SP_FAST=0 restores the exact
+                // pre-b112 raw read here (the b85 memo site keeps its shape).
+                int[] spFst = SP_STAMP;
+                if (SP_MEMO_SCHEME == 1 && SP_FAST_ON && spFst != null
+                        && sid >= 0) {
+                    int spSlot = sid & AMASK;
+                    if (spFst[spSlot] != 0) {
+                        spFastHits++; // the stamped false — the byte read skipped
+                    } else if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
+                        if (!RV_CNT_MODE) ttlDeclInterp++; // the syncPosition branch is live: addStep
+                        return false;
+                    } else {
+                        spFastFills++; // the real false read — stamp the slot
+                        spFst[spSlot] = 1;
+                    }
+                } else if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
                     if (!RV_CNT_MODE) ttlDeclInterp++; // the syncPosition branch is live: addStep
                     return false;
                 }
@@ -21931,7 +21978,7 @@ public final class CeHooks {
                 int[] spSt = SP_STAMP;
                 if (SP_MEMO_SCHEME == 1 && spSt != null) {
                     int st = spSt[m];
-                    if (st != 0 && st == SP_KNOCK_EPOCH) {
+                    if (st != 0) { // b112: the per-slot validity (no epoch compare — the probe kills the slot)
                         spMemoHits++;
                     } else {
                         if (vhSP != null
@@ -21941,7 +21988,7 @@ public final class CeHooks {
                             return false; // the syncPosition branch is live:
                         }
                         spRealReads++;
-                        spSt[m] = SP_KNOCK_EPOCH;
+                        spSt[m] = 1; // b112: the fill marker (any nonzero — the probe kills per-slot)
                     }
                 } else if (vhSP != null
                         ? (boolean) vhSP.get(ent)
@@ -22700,7 +22747,7 @@ public final class CeHooks {
                     Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                             .moonrise$getChunkData().nearbyPlayers;
                     // the fast path (21549 verbatim).
-                    if (ttlFastPath(ent, te, chunk)) {
+                    if (ttlFastPath(ent, te, chunk, sid)) {
                         RV_FUSE_L[w]++;
                         // the warm skip or the fill (21564-21646 verbatim).
                         Object[] rff0 = TT_REF;
@@ -24873,7 +24920,7 @@ public final class CeHooks {
                 }
                 Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                         .moonrise$getChunkData().nearbyPlayers;
-                if (ttlFastPath(ent, te, chunk)) {
+                if (ttlFastPath(ent, te, chunk, sid)) {
                     ttlFuse++;
                     // L190c: the WARM slot skips the structural fill —
                     // the refs and the shape stamps are lifetime-stable
@@ -25202,7 +25249,7 @@ public final class CeHooks {
                         }
                         Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                 .moonrise$getChunkData().nearbyPlayers;
-                        if (ttlFastPath(ent, te, chunk)) {
+                        if (ttlFastPath(ent, te, chunk, sid)) {
                             ttlFuse++;
                             // L190c: the WARM slot skips the structural fill —
                             // the refs and the shape stamps are lifetime-stable
@@ -25518,7 +25565,7 @@ public final class CeHooks {
                     int m = entId(ent) & AMASK;
                     Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                             .moonrise$getChunkData().nearbyPlayers;
-                    if (ttlFastPath(ent, te, chunk)) {
+                    if (ttlFastPath(ent, te, chunk, m)) { // b112: the slot already paid — the mirror rides free
                         ttlFuse++;
                         // L190c: the warm-slot gate — the raw-loop twin of the
                         // sweep's gate above; same license, the slot rides m.
@@ -25624,7 +25671,7 @@ public final class CeHooks {
                 }
                 Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                         .moonrise$getChunkData().nearbyPlayers;
-                if (ttlFastPath(ent, te, chunk)) {
+                if (ttlFastPath(ent, te, chunk, -1)) { // b112: no slot in scope here — the exact raw read (fail-closed)
                     ttlFuse++;
                     continue;
                 }
