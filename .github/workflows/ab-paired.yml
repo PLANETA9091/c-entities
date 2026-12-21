@@ -8,10 +8,17 @@ name: ab-paired
 on:
   workflow_dispatch:
     inputs:
-      ppPorts:
-        description: "true = both legs get -Dcentities.ppPorts=true via the run-baseline.sh EXTRA_JVM slot (the A/B of the plain-port dispatch layer; identical JVM argv keeps the pairing honest; default false = the shipped b21 policy)"
+      vcfReuse:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT: the 25-input hard limit —
+        # this slot carried the ppPorts A/B (the b21 plain-port dispatch
+        # layer, the shipped policy settled long ago, the rung closed at
+        # the addendum-45 era); it now carries the b111 vcfReuse rung.
+        # The pp= belt token still prints (the module reads the property
+        # unset = pp=0 = the shipped policy) — nobody dispatches the old
+        # A/B anymore.
+        description: "true = the b111 ALLOC-DIET RANK-1a FIELD-REUSE of the delta writeback ships its default armed shape on BOTH legs: CE_VC_FIELD=1 via the EXTRA_ENV slot (the alloc census rank (a) — vec3Cached-miss 794.5 MB of fresh Vec3 per 128s window <- itemTickFlush, the moving-item cohort whose DELTA_SAME bit was not raised yet the output still lands on the field's own value: the miss path reads the CURRENT delta field (one Unsafe read next to the store) and on a value-equal hit returns the FIELD'S instance — the caller's store writes the same ref back, zero alloc, value-identical (the L16 DELTA_SAME license verbatim extended by one read; the L122 2-way cache already ships the same value-equal reuse shape, parity green across the era). The diet feeds BOTH the young-gen cadence (the spike class = the joins) AND the worker-burst stretch (the flush writeback allocs sit on the apply path). The belt vc=fieldReuse/fresh counts the cohort — shape-only when armed (the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (vcfReuse=false) asserts fieldReuse==0 — the counters never move without the arm. false = CE_VC_FIELD=0 = the exact pre-b111 fresh shape (the fresh alloc on every miss). Default true — the shipped jar default is armed"
         required: false
-        default: 'false'
+        default: 'true'
       ctWindow:
         description: "true = both legs get CE_CT_WINDOW=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b22 checkThread window; the switch is System.getenv-read so it rides the process env, not the argv; default false = the var is not set at all — the shipped b23 behavior, the window OFF byte-identical: the ct-off pricing flight 46595949474 restored despawn ON to the b21 level)"
         required: false
@@ -159,7 +166,7 @@ jobs:
 
       - name: Paired off/on runs
         env:
-          CE_PP_PORTS: ${{ github.event.inputs.ppPorts || 'false' }}
+          CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'true' }}
           CE_CT_WINDOW_INPUT: ${{ github.event.inputs.ctWindow || 'false' }}
           CE_PFC_INPUT: ${{ github.event.inputs.pfcCache || 'true' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
@@ -269,14 +276,13 @@ jobs:
             # the soft band's noAction>600 gate needs >600 live ticks before
             # the 1/800 rolls start firing inside the measure window
             if [ "$SC" = "mobs-despawn-10k" ]; then MEAS='600'; fi
-            # addendum 45 — the ppPorts A/B: the dispatch input puts
-            # -Dcentities.ppPorts=true on BOTH legs through the run-baseline.sh
-            # EXTRA_JVM slot (identical JVM argv, the noconsole/ViaVersion
-            # pairing rule). The OFF leg never loads the module, so the
-            # property is inert there; the paired delta IS the plain-port
-            # dispatch layer's cost. Default false = the shipped b21 policy.
+            # the ppPorts slot is RECYCLED (the b110-fix 25-input precedent):
+            # the input now carries the b111 vcfReuse rung; the old
+            # -Dcentities.ppPorts pin is gone (the shipped b21 policy is
+            # the property unset, the belt still prints pp=0). The EJVM
+            # construction starts EMPTY here (the quietFuse append below
+            # expands $EJVM — the witness-50676270133 placement lesson).
             EJVM=""
-            if [ "${CE_PP_PORTS:-false}" = "true" ]; then EJVM="-Dcentities.ppPorts=true"; fi
             # b32 (wave15.1) — the native quiet sweep A/B: the sweep arms via
             # CE_QSWEEP=1 (the EXTRA_ENV slot on BOTH legs) and the cohort
             # switches to the sweep-mode shape via -Dcentities.quietFuse=false
@@ -463,7 +469,7 @@ jobs:
             # flag set without the unlock killed the JVM at boot, the leg
             # died in 5s, the bot hit the dead port ECONNREFUSED).
             if [ "${GCTAIL_INPUT:-false}" = "true" ]; then EJVM="$EJVM -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25"; fi
-                echo "=== pair r$r $SC arm=$ARM ppPorts=${CE_PP_PORTS:-false} ctWindow=${CE_CT_WINDOW_INPUT:-true} pfcCache=${CE_PFC_INPUT:-false} extra=[$EJVM] env=[$CTENV $PFCENV] ==="
+                echo "=== pair r$r $SC arm=$ARM ctWindow=${CE_CT_WINDOW_INPUT:-true} pfcCache=${CE_PFC_INPUT:-false} vcfReuse=${CE_VCFIELD_INPUT:-true} extra=[$EJVM] env=[$CTENV $PFCENV $VCFENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
@@ -483,15 +489,11 @@ jobs:
                   if grep -q "NOT armed" "$LOG"; then echo "FATAL: NOT armed (r$r $SC)"; exit 1; fi
                   if grep -q "FAILED to patch" "$LOG"; then echo "FATAL: patch failed (r$r $SC)"; exit 1; fi
                   grep -q "desync=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: desync (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  # the ppPorts belt: the hooks@ snapshot carries pp=1 ONLY
-                  # when the module actually read the property as true —
-                  # an argv echo alone would prove the flag was passed, this
-                  # proves it was HONORED.
-                  if [ "${CE_PP_PORTS:-false}" = "true" ]; then
-                    grep -q "pp=1" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: ppPorts NOT honored (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  else
-                    grep -q "pp=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: pp snapshot missing (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  fi
+                  # the pp= belt token STILL PRINTS (the module reads the
+                  # property unset = pp=0 = the shipped b21 policy) but the
+                  # ppPorts A/B input is RECYCLED (the b110-fix 25-input
+                  # precedent) — the pp honored asserts moved out with the
+                  # slot; the pp= snapshot stays a passive token.
                   # addendum 51 — the ctWindow belt, the b23 default: the
                   # shipped default flight (ctWindow=false, env unset) asserts
                   # the module's own disabled line + NO arm line + ct=0 even
