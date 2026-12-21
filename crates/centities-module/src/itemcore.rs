@@ -930,13 +930,19 @@ fn ap_worker_env(vm: *mut jni::JavaVM) -> Option<JniEnv> {
 struct ApChunk {
     work: Vec<i32>,
     i0c: Vec<i32>,
-    // the P4 action rows: (array idx, is_fast, payload…)
-    delta_rows: Vec<(u32, bool, f64, f64, f64)>,
-    fd_rows: Vec<(u32, bool, i32, f32)>,
-    fd_defers: Vec<(u32, bool, i32, f32)>,
-    gd_rows: Vec<(u32, bool, i32, bool)>,
-    gd_defers: Vec<(u32, bool, i32, bool)>,
-    imp_rows: Vec<(u32, bool)>,
+    // the P4 action rows: (batch index i, fast-lane index, is_fast,
+    // payload…) — the ref resolution rides the BATCH index for the packed
+    // rows (IB_ITEM[i]) and the LANE index for the fast rows
+    // (FAST_ROW_REFS[lane]); the compact-list position jx is NOT the
+    // batch index (the parity-items T389/T639 drift root cause: the
+    // first cut resolved by jx and wrote the deltas to the WRONG
+    // entities whenever TAIL_NONE rows preceded in the batch).
+    delta_rows: Vec<(u32, u32, bool, f64, f64, f64)>,
+    fd_rows: Vec<(u32, u32, bool, i32, f32)>,
+    fd_defers: Vec<(u32, u32, bool, i32, f32)>,
+    gd_rows: Vec<(u32, u32, bool, i32, bool)>,
+    gd_defers: Vec<(u32, u32, bool, i32, bool)>,
+    imp_rows: Vec<(u32, u32, bool)>,
     delta_w: u64,
     dsame: u64,
     fd_w: u64,
@@ -1203,12 +1209,12 @@ unsafe fn item_apply_phase(
     // ---- the fold (chunk order = compact order) ----
     let mut work: Vec<i32> = Vec::new();
     let mut i0c: Vec<i32> = Vec::new();
-    let mut delta_rows: Vec<(u32, bool, f64, f64, f64)> = Vec::new();
-    let mut fd_rows: Vec<(u32, bool, i32, f32)> = Vec::new();
-    let mut fd_defers: Vec<(u32, bool, i32, f32)> = Vec::new();
-    let mut gd_rows: Vec<(u32, bool, i32, bool)> = Vec::new();
-    let mut gd_defers: Vec<(u32, bool, i32, bool)> = Vec::new();
-    let mut imp_rows: Vec<(u32, bool)> = Vec::new();
+    let mut delta_rows: Vec<(u32, u32, bool, f64, f64, f64)> = Vec::new();
+    let mut fd_rows: Vec<(u32, u32, bool, i32, f32)> = Vec::new();
+    let mut fd_defers: Vec<(u32, u32, bool, i32, f32)> = Vec::new();
+    let mut gd_rows: Vec<(u32, u32, bool, i32, bool)> = Vec::new();
+    let mut gd_defers: Vec<(u32, u32, bool, i32, bool)> = Vec::new();
+    let mut imp_rows: Vec<(u32, u32, bool)> = Vec::new();
     let mut delta_w = 0u64;
     let mut dsame = 0u64;
     let mut fd_w = 0u64;
@@ -1266,16 +1272,16 @@ unsafe fn item_apply_phase(
     // the row ref resolve: the packed rows ride IB_ITEM[row], the fast
     // rows ride FAST_ROW_REFS[lane] (the null lane ref = the honest fail).
     macro_rules! row_ref {
-        ($idx:expr, $fast:expr) => {{
-            let arr: jni::jobject = if $fast {
+        ($bi:expr, $lane:expr, $fast:expr) => {{
+            let (arr, idx): (jni::jobject, jni::jsize) = if $fast {
                 if fr_cur.is_null() {
                     return Err(());
                 }
-                fr_cur
+                (fr_cur, ($lane) as jni::jsize)
             } else {
-                items as jni::jobject
+                (items as jni::jobject, ($bi) as jni::jsize)
             };
-            let obj = ((*vt).GetObjectArrayElement)(raw, arr, ($idx) as jni::jsize);
+            let obj = ((*vt).GetObjectArrayElement)(raw, arr, idx);
             if obj.is_null() {
                 return Err(());
             }
@@ -1290,8 +1296,8 @@ unsafe fn item_apply_phase(
             }
         };
     }
-    for &(idx, fast, dx, dy, dz) in &delta_rows {
-        let obj = row_ref!(idx, fast);
+    for &(bi, lane, fast, dx, dy, dz) in &delta_rows {
+        let obj = row_ref!(bi, lane, fast);
         let jargs = [
             jni::jvalue { d: dx },
             jni::jvalue { d: dy },
@@ -1308,14 +1314,14 @@ unsafe fn item_apply_phase(
         ((*vt).DeleteLocalRef)(raw, obj);
         chk!();
     }
-    for &(idx, fast, _slot, fdv) in &fd_rows {
-        let obj = row_ref!(idx, fast);
+    for &(bi, lane, fast, _slot, fdv) in &fd_rows {
+        let obj = row_ref!(bi, lane, fast);
         ((*vt).SetDoubleField)(raw, obj, ctx.fid_fd, fdv as f64);
         ((*vt).DeleteLocalRef)(raw, obj);
         chk!();
     }
-    for &(idx, fast, slot, fdv) in &fd_defers {
-        let obj = row_ref!(idx, fast);
+    for &(bi, lane, fast, slot, fdv) in &fd_defers {
+        let obj = row_ref!(bi, lane, fast);
         let cur = ((*vt).GetDoubleField)(raw, obj, ctx.fid_fd);
         // the NaN-path verbatim: the stamp lands ONLY on a real write
         // (fd == cur leaves the mirror NaN — the next apply re-reads).
@@ -1326,14 +1332,14 @@ unsafe fn item_apply_phase(
         ((*vt).DeleteLocalRef)(raw, obj);
         chk!();
     }
-    for &(idx, fast, _slot, want) in &gd_rows {
-        let obj = row_ref!(idx, fast);
+    for &(bi, lane, fast, _slot, want) in &gd_rows {
+        let obj = row_ref!(bi, lane, fast);
         ((*vt).SetBooleanField)(raw, obj, ctx.fid_gd, want as jni::jboolean);
         ((*vt).DeleteLocalRef)(raw, obj);
         chk!();
     }
-    for &(idx, fast, slot, want) in &gd_defers {
-        let obj = row_ref!(idx, fast);
+    for &(bi, lane, fast, slot, want) in &gd_defers {
+        let obj = row_ref!(bi, lane, fast);
         let cur = ((*vt).GetBooleanField)(raw, obj, ctx.fid_gd) != 0;
         if want != cur {
             ((*vt).SetBooleanField)(raw, obj, ctx.fid_gd, want as jni::jboolean);
@@ -1344,8 +1350,8 @@ unsafe fn item_apply_phase(
         ((*vt).DeleteLocalRef)(raw, obj);
         chk!();
     }
-    for &(idx, fast) in &imp_rows {
-        let obj = row_ref!(idx, fast);
+    for &(bi, lane, fast) in &imp_rows {
+        let obj = row_ref!(bi, lane, fast);
         ((*vt).SetBooleanField)(raw, obj, ctx.fid_ns, 1);
         ((*vt).DeleteLocalRef)(raw, obj);
         chk!();
@@ -1528,7 +1534,10 @@ unsafe fn ap_chunk_apply(
         let inactive = if row_fast {
             (bits & (1 << 24)) != 0
         } else {
-            (f & 0x08) != 0 // F_INACTIVE (the IF_ namespace bit 3)
+            (f & 0x01) != 0 // IF_INACTIVE (the IF_ namespace bit 0 — javap
+                            // constants: INACTIVE=1 NATIVE=2 RESYNC=4
+                            // FORCE_VANILLA=16; the 0x08 first cut read the
+                            // WRONG BIT and misrouted the inactive rows)
         };
         if inactive {
             c.work.push(i as i32);
@@ -1550,7 +1559,7 @@ unsafe fn ap_chunk_apply(
             let (dx, dy, dz) = (od[o], od[o + 1], od[o + 2]);
             c.delta_w += 1; // the dwrite census: ALL bit14-clear non-rest rows
             if dx.is_finite() && dy.is_finite() && dz.is_finite() {
-                c.delta_rows.push((jx as u32, row_fast, dx, dy, dz));
+                c.delta_rows.push((i as u32, lane as u32, row_fast, dx, dy, dz));
             }
             // non-finite: the vanilla skip — replicated (no write)
         } else {
@@ -1594,10 +1603,10 @@ unsafe fn ap_chunk_apply(
                 let fdv = od[o + 6] as f32;
                 let m = *fdp.add(id_slot);
                 if m.is_nan() {
-                    c.fd_defers.push((jx as u32, row_fast, id_slot as i32, fdv));
+                    c.fd_defers.push((i as u32, lane as u32, row_fast, id_slot as i32, fdv));
                 } else if (fdv as f64) != (m as f64) {
                     *fdp.add(id_slot) = fdv;
-                    c.fd_rows.push((jx as u32, row_fast, id_slot as i32, fdv));
+                    c.fd_rows.push((i as u32, lane as u32, row_fast, id_slot as i32, fdv));
                     c.fd_w += 1;
                 }
             }
@@ -1614,12 +1623,12 @@ unsafe fn ap_chunk_apply(
             let want = bits & (1 << 1) != 0;
             let g = *gdp.add(id_slot);
             if g == 0 {
-                c.gd_defers.push((jx as u32, row_fast, id_slot as i32, want));
+                c.gd_defers.push((i as u32, lane as u32, row_fast, id_slot as i32, want));
             } else {
                 let cur_g = g == 2;
                 if want != cur_g {
                     *gdp.add(id_slot) = if want { 2 } else { 1 };
-                    c.gd_rows.push((jx as u32, row_fast, id_slot as i32, want));
+                    c.gd_rows.push((i as u32, lane as u32, row_fast, id_slot as i32, want));
                     c.gd_w += 1;
                 }
             }
@@ -1629,7 +1638,7 @@ unsafe fn ap_chunk_apply(
         // 5. the impulse arm — the OR-only needsSync=true store (native);
         //    the row may still owe the i0-c (the mask includes bit 2).
         if bits & (1 << 2) != 0 {
-            c.imp_rows.push((jx as u32, row_fast));
+            c.imp_rows.push((i as u32, lane as u32, row_fast));
             c.imp_w += 1;
         }
         // 6. the serial-work bits: MOVED/MERGE/DESPAWN/VOID/LAND
