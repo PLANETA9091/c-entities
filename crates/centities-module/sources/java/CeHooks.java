@@ -24802,10 +24802,40 @@ public final class CeHooks {
                                     ? rfs[sid * 5 + 3] : null;
                             if (sitObj != null) {
                                 VarHandle vhSP = PP_ENT_SYNC_POS;
-                                boolean spLive = vhSP != null
-                                        ? (boolean) vhSP.get(ent)
-                                        : U.getByte(ent,
-                                                O_ENT_SYNC_POS) != 0;
+                                // b112-fix2: the qm SIT-arm rows are the STABLE
+                                // cohort (the sit-rows stay in the batch list —
+                                // the b44 invariant) — the per-slot stamp
+                                // amortizes HERE (the census's dominant getByte;
+                                // the exit/fastpath mirrors see a rotating
+                                // subset and stay penny). The same protocol:
+                                // slot hit = the byte term FALSE provably;
+                                // unknown slot = the exact read + the fill on
+                                // a false verdict; a true read declines verbatim
+                                // (the sitDone stays false — the vanilla chain).
+                                boolean spLive;
+                                int[] spQ = SP_STAMP;
+                                if (SP_MEMO_SCHEME == 1 && SP_FAST_ON
+                                        && spQ != null) {
+                                    int spQs = sid & AMASK;
+                                    if (spQ[spQs] != 0) {
+                                        spFastHits++;
+                                        spLive = false;
+                                    } else if ((spLive = vhSP != null
+                                            ? (boolean) vhSP.get(ent)
+                                            : U.getByte(ent,
+                                                    O_ENT_SYNC_POS) != 0)) {
+                                        // the true verdict — the stamp stays
+                                        // unknown, the vanilla chain serves
+                                    } else {
+                                        spFastFills++;
+                                        spQ[spQs] = 1;
+                                    }
+                                } else {
+                                    spLive = vhSP != null
+                                            ? (boolean) vhSP.get(ent)
+                                            : U.getByte(ent,
+                                                    O_ENT_SYNC_POS) != 0;
+                                }
                                 if (!spLive) {
                                     RefField rfSD = VH_SIT_DELTA;
                                     VarHandle vhSD = PP_ON
@@ -25139,10 +25169,34 @@ public final class CeHooks {
                                             ? rfs[sid * 5 + 3] : null;
                                     if (sitObj != null) {
                                         VarHandle vhSP = PP_ENT_SYNC_POS;
-                                        boolean spLive = vhSP != null
-                                                ? (boolean) vhSP.get(ent)
-                                                : U.getByte(ent,
-                                                        O_ENT_SYNC_POS) != 0;
+                                        // b112-fix2: the bitmap twin of the qm
+                                        // SIT mirror (the same stable cohort —
+                                        // the third-verbatim-copy precedent
+                                        // b49/b89b; the slot rides sid).
+                                        boolean spLive;
+                                        int[] spQ = SP_STAMP;
+                                        if (SP_MEMO_SCHEME == 1 && SP_FAST_ON
+                                                && spQ != null) {
+                                            int spQs = sid & AMASK;
+                                            if (spQ[spQs] != 0) {
+                                                spFastHits++;
+                                                spLive = false;
+                                            } else if ((spLive = vhSP != null
+                                                    ? (boolean) vhSP.get(ent)
+                                                    : U.getByte(ent,
+                                                            O_ENT_SYNC_POS) != 0)) {
+                                                // the true verdict — the stamp
+                                                // stays unknown
+                                            } else {
+                                                spFastFills++;
+                                                spQ[spQs] = 1;
+                                            }
+                                        } else {
+                                            spLive = vhSP != null
+                                                    ? (boolean) vhSP.get(ent)
+                                                    : U.getByte(ent,
+                                                            O_ENT_SYNC_POS) != 0;
+                                        }
                                         if (!spLive) {
                                             RefField rfSD = VH_SIT_DELTA;
                                             VarHandle vhSD = PP_ON
