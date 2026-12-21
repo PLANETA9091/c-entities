@@ -38,8 +38,14 @@ on:
         description: "true = the b112 DRAIN-SIDE SYNCPOSITION MIRROR ships its default armed shape on BOTH legs: CE_SP_FAST=1 via the EXTRA_ENV slot (the fresh census rank 1 of the mirror family: drain-newTracker 9.26% of the tick thread with the O_ENT_SYNC_POS getByte at 49.2% of the bucket ≈ 4.6% of the window ≈ 3.4 ms — the ttlFastPath interp branch reads Entity.syncPosition per tracked row per tick; the b85 per-slot stamp SP_STAMP serves it: a slot hit = the last observation was FALSE and no restitute OF THIS ENTITY ran since (the b112 probe kills the SLOT, not the epoch — the b85 global bump thrashed every stamp on every restitute, the drain mirror could never amortize; the restitutes are per-entity and rare ~90/tick — the stamps hold for the resting cohort); the row's arena slot rides FREE (the sid param — the walk loops already index every array by it, the b91 SM_CUR_SID pin license); unknown slot = the exact read + the fill on a false verdict; the true read declines verbatim. The b85 memo site (ttlCachedPath SIT branch) rides the SAME per-slot protocol. Belt spf=hits/fills — armed = the hits must pair with the drain cohort (shape-only while the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (spFast=false) asserts spf=0/0 — the counters never move without the arm. false = CE_SP_FAST=0 = the exact pre-b112 raw read at the drain site. Default true — the shipped jar default is armed"
         required: false
         default: 'true'
-      pfcCache:
-        description: "true = both legs get CE_PFC_CACHE=1 via the run-baseline.sh EXTRA_ENV slot (the opt-in A/B of the b24 pushFlags chunk-flag cache; default false = the var not set = the shipped b26 default OFF — the flight-graded verdict: the cache taxed the mob-heavy ON legs, the opt-out flight 46920711901 read mobs 0.022 / spread 0.068 / despawn 0.076, the best rows of the campaign)"
+      nmAlive:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (fifth use): the 25-input hard
+        # limit - this slot carried the b24 pushFlags chunk-flag cache (the
+        # flight-graded verdict closed it: the cache taxed the mob-heavy ON
+        # legs, the opt-out flight 46920711901 read the best rows of the
+        # campaign; the pfc= belt token still prints passively - the shipped
+        # policy = the cache OFF). It now carries the b115 nmAlive rung.
+        description: "true = the b115 NM-ALIVE PER-SLOT STAMP arms on BOTH legs: CE_NM_ALIVE=1 via the EXTRA_ENV slot (the fresh census rank: nativeMobBoundary getBoolean 126 samples of the itemFlush bucket = 12.5% of the bucket ~ 1.2 ms untaxed - the boundary's M1.7 liveness read: the volatile Entity.dead chain + the isRemoved() virtual per mob per boundary, ~20k mobs/tick at mixed-200k). THE B85-CLASS PER-SLOT PROTOCOL: a dense slot byte - 1 = the last observation FALSE + no knock since (the byte read leaves the volatile chain and the virtual call); 0 = unknown/knocked = the exact read + the fill. THE KNOCKS: probeDie (die() = the ONLY dead=true writer - the L7 registration license the probe already rides) covers the dead side; the isRemoved side rides the RM_BIT twin (the L115b license: the remove probe at EntityLookup's choke point fires for EVERY removal path - the same mirror the item guards ride; the ids are monotonic per run, no slot reuse mid-run). The boundary applier reads NM_ALIVE[eid & AMASK]==1 && RM_BIT[eid & AMASK]!=1 = the fast path; the slow path re-reads the exact predicate and fills. Belt nma=hits/fills/knocks + ok/arm/off (the counters never move without the arm); the opt-out (nmAlive=false) asserts nma=0/0/0/off. false = CE_NM_ALIVE=0 = the exact reads serve. Default false - the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103/b105/b107/b114 consultable opt-in precedent)"
         required: false
         default: 'false'
       qSweep:
@@ -191,7 +197,7 @@ jobs:
         env:
           CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'false' }}
           CE_SPFAST_INPUT: ${{ github.event.inputs.spFast || 'true' }}
-          CE_PFC_INPUT: ${{ github.event.inputs.pfcCache || 'true' }}
+          CE_NMALIVE_INPUT: ${{ github.event.inputs.nmAlive || 'false' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
@@ -481,8 +487,17 @@ jobs:
             # b23 CT window. The var rides BOTH legs through EXTRA_ENV
             # (identical argv/env pairing; the OFF leg never loads the
             # module, the var is inert there).
+            # b24 - the pushFlags cache A/B input is RECYCLED (the fifth
+            # b110-fix precedent): the flight-graded verdict closed the rung
+            # (the cache taxed the mob-heavy legs); PFCENV stays empty (the
+            # shipped policy = CE_PFC_CACHE unset = the cache OFF, the pfc=
+            # token passive like ct=/tpar=/as=).
             PFCENV=""
-            if [ "${CE_PFC_INPUT:-false}" = "true" ]; then PFCENV="CE_PFC_CACHE=1"; fi
+            # b115 - the NM-ALIVE PER-SLOT STAMP rides the SAME EXTRA_ENV
+            # slot pattern (the b114 precedent): the input pins BOTH
+            # directions on BOTH legs. The stamp covers the boundary's M1.7
+            # liveness read; the knocks ride probeDie + the RM_BIT twin.
+            if [ "${CE_NMALIVE_INPUT:-false}" = "false" ]; then NMAENV="CE_NM_ALIVE=0"; else NMAENV="CE_NM_ALIVE=1"; fi
             for r in $(seq 1 "$REPS"); do
             for ARM in off on; do
                 if [ "$ARM" = "on" ]; then
@@ -513,7 +528,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $NIAENV $INENV $TLENV $VCFENV" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $NIAENV $NMAENV $INENV $TLENV $VCFENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -553,47 +568,33 @@ jobs:
                     SPFSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spf=[0-9]+/[0-9]+" || true)
                     [ "$SPFSNAP" = "spf=0/0" ] || { echo "FATAL: spf= counters dirty with the arm off (r$r $SC snap=$SPFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                  # b24 — the PFC belt, both directions judge-graded: the
-                  # opt-in flight (pfcCache=true -> CE_PFC_CACHE=1) asserts
-                  # the invalidation-feed arm line + the isCollidable
-                  # bridge line + cache traffic on the hooks@ tail; the
-                  # default flight (pfcCache=false, env unset — the shipped
-                  # b26 OFF) asserts the disabled line + the bridge ABSENT
-                  # + pfc=0/0/0 (a silent refusal kept vanilla behind a
-                  # PASS once — the L185 lesson, judge-graded here too).
-                  if [ "${CE_PFC_INPUT:-false}" = "true" ]; then
-                    grep -q "precomputed NewChunkHolder.updateCurrentState invalidation feed" "$LOG" || { echo "FATAL: PFC feed arm line missing (r$r $SC)"; grep "NewChunkHolder" "$LOG" | tail -3; exit 1; }
-                    grep -q "patched LivingEntity.isCollidable (the PFC cache bridge)" "$LOG" || { echo "FATAL: PFC isCollidable bridge line missing (r$r $SC)"; grep "isCollidable" "$LOG" | tail -3; exit 1; }
-                    grep "hooks@" "$LOG" | tail -1 | grep -q "pfc=" || { echo "FATAL: pfc= snapshot missing (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                    # b25 — the belt SCOPE (the b24 gate red light, flight
-                    # 46680389983 run 2/26): the javap-exact dispatch chain
-                    # is EntitySelector.pushableBy lambda ->
-                    # Entity.isPushable() -> invokevirtual
-                    # isCollidable(Z)Z — the receiver's class picks the
-                    # body: items hit the base Entity.isCollidable
-                    # (iconst_0;ireturn, never woven), zombies hit the
-                    # woven LivingEntity override, ArmorStand carries its
-                    # own unwoven override. items-100k spawns ITEMS=1.0
-                    # MOBW=0 — ZERO living receivers — so the
-                    # armed-but-idle shape pfc=0/0/1 IS the correct shape
-                    # there; the four living-bearing legs (MOBW=1:
-                    # mobs-25k, mixed-150k, spread-100k,
-                    # mobs-despawn-10k) assert H+M>0.
-                    PFCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "pfc=[0-9]+/[0-9]+/[01]")
-                    if [ "$SC" = "items-100k" ]; then
-                      [ "$PFCSNAP" = "pfc=0/0/1" ] || { echo "FATAL: pfc idle shape wrong on the items leg (r$r $SC snap=$PFCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                    else
-                      case "$PFCSNAP" in
-                        pfc=0/0/*) echo "FATAL: pfc cache never hit on a living leg (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
-                        pfc=*) : ;;
-                        *) echo "FATAL: pfc= snapshot unparsable (r$r $SC snap=$PFCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1;;
-                      esac
-                    fi
-                  else
-                    grep -q "PFC cache disabled (CE_PFC_CACHE)" "$LOG" || { echo "FATAL: PFC opt-out NOT honored (r$r $SC)"; grep "PFC" "$LOG" | tail -3; exit 1; }
-                    grep -q "patched LivingEntity.isCollidable" "$LOG" && { echo "FATAL: PFC bridge armed with the cache off (r$r $SC)"; exit 1; }
-                    grep "hooks@" "$LOG" | tail -1 | grep -q "pfc=0/0/0" || { echo "FATAL: pfc counters dirty with the cache off (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  fi
+                  # b24 - the PFC gate asserts MOVED OUT with the recycled
+                  # slot (the pp=/ct=/as= precedent): the flight-graded
+                  # verdict closed the rung; the pfc= token prints passively
+                  # (the shipped policy = the cache OFF).
+                  # b115 - the NM-ALIVE stamp belt: the nma= snapshot
+                  # (hits/fills/knocks + the state). The token carries the
+                  # LEADING-SPACE anchor (the b85 lesson) and shadows no
+                  # neighbor. Armed (nmAlive=true): the state MUST NOT be
+                  # off; the workload asserts (hits>0 on the mob-bearing
+                  # legs) ride the VERDICT read, not the gate (the b85-fix2
+                  # lesson). The mixed-200k legs MUST show the stamp live
+                  # (ok) on the mob-bearing shape - a dead stamp names a
+                  # dead cohort. Off asserts the clean 0/0/0/off (the
+                  # counters never move without the arm).
+                  NMANAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " nma=[0-9]+/[0-9]+/[0-9]+/(ok|arm|off)" || true)
+                  case "$NMANAP" in
+                    *"nma="*)
+                      if [ "${CE_NMALIVE_INPUT:-false}" != "false" ]; then
+                        echo "$NMANAP" | grep -q "/off" && { echo "FATAL: nma state off while nmAlive=true (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$NMANAP" | grep -q "/ok" && echo "$NMANAP" | grep -qE "nma=[1-9][0-9]*/" || { echo "FATAL: the b115 alive stamp empty on mixed-200k (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        [ "$NMANAP" = " nma=0/0/0/off" ] || { echo "FATAL: nma counters dirty with the stamp off (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: nma= snapshot missing (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
                   # b32 — the qSweep belt, both directions judge-graded: the
                   # opt-in flight (qSweep=true -> CE_QSWEEP=1 +
                   # -Dcentities.quietFuse=false) asserts the qs= snapshot

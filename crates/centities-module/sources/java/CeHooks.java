@@ -2804,6 +2804,14 @@ public final class CeHooks {
                 + (niaErrs > 0 ? "/BAD"
                         : (!CE_NIAPLY ? "/off"
                                 : (niaCalls > 0 ? "/ok" : "/arm")))
+                // b115: the NM-ALIVE stamp belt — hits/fills/knocks + the
+                // state. ok = the stamp live (the hits ride the stable
+                // alive cohort); arm = armed but the boundary never ran;
+                // off = CE_NM_ALIVE unset (the exact reads serve). The
+                // counters never move without the arm.
+                + " nma=" + nmaHits + "/" + nmaFills + "/" + nmaKnocks
+                + (!CE_NM_ALIVE ? "/off"
+                        : (nmTicks > 0 ? "/ok" : "/arm"))
                 // b108: the commit-route lane belt — the route-0 rows (the
                 // tick thread paid nothing) / the route-1 rows (the exact
                 // woven pair) / the route-2 rows (sendChanges only) + the
@@ -4248,6 +4256,13 @@ public final class CeHooks {
                 ARENA[pdId & AMASK] = e;
                 ARENA_ID[pdId & AMASK] = pdId;
                 batchUpsert(pdId, worldId(e.level()), e, e.getBoundingBox(), true);
+                // b115: the NM-ALIVE knock — die() is the ONLY dead=true
+                // writer (the L7 license); the byte clears so the next
+                // boundary re-reads the exact predicate for THIS entity.
+                if (NM_ALIVE != null) {
+                    NM_ALIVE[pdId & AMASK] = 0;
+                    nmaKnocks++;
+                }
             }
         } catch (Throwable t) {
             // uncertain -> the mirror stays as-is. The failure mode is the
@@ -16776,6 +16791,25 @@ public final class CeHooks {
     private static final byte[] NM_RES =
             NM_RES_ON ? new byte[ARENA.length] : null;
 
+    // b115: the NM-ALIVE per-slot stamp (the b85-class) — the boundary's
+    // M1.7 liveness read (the volatile dead chain + the isRemoved()
+    // virtual, the itemFlush bucket's getBoolean rank: 126 samples of the
+    // fresh census ≈ 1.2 ms untaxed) rides a dense slot byte: 1 = the
+    // last observation FALSE + no knock since; 0 = unknown/knocked = the
+    // exact read + the fill. THE KNOCKS: probeDie (die() = the ONLY
+    // dead=true writer — the L7 registration license the probe already
+    // rides) covers the dead side; the isRemoved side rides the RM_BIT
+    // twin (the L115b license: the remove probe at EntityLookup's choke
+    // point fires for EVERY removal path — the same mirror the item
+    // guards ride; the ids are monotonic per run, no slot reuse). The
+    // verdict arms via the nmAlive input (CE_NM_ALIVE=0 restores the
+    // exact reads — both directions consultable).
+    public static final boolean CE_NM_ALIVE =
+            "1".equals(System.getenv("CE_NM_ALIVE"));
+    private static final byte[] NM_ALIVE =
+            CE_NM_ALIVE ? new byte[ARENA.length] : null;
+    public static long nmaHits = 0, nmaFills = 0, nmaKnocks = 0;
+
     // N3-N1 phase-2d: the per-level executor split — itemTickFlush is
     // woven per Level (a 3-dimension boot fires the boundary 3x per server
     // tick) and ONE executor would tick every store 3x. The small stable
@@ -18386,9 +18420,28 @@ public final class CeHooks {
                 // die() sets Entity.dead the instant health hits 0, so the
                 // predicate is exact for health deaths; isRemoved covers
                 // discard/chunk-unload.
-                if ((ctVhDead != null
-                        ? (boolean) ctVhDead.get(m)
-                        : U.getBoolean(m, ctODead)) || m.isRemoved()) {
+                // b115: the NM-ALIVE per-slot stamp — the fast path = the
+                // dense byte + the RM_BIT twin (the L115b license); the
+                // slow path = the exact reads + the fill (the b85 per-slot
+                // protocol; a knock (probeDie / the removal probe) clears
+                // the byte and the next boundary re-reads).
+                boolean deadNow;
+                if (NM_ALIVE != null && NM_ALIVE[eid & AMASK] == 1
+                        && RM_BIT[eid & AMASK] != 1) {
+                    deadNow = false;
+                    nmaHits++;
+                } else {
+                    deadNow = (ctVhDead != null
+                            ? (boolean) ctVhDead.get(m)
+                            : U.getBoolean(m, ctODead)) || m.isRemoved();
+                    if (NM_ALIVE != null) {
+                        NM_ALIVE[eid & AMASK] = deadNow ? (byte) 0 : (byte) 1;
+                        if (!deadNow) {
+                            nmaFills++;
+                        }
+                    }
+                }
+                if (deadNow) {
                     nmCollectDead(eid);
                     continue;
                 }
