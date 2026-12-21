@@ -2831,6 +2831,10 @@ public final class CeHooks {
                 + " tpar=" + tpEnq + "/" + tpRan + "/" + tpReplay + "/" + tpDrop
                 + "/" + tpErr
                 + (tpErr > 0 || tpDrop > 0 ? "/BAD" : (TPAR_N > 0 ? "/ok" : "/off"))
+                // b113: the TT-REF final-field serve belt (serve/live +
+                // ok/off — the counters never move without the arm).
+                + " ts=" + tsServe + "/" + tsLive
+                + (CE_TTSERVE ? "/ok" : "/off")
                 + " tperr=" + (tpErrText.isEmpty() ? "-" : tpErrText)
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
@@ -4958,8 +4962,20 @@ public final class CeHooks {
     // restores the exact pre-b111 fresh shape; the belt token
     // vc=fieldReuse/fresh counts the cohort (a silent zero would be the
     // L175 dead-port class).
+    // b113 CALLERS-CENSUS RETIREMENT (the census-gate product —
+    // scripts/b113_callers_census.py on the 50839676753 ON-leg rec.jfr):
+    // the arm's miss-path read IS the itemFlush getObject rank-1 —
+    // 287 of 294 unsafe-leaves of the bucket (≈2.8-2.9% of the window ≈
+    // 2.5-3 ms untaxed) name vec3Cached <- U.getObject(e, O_ENT_DELTA)
+    // verbatim, while the belt cohort stayed ZERO across the era
+    // (vc=0/26.2M — the movers really change the value every tick, the
+    // b111 verdict's own read). The read is a PURE TAX on the goal
+    // workload: the shipped jar default flips to the exact pre-b111
+    // fresh shape (the opt-in pattern — the b23/b26/b110 shipped-policy
+    // precedents; the rung stays consultable via the vcfReuse input
+    // both directions), CE_VC_FIELD=1 arms it for a re-consult.
     public static final boolean VC_FIELD_ON =
-            !"0".equals(System.getenv("CE_VC_FIELD"));
+            "1".equals(System.getenv("CE_VC_FIELD"));
     public static long vcField = 0, vcFresh = 0;
 
     /** The delta Vec3 for a writeback — reused from the 2-way per-slot
@@ -23263,6 +23279,61 @@ public final class CeHooks {
      *  the per-slot tracker effects are slot-independent) with the SM
      *  pins armed (the window covers the whole pass — the serve machine
      *  works for the forked rows). Runs on the tick thread. */
+    // ==================================================================
+    // b113 — THE TT-REF FINAL-FIELD SERVE (the callers-census rank-1 of
+    // the walk-drainApply bucket: RefField.getObj(te) <- rvDrainApply
+    // = 150 of 222 unsafe-leaves ≈ 1.5% of the window ≈ 1.5 ms untaxed;
+    // scripts/b113_callers_census.py, the 50839676753 ON-leg rec.jfr).
+    // The census-gate form: the drain's per-row sendChanges reads
+    // TrackedEntity.serverEntity THROUGH the RefField hop (te's field
+    // line — a cold heap hop per applied row) while the slot fill
+    // ALREADY captured the same ref this pass: TT_REF[sid*5+1] = se0
+    // (the fill reads U.getObject(te, O_TE_SE) — the SAME field).
+    // THE EXACTNESS (two independent pins):
+    //   1. FINALITY: TrackedEntity.serverEntity is FINAL (the javap-pinned
+    //      RefField capture license at VH_TE_SERVERENT) — the field value
+    //      never changes for the life of the te, so a STALE capture is
+    //      value-identical to a live read;
+    //   2. IDENTITY: the gate TT_REF[sid*5] == te proves the slot owner
+    //      (the fill/release lifecycle nulls [ob] FIRST — the identity
+    //      never pairs a released slot; the fill writes [ob]=te and
+    //      [ob+1]=se0 adjacently, the drain runs post-join — the windows
+    //      do not overlap).
+    // The gate costs two warm array reads (the slot line was touched by
+    // THIS pass's fill/walk) and removes one cold heap hop per applied
+    // row on the sendChanges sites AND the L70 recapture (the recapture
+    // block already computes the identity — its serve is free).
+    // Kill switch: CE_TTSERVE unset/0 = the exact pre-b113 shape (the
+    // RefField hop stays). Belt: ts=serve/live + ok/off (the counters
+    // never move without the arm — the opt-out asserts ts=0/0).
+    // ==================================================================
+    public static final boolean CE_TTSERVE =
+            "1".equals(System.getenv("CE_TTSERVE"));
+    public static long tsServe = 0, tsLive = 0;
+
+    /** b113: the slot-keyed serverEntity serve under the te identity.
+     *  Returns the captured se0 when the slot pairs te (the two pins
+    *  above), else null — the caller rides the exact live read. */
+    private static Object tsServeSe(Object te, int sid) {
+        if (!CE_TTSERVE || sid < 0) {
+            return null;
+        }
+        Object[] rq = TT_REF;
+        if (rq == null) {
+            return null;
+        }
+        int ob = sid * 5;
+        if (rq[ob] == te) {
+            Object se = rq[ob + 1];
+            if (se != null) {
+                tsServe++;
+                return se;
+            }
+        }
+        tsLive++;
+        return null;
+    }
+
     private static void rvDrainApply() {
         if (rvEnqCount == 0) return;
         int n = RV_N;
@@ -23374,12 +23445,17 @@ public final class CeHooks {
                     // 2 rows carry the worker's verified gate verdict (the
                     // pass-stable reads); route 3 rows read it from the
                     // packed bit 30 — the call runs unconditionally.
+                    // b113: the per-row serve resolved once (the two pins:
+                    // the FINAL field + the slot identity — the license
+                    // block above); a null rides the exact RefField hop.
+                    Object seSrv = tsServeSe(te, sid);
                     if (route == 2 || route == 3) {
                         if (route == 3
                                 && (TC_PVER[w][i] & (1 << 30)) == 0) {
                             // the worker verified the gate false — no send
                         } else {
-                            ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                            ((net.minecraft.server.level.ServerEntity) (seSrv != null
+                                    ? seSrv : VH_TE_SERVERENT.getObj(te)))
                                     .sendChanges();
                         }
                     } else if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
@@ -23387,7 +23463,8 @@ public final class CeHooks {
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                     .moonrise$getChunkStatus()
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
-                        ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
+                        ((net.minecraft.server.level.ServerEntity) (seSrv != null
+                                ? seSrv : VH_TE_SERVERENT.getObj(te)))
                                 .sendChanges();
                     }
                     // L70: the decline tick ran the REAL sendChanges (its own
@@ -23398,7 +23475,12 @@ public final class CeHooks {
                     long[] flc = TT_FLAT;
                     Object[] rfc = TT_REF;
                     if (flc != null && rfc != null && rfc[sid * 5] == te) {
-                        Object se2 = U.getObject(te, O_TE_SE);
+                        // b113: the identity is PROVEN here — the captured
+                        // [sid*5+1] IS the live final field (the fill pair);
+                        // the hop leaves the recapture too.
+                        Object se2 = CE_TTSERVE
+                                ? rfc[sid * 5 + 1]
+                                : U.getObject(te, O_TE_SE);
                         if (se2 instanceof net.minecraft.server.level.ServerEntity) {
                             flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
                         }

@@ -16,9 +16,18 @@ on:
         # The pp= belt token still prints (the module reads the property
         # unset = pp=0 = the shipped policy) — nobody dispatches the old
         # A/B anymore.
-        description: "true = the b111 ALLOC-DIET RANK-1a FIELD-REUSE of the delta writeback ships its default armed shape on BOTH legs: CE_VC_FIELD=1 via the EXTRA_ENV slot (the alloc census rank (a) — vec3Cached-miss 794.5 MB of fresh Vec3 per 128s window <- itemTickFlush, the moving-item cohort whose DELTA_SAME bit was not raised yet the output still lands on the field's own value: the miss path reads the CURRENT delta field (one Unsafe read next to the store) and on a value-equal hit returns the FIELD'S instance — the caller's store writes the same ref back, zero alloc, value-identical (the L16 DELTA_SAME license verbatim extended by one read; the L122 2-way cache already ships the same value-equal reuse shape, parity green across the era). The diet feeds BOTH the young-gen cadence (the spike class = the joins) AND the worker-burst stretch (the flush writeback allocs sit on the apply path). The belt vc=fieldReuse/fresh counts the cohort — shape-only when armed (the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (vcfReuse=false) asserts fieldReuse==0 — the counters never move without the arm. false = CE_VC_FIELD=0 = the exact pre-b111 fresh shape (the fresh alloc on every miss). Default true — the shipped jar default is armed"
+        # b113 CALLERS-CENSUS RETIREMENT: the shipped DEFAULT flips to
+        # false — the census (scripts/b113_callers_census.py, the
+        # 50839676753 ON-leg rec.jfr) named the arm's miss-path read as
+        # the itemFlush getObject rank-1 (287 of 294 unsafe-leaves of the
+        # bucket, ~2.8-2.9% of the window) with the cohort ZERO across the
+        # era (vc=0/26.2M, the b111 verdict's own read) — a pure tax on
+        # the goal workload. The arm stays consultable (true =
+        # CE_VC_FIELD=1, the exact b111 shape; false = CE_VC_FIELD=0 =
+        # the exact pre-b111 fresh shape = the shipped jar default now).
+        description: "true = the b111 ALLOC-DIET RANK-1a FIELD-REUSE of the delta writeback ships its default armed shape on BOTH legs: CE_VC_FIELD=1 via the EXTRA_ENV slot (the alloc census rank (a) — vec3Cached-miss 794.5 MB of fresh Vec3 per 128s window <- itemTickFlush, the moving-item cohort whose DELTA_SAME bit was not raised yet the output still lands on the field's own value: the miss path reads the CURRENT delta field (one Unsafe read next to the store) and on a value-equal hit returns the FIELD'S instance — the caller's store writes the same ref back, zero alloc, value-identical (the L16 DELTA_SAME license verbatim extended by one read; the L122 2-way cache already ships the same value-equal reuse shape, parity green across the era). The diet feeds BOTH the young-gen cadence (the spike class = the joins) AND the worker-burst stretch (the flush writeback allocs sit on the apply path). The belt vc=fieldReuse/fresh counts the cohort — shape-only when armed (the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (vcfReuse=false) asserts fieldReuse==0 — the counters never move without the arm. false = CE_VC_FIELD=0 = the exact pre-b111 fresh shape (the fresh alloc on every miss). Default false — the b113 census retired the shipped default (the miss-path read = the itemFlush getObject rank-1, cohort zero); true = the consultable b111 arm"
         required: false
-        default: 'true'
+        default: 'false'
       spFast:
         # THE B110-FIX SLOT RECYCLE PRECEDENT (second use): the 25-input hard
         # limit — this slot carried the b22 checkThread-window A/B (the
@@ -45,8 +54,13 @@ on:
         description: "true = the b42 wave15.1 slice-3 native tracker batch arms on BOTH legs: CE_TBATCH=1 via the EXTRA_ENV slot (the L174 pass's quiet bumps + the bulk arm leave the server thread; the sv dirty-true slots and the SIT arm stay Java; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the shipped serial tracker pass"
         required: false
         default: 'false'
-      tpar:
-        description: "true = the b81 R6.1 phase-1 tracker-tail fork arms on BOTH legs: CE_TPAR=3 via the EXTRA_ENV slot (the vanilla tail moonrise$tick + sendChanges + recapture drains on 3 workers at the pass exits; the serve machine stays serial on the tick thread; the drop/err counters must stay zero — the tpar= belt is FATAL otherwise; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the exact pre-b81 serial shape (tpar=...off)"
+      ttServe:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (third use): the 25-input hard
+        # limit — this slot carried the b81 R6.1 phase-1 tracker-tail fork
+        # (CE_TPAR=3; the phase-2 r6core/wfork reuse verdict superseded it
+        # long ago — the belt token tpar= stays passive as /off forever, the
+        # pp=/ct= precedent). It now carries the b113 ttServe rung.
+        description: "true = the b113 TT-REF FINAL-FIELD SERVE arms on BOTH legs: CE_TTSERVE=1 via the EXTRA_ENV slot (the callers-census rank-1 of the walk-drainApply bucket — scripts/b113_callers_census.py on the 50839676753 ON-leg rec.jfr: RefField.getObj(te) <- rvDrainApply = 150 of 222 unsafe-leaves ~1.5% of the window ~1.5 ms untaxed). The drain's per-row sendChanges reads TrackedEntity.serverEntity THROUGH the RefField hop (te's field line — a cold heap hop per applied row) while the slot fill ALREADY captured the same ref: TT_REF[sid*5+1] = se0 (the fill reads U.getObject(te, O_TE_SE) — the SAME field). EXACTNESS (two independent pins): 1. FINALITY — TrackedEntity.serverEntity is FINAL (the javap-pinned RefField capture license): the field value never changes for the life of the te, a STALE capture is value-identical to a live read; 2. IDENTITY — the gate TT_REF[sid*5] == te proves the slot owner (the release nulls [ob] FIRST — the identity never pairs a released slot; the fill writes [ob]=te and [ob+1]=se0 adjacently, the drain runs post-join — the windows do not overlap). The serve rides the route-2/3 sendChanges sites + the route-1 gate + the L70 recapture (the identity is proven there — the serve is free). Belt ts=serve/live + ok/off (the counters never move without the arm); the opt-out (ttServe=false) asserts ts=0/0. false = CE_TTSERVE=0 = the exact pre-b113 shape (the RefField hop stays). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103 consultable opt-in precedent)"
         required: false
         default: 'false'
       qmap:
@@ -168,13 +182,13 @@ jobs:
 
       - name: Paired off/on runs
         env:
-          CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'true' }}
+          CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'false' }}
           CE_SPFAST_INPUT: ${{ github.event.inputs.spFast || 'true' }}
           CE_PFC_INPUT: ${{ github.event.inputs.pfcCache || 'true' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
-          CE_TPAR_INPUT: ${{ github.event.inputs.tpar || 'false' }}
+          CE_TTSERVE_INPUT: ${{ github.event.inputs.ttServe || 'false' }}
           CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
@@ -316,12 +330,12 @@ jobs:
             # directions (true = the batch armed, false = the exact pre-b42
             # shape: tb=.../0, tbR=0/0/0/0/0/0/0).
             if [ "${CE_TBBATCH_INPUT:-false}" = "true" ]; then TBENV="CE_TBATCH=1"; else TBENV="CE_TBATCH=0"; fi
-            # b81 (R6.1 phase-1) — the tracker-tail fork. CE_TPAR=3 rides
-            # the EXTRA_ENV slot on BOTH legs (the pairing rule; the OFF
-            # leg never loads the module, the var is inert there). Default:
-            # unset (the exact pre-b81 serial shape, tpar=...off).
-            TPENV=""
-            if [ "${CE_TPAR_INPUT:-false}" = "true" ]; then TPENV="CE_TPAR=3"; fi
+            # b113 — the TT-REF final-field serve. CE_TTSERVE rides the
+            # EXTRA_ENV slot on BOTH legs (the pairing rule; the OFF leg
+            # never loads the module, the var is inert there). The input
+            # pins BOTH directions (the b105 pattern): true = CE_TTSERVE=1,
+            # false = CE_TTSERVE=0 = the exact pre-b113 shape (ts=.../off).
+            if [ "${CE_TTSERVE_INPUT:-false}" = "true" ]; then TTENV="CE_TTSERVE=1"; else TTENV="CE_TTSERVE=0"; fi
             # b89 — the quiet-map A/B: the shipped jar default is ARMED
             # (CE_QMAP unset = armed, the twin + the belt carry it); the
             # input pins BOTH directions: true = CE_QMAP=1 explicit, false
@@ -411,11 +425,13 @@ jobs:
             # ring's phase-A workers; the drain consumes the route bytes.
             if [ "${CE_TLANES_INPUT:-false}" = "false" ]; then TLENV="CE_TLANE=0"; else TLENV="CE_TLANE=1"; fi
             # b111 — the alloc-diet rank-1a FIELD-REUSE of the delta writeback:
-            # the shipped jar default ARMS (CE_VC_FIELD unset = armed); the
-            # input pins BOTH directions via the EXTRA_ENV slot on BOTH legs
-            # (the pairing rule; the OFF leg never loads the module, inert
-            # there). false = CE_VC_FIELD=0 = the exact pre-b111 fresh shape.
-            if [ "${CE_VCFIELD_INPUT:-true}" = "false" ]; then VCFENV="CE_VC_FIELD=0"; else VCFENV="CE_VC_FIELD=1"; fi
+            # b113: the shipped jar default is now DISARMED (CE_VC_FIELD
+            # unset = the exact pre-b111 fresh shape — the census-gate
+            # retirement); the input pins BOTH directions via the EXTRA_ENV
+            # slot on BOTH legs (the pairing rule; the OFF leg never loads
+            # the module, inert there). true = CE_VC_FIELD=1 = the exact
+            # b111 arm (consultable). false = CE_VC_FIELD=0.
+            if [ "${CE_VCFIELD_INPUT:-false}" = "false" ]; then VCFENV="CE_VC_FIELD=0"; else VCFENV="CE_VC_FIELD=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -474,14 +490,14 @@ jobs:
             # flag set without the unlock killed the JVM at boot, the leg
             # died in 5s, the bot hit the dead port ECONNREFUSED).
             if [ "${GCTAIL_INPUT:-false}" = "true" ]; then EJVM="$EJVM -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25"; fi
-                echo "=== pair r$r $SC arm=$ARM pfcCache=${CE_PFC_INPUT:-false} vcfReuse=${CE_VCFIELD_INPUT:-true} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $VCFENV $SPFASTENV] ==="
+                echo "=== pair r$r $SC arm=$ARM pfcCache=${CE_PFC_INPUT:-false} vcfReuse=${CE_VCFIELD_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $VCFENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TPENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV $TLENV $VCFENV" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $IAENV $ASTENV $INENV $TLENV $VCFENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -758,16 +774,18 @@ jobs:
                   fi
                   # b111 — the alloc-diet rank-1a field-reuse belt: the vc=
                   # snapshot (fieldReuse/fresh) must exist and parse on
-                  # EVERY ON leg. Armed (vcfReuse=true, the default):
-                  # SHAPE-ONLY — the reuse cohort is workload-dependent
-                  # (the b85-fix2 lesson: the consult-1 proved the SIT
-                  # cohort ZERO at mixed-200k — an assert fieldReuse>0
-                  # would FATAL on a legit kept-inert-by-content leg; the
-                  # cohort's SIZE is the flight's read, not a gate). The
-                  # opt-out (vcfReuse=false) asserts fieldReuse==0 — the
-                  # reuse counter never moves without the arm (the fresh
-                  # counter still counts — the belt stays live both ways).
-                  if [ "${CE_VCFIELD_INPUT:-true}" != "false" ]; then
+                  # EVERY ON leg. Armed (vcfReuse=true, the opt-IN now —
+                  # the b113 census retired the shipped default): SHAPE-ONLY
+                  # — the reuse cohort is workload-dependent (the b85-fix2
+                  # lesson: the consult-1 proved the SIT cohort ZERO at
+                  # mixed-200k — an assert fieldReuse>0 would FATAL on a
+                  # legit kept-inert-by-content leg; the cohort's SIZE is
+                  # the flight's read, not a gate). The opt-out
+                  # (vcfReuse=false, the shipped default now) asserts
+                  # fieldReuse==0 — the reuse counter never moves without
+                  # the arm (the fresh counter still counts — the belt
+                  # stays live both ways).
+                  if [ "${CE_VCFIELD_INPUT:-false}" != "false" ]; then
                     VCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "vc=[0-9]+/[0-9]+" || true)
                     case "$VCSNAP" in
                       vc=*/[0-9]*) : ;;
@@ -1282,23 +1300,26 @@ jobs:
                     rinf=*off) echo "FATAL: rinfloor disarmed on the ON leg (r$r $SC snap=$RIFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     *) echo "FATAL: rinf= snapshot missing or unparsable (r$r $SC snap=$RIFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
-                  # b81 — the R6.1 tracker-tail fork belt: the tpar= witness
-                  # when the input arms it. Armed: a missing/unparsable/BAD/
-                  # off snapshot FATAL (BAD = a REAL worker chain throw or a
-                  # mid-walk abort drop — either is the honest witness that
-                  # the fork assumptions broke; the flight must FAIL and
-                  # name it). The replay cohort (the AsyncCatcher-guarded
-                  # items re-run serially, the b81c exact fallback) is FINE
-                  # by design — the entry-guard license is javap-pinned by
-                  # the harness A5. Disarmed: the check is skipped (the
-                  # exact pre-b81 shape reads tpar=...off on every leg).
-                  if [ "${CE_TPAR_INPUT:-false}" = "true" ]; then
-                    TPSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "tpar=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|BAD|off)" || true)
-                    case "$TPSNAP" in
-                      tpar=*ok) : ;;
-                      tpar=*BAD) echo "FATAL: the b81 tpar fork latched BAD (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                      tpar=*off) echo "FATAL: tpar disarmed on the ON leg (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                      *) echo "FATAL: tpar= snapshot missing or unparsable (r$r $SC snap=$TPSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  # b113 — the TT-REF final-field serve belt: the ts= witness
+                  # when the input arms it. Armed: a missing/unparsable/off
+                  # snapshot FATAL (the serve must be LIVE on the applied
+                  # rows; /ok with serve=0 = the workload's answer, the
+                  # b85-fix2 shape-only lesson — the census reads it).
+                  # Disarmed: the counters must read ts=0/0 (they never move
+                  # without the arm — the b112 opt-out discipline).
+                  if [ "${CE_TTSERVE_INPUT:-false}" = "true" ]; then
+                    TTSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "ts=[0-9]+/[0-9]+/(ok|BAD|off)" || true)
+                    case "$TTSNAP" in
+                      ts=*ok) : ;;
+                      ts=*off) echo "FATAL: ttServe disarmed on the ON leg (r$r $SC snap=$TTSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: ts= snapshot missing or unparsable (r$r $SC snap=$TTSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    TTSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "ts=[0-9]+/[0-9]+/(ok|BAD|off)" || true)
+                    case "$TTSNAP" in
+                      ts=0/0/off) : ;;
+                      ts=0/0/ok) echo "FATAL: ts counters dirty with the arm off (r$r $SC snap=$TTSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      *) echo "FATAL: ts= snapshot missing or unparsable (r$r $SC snap=$TTSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     esac
                   fi
                 fi
