@@ -2812,6 +2812,19 @@ public final class CeHooks {
                 + " nma=" + nmaHits + "/" + nmaFills + "/" + nmaKnocks
                 + (!CE_NM_ALIVE ? "/off"
                         : (nmTicks > 0 ? "/ok" : "/arm"))
+                // b116: the SIT-TICKS mirror belt — hits/captures/flushes +
+                // the state. ok = the mirror live (the hits ride the stable
+                // SIT cohort); arm = the weave landed but the arm sites
+                // never ran (empty SIT cohort); off = CE_SITM unset (the
+                // exact pre-b116 object RMW). The counters never move
+                // without the arm. flushes ride the decline probes (the
+                // rare churn — the stable cohort flushes ~never).
+                + " stn=" + stnHits + "/" + stnCaptures + "/" + stnFlushes
+                + (!SITM_ENV ? "/off"
+                        : (SITM_SCHEME == 1 && SIT_MIRROR_SCHEME == 1
+                                && SIT_M != null
+                                ? (stnHits > 0 ? "/ok" : "/arm")
+                                : "/arm"))
                 // b108: the commit-route lane belt — the route-0 rows (the
                 // tick thread paid nothing) / the route-1 rows (the exact
                 // woven pair) / the route-2 rows (sendChanges only) + the
@@ -4009,6 +4022,11 @@ public final class CeHooks {
                 // starts unknown, the real read re-stamps).
                 int[] sp0 = SP_STAMP;
                 if (sp0 != null) sp0[sm] = 0;
+                // b116: the sit-ticks mirror dies with the slot (the same
+                // lifecycle rule — a re-tracked slot starts unknown; the
+                // stale armed value can never serve a new tenant).
+                int[] stmR = SIT_M;
+                if (stmR != null) stmR[sm] = 0;
                 Entity[] fe = FROZ_E;
                 if (fe != null) fe[sm] = null;
                 AT_E[sm & (AT_CAP - 1)] = null;
@@ -20958,6 +20976,74 @@ public final class CeHooks {
         SIT_MIRROR_SCHEME = v;
     }
 
+    // b116 — THE SIT-TICKS MIRROR (the L70 tickCount-mirror protocol
+    // extended to SteppedInterpolationTracker.ticksSinceLastStep — the
+    // b113 callers-census rank: drain-newTracker Unsafe.putInt 143 samples
+    // = 33.2% of the bucket = 2.8% of the window ~ 1.4 ms untaxed — the
+    // qm SIT-arm rows' per-row RMW (putInt+getInt) on the tracker object's
+    // cold field line, ~46k rows/tick at mixed-200k). A dense int[] keyed
+    // entId&AMASK (the SP_STAMP/TT_REF slot keying — the sid rides FREE at
+    // every arm site):
+    //   0 = disarmed — the object field is authoritative; the arm captures.
+    //   v>0 = armed — the mirror owns the counter; the object RMW is
+    //         SKIPPED, the increment rides the array (one dense load+store,
+    //         no cold hop; the capture folds the +1 — the object is read
+    //         once, written never by the arm).
+    // THE WRITER/READER CENSUS (scripts/b116_sit_pin.sh, paper 26.3 javap):
+    // the field's COMPLETE touch surface is updateTracking (the ++ RMW —
+    // the decline paths' vanilla body; sendChanges bc 287 reaches it
+    // through the InterpolationTracker interface), addStep (the pack read
+    // + the reset write; called from updateTracking bc 66 and
+    // getPositionPath bc 2), clear (the reset write), the constructor
+    // (init = -1). EVERY vanilla touch point rides a woven prefix probe:
+    //   probeSitUpdate (NEW — updateTracking entry): flush (object =
+    //   mirror) + disarm — the vanilla RMW then runs on the truth.
+    //   probeSitAdd (the B27 "add" tag, extended): flush + disarm — the
+    //   pack reads the truth.
+    //   probeSitClear (the B27 "clear" tag, extended): disarm ONLY — the
+    //   vanilla body writes 0; the next arm re-captures.
+    // probeRemove wipes the slot (the SP_STAMP/TT_REF release lifecycle —
+    // a re-tracked slot starts unknown). The B27 identity gate
+    // (rf[ob+3]==tracker) refuses stale slots. Per-row exclusivity per
+    // tick: the row rides EITHER the arm (the mirror increment) OR the
+    // vanilla chain (the probes flush) — the walk decision is made once
+    // per row per tick; the probe flushes run before the vanilla body
+    // touches the field. Kill switch CE_SITM=0 = the exact pre-b116
+    // object RMW at all six sites (the weave is also skipped — the whole
+    // mechanism is opt-in until the verdict, the b115/b111 precedent).
+    // Belt stn=hits/captures/flushes + ok/arm/off.
+    public static volatile int[] SIT_M;
+    private static volatile int SITM_SCHEME = 0; // kernel-raised: 1 = the updateTracking probe woven
+    public static final boolean SITM_ENV =
+            "1".equals(System.getenv("CE_SITM"));
+    public static long stnHits = 0, stnCaptures = 0, stnFlushes = 0;
+
+    /** THE arm/flush gate — ONE predicate both sides share: the env armed,
+     *  the b116 updateTracking probe raised, the B27 probe family raised
+     *  (the identity gate needs O_SIT_ENT; a dead B27 raise must also kill
+     *  the arm — the flush and the arm live or die TOGETHER, the exactness
+     *  invariant), the table up, the field offset resolved. */
+    private static boolean sitmReady() {
+        return SITM_ENV && SITM_SCHEME == 1 && SIT_MIRROR_SCHEME == 1
+                && SIT_M != null && O_SIT_TICKS >= 0;
+    }
+
+    /** Kernel handoff (the sitMirrorScheme convention — set_java_int from
+     *  the verifier/native OUTSIDE any ClassFileLoadHook callback): the
+     *  updateTracking probe IS woven. The allocation rides the raise (the
+     *  verifier thread, once). A raise without the CE_SITM=1 env keeps
+     *  the exact pre-b116 shape (the Java arm sites check BOTH). */
+    public static void sitTicksScheme(int v) {
+        if (v == 1 && !SITM_ENV) return;
+        SITM_SCHEME = v;
+        if (v == 1 && SIT_M == null && AMASK > 0) {
+            SIT_M = new int[AMASK + 1];
+        }
+        if (v != 1) {
+            SIT_M = null; // degrade: the exact RMW everywhere
+        }
+    }
+
     // B28 — the NM applier position mirror (the T2 diet, the B27 license
     // shape): belt-keyed (x,y,z) stamps for the native mobs' JAVA position
     // verdict. The census (scripts/pos_census.py, the raw-byte walk of all
@@ -21034,6 +21120,31 @@ public final class CeHooks {
         return ((java.util.ArrayList) steps).isEmpty();
     }
 
+    /** b116: the flush — hand the mirror value back to the object (the
+     *  truth) and disarm. Only an armed slot flushes; a disarmed call is a
+     *  no-op (the over-fire direction — the B27 probe discipline). The
+     *  plain putInt is the exact field write (the VarHandle forms are
+     *  accessor wrappers over the same memory; the probe is the rare
+     *  decline path, ~100 rows/tick). */
+    private static void sitTicksFlush(Object sitObj, int sSlot, int[] sm) {
+        int mv = sm[sSlot];
+        if (mv == 0) return;
+        sm[sSlot] = 0;
+        stnFlushes++;
+        U.putInt(sitObj, O_SIT_TICKS, mv);
+    }
+
+    /** b116 prefix of SteppedInterpolationTracker.updateTracking (slot 0 =
+     *  this). Fires on EVERY vanilla updateTracking call — the decline
+     *  paths' body (the arm cohort never reaches it: sitDone continues).
+     *  sendChanges bc 287 reaches the method through the
+     *  InterpolationTracker interface; the concrete-method prefix covers
+     *  the interface dispatch. The flush hands the mirror value back
+     *  BEFORE the vanilla ticks++ RMW — the body runs on the truth. */
+    public static void probeSitUpdate(Object tracker) {
+        probeSitMutate(tracker, "update");
+    }
+
     /** B27 prefix of SteppedInterpolationTracker.addStep (slot 0 = this).
     *  Fires on EVERY addStep CALL — including the ticksSinceLastStep<=0
     *  guard-blocked no-ops (the guard lives INSIDE the body, the prefix
@@ -21077,6 +21188,23 @@ public final class CeHooks {
             long[] fl0 = TT_FLAT;
             if (fl0 != null) fl0[m * 2] &= ~(TT_SITAL | TT_SITN | TT_SITLIVE);
             sitNpoison++;
+            // b116: the SIT-TICKS MIRROR rides the same probe family — the
+            // flush semantics per tag: "add" (addStep packs the counter —
+            // flush+disarm, the pack reads the truth), "update"
+            // (updateTracking RMWs the counter — flush+disarm, the vanilla
+            // ++ runs on the truth), "clear" (the vanilla body writes 0 —
+            // disarm ONLY, no flush; the next arm re-captures). The gate:
+            // the arm's own readiness (SITM_ENV && scheme 1 && the table)
+            // — a mirror-off JVM keeps the exact pre-b116 shape (the null
+            // table makes the flush a no-op).
+            int[] stm0 = SIT_M;
+            if (sitmReady()) {
+                if ("clear".equals(tag)) {
+                    stm0[m] = 0;
+                } else {
+                    sitTicksFlush(tracker, m, stm0);
+                }
+            }
         } catch (Throwable t) {
             lastError = System.nanoTime();
             lastErrorText = "probeSit" + tag + ": " + t;
@@ -21701,7 +21829,28 @@ public final class CeHooks {
                 }
                 RefField rfST1 = VH_SIT_TICKS;
                 VarHandle vhST1 = PP_ON && rfST1 != null ? rfST1.vh : null;
-                if (vhST1 != null) {
+                // b116: the SIT-TICKS MIRROR — the armed slot increments the
+                // dense array (the object RMW skipped; the flush probes hand
+                // the truth back at every vanilla touch — the b116 javap
+                // census); the capture folds the +1 (the object is read
+                // once, written never by the arm). CE_SITM=0 = the exact
+                // pre-b116 RMW.
+                int[] stmArm1 = SITM_ENV && SITM_SCHEME == 1
+                        && SIT_MIRROR_SCHEME == 1 && O_SIT_TICKS >= 0
+                        ? SIT_M : null;
+                if (stmArm1 != null && sid >= 0) {
+                    int stS1 = sid & AMASK;
+                    int stV1 = stmArm1[stS1];
+                    if (stV1 != 0) {
+                        stmArm1[stS1] = stV1 + 1;
+                        stnHits++;
+                    } else {
+                        stmArm1[stS1] = (vhST1 != null
+                                ? (int) vhST1.get(sitObj)
+                                : U.getInt(sitObj, O_SIT_TICKS)) + 1;
+                        stnCaptures++;
+                    }
+                } else if (vhST1 != null) {
                     vhST1.set(sitObj, ((int) vhST1.get(sitObj)) + 1);
                 } else {
                     U.putInt(sitObj, O_SIT_TICKS,
@@ -21916,8 +22065,26 @@ public final class CeHooks {
             if (sit) {
                 U.putObject(it, O_SIT_DELTA,
                         net.minecraft.world.phys.Vec3.ZERO);
-                U.putInt(it, O_SIT_TICKS,
-                        U.getInt(it, O_SIT_TICKS) + 1);
+                // b116: the SIT-TICKS MIRROR (the same protocol as the
+                // ttlFastPath site — the armed slot rides the dense array,
+                // the capture folds the +1; CE_SITM=0 = the exact RMW).
+                int[] stmArm2 = SITM_ENV && SITM_SCHEME == 1
+                        && SIT_MIRROR_SCHEME == 1 && O_SIT_TICKS >= 0
+                        ? SIT_M : null;
+                if (stmArm2 != null && sid >= 0) {
+                    int stS2 = sid & AMASK;
+                    int stV2 = stmArm2[stS2];
+                    if (stV2 != 0) {
+                        stmArm2[stS2] = stV2 + 1;
+                        stnHits++;
+                    } else {
+                        stmArm2[stS2] = U.getInt(it, O_SIT_TICKS) + 1;
+                        stnCaptures++;
+                    }
+                } else {
+                    U.putInt(it, O_SIT_TICKS,
+                            U.getInt(it, O_SIT_TICKS) + 1);
+                }
             }
             U.putInt(sev, O_SE_TICKCOUNT, tc + 1);    // bc 1106-1113
             return true;
@@ -22276,7 +22443,24 @@ public final class CeHooks {
                 }
                 RefField rfST = VH_SIT_TICKS;
                 VarHandle vhST = PP_ON && rfST != null ? rfST.vh : null;
-                if (vhST != null) {
+                // b116: the SIT-TICKS MIRROR (the ttlFastPath protocol —
+                // slot m; CE_SITM=0 = the exact RMW).
+                int[] stmArm3 = SITM_ENV && SITM_SCHEME == 1
+                        && SIT_MIRROR_SCHEME == 1 && O_SIT_TICKS >= 0
+                        ? SIT_M : null;
+                if (stmArm3 != null && m >= 0) {
+                    int stS3 = m & AMASK;
+                    int stV3 = stmArm3[stS3];
+                    if (stV3 != 0) {
+                        stmArm3[stS3] = stV3 + 1;
+                        stnHits++;
+                    } else {
+                        stmArm3[stS3] = (vhST != null
+                                ? (int) vhST.get(sitObj)
+                                : U.getInt(sitObj, O_SIT_TICKS)) + 1;
+                        stnCaptures++;
+                    }
+                } else if (vhST != null) {
                     vhST.set(sitObj, ((int) vhST.get(sitObj)) + 1);
                 } else {
                     U.putInt(sitObj, O_SIT_TICKS,
@@ -22367,7 +22551,25 @@ public final class CeHooks {
                     VarHandle vhST = PP_ON
                             && rfST != null
                                     ? rfST.vh : null;
-                    if (vhST != null) {
+                    // b116: the SIT-TICKS MIRROR (the ttlFastPath protocol —
+                    // slot m0; CE_SITM=0 = the exact RMW).
+                    int[] stmArm4 = SITM_ENV && SITM_SCHEME == 1
+                            && SIT_MIRROR_SCHEME == 1 && O_SIT_TICKS >= 0
+                            ? SIT_M : null;
+                    if (stmArm4 != null && m0 >= 0) {
+                        int stS4 = m0 & AMASK;
+                        int stV4 = stmArm4[stS4];
+                        if (stV4 != 0) {
+                            stmArm4[stS4] = stV4 + 1;
+                            stnHits++;
+                        } else {
+                            stmArm4[stS4] = (vhST != null
+                                    ? (int) vhST.get(sitObj)
+                                    : U.getInt(sitObj,
+                                            O_SIT_TICKS)) + 1;
+                            stnCaptures++;
+                        }
+                    } else if (vhST != null) {
                         vhST.set(sitObj,
                                 ((int) vhST.get(sitObj))
                                         + 1);
@@ -25239,7 +25441,28 @@ public final class CeHooks {
                                     VarHandle vhST = PP_ON
                                             && rfST != null
                                                     ? rfST.vh : null;
-                                    if (vhST != null) {
+                                    // b116: the SIT-TICKS MIRROR (the
+                                    // ttlFastPath protocol — slot sid;
+                                    // CE_SITM=0 = the exact RMW).
+                                    int[] stmArm5 = SITM_ENV
+                                            && SITM_SCHEME == 1
+                                            && SIT_MIRROR_SCHEME == 1
+                                            && O_SIT_TICKS >= 0
+                                            ? SIT_M : null;
+                                    if (stmArm5 != null && sid >= 0) {
+                                        int stS5 = sid & AMASK;
+                                        int stV5 = stmArm5[stS5];
+                                        if (stV5 != 0) {
+                                            stmArm5[stS5] = stV5 + 1;
+                                            stnHits++;
+                                        } else {
+                                            stmArm5[stS5] = (vhST != null
+                                                    ? (int) vhST.get(sitObj)
+                                                    : U.getInt(sitObj,
+                                                            O_SIT_TICKS)) + 1;
+                                            stnCaptures++;
+                                        }
+                                    } else if (vhST != null) {
                                         vhST.set(sitObj,
                                                 ((int) vhST.get(sitObj))
                                                         + 1);
@@ -25600,7 +25823,30 @@ public final class CeHooks {
                                             VarHandle vhST = PP_ON
                                                     && rfST != null
                                                             ? rfST.vh : null;
-                                            if (vhST != null) {
+                                            // b116: the SIT-TICKS MIRROR
+                                            // (the ttlFastPath protocol —
+                                            // slot sid; CE_SITM=0 = the
+                                            // exact RMW).
+                                            int[] stmArm6 = SITM_ENV
+                                                    && SITM_SCHEME == 1
+                                                    && SIT_MIRROR_SCHEME == 1
+                                                    && O_SIT_TICKS >= 0
+                                                    ? SIT_M : null;
+                                            if (stmArm6 != null
+                                                    && sid >= 0) {
+                                                int stS6 = sid & AMASK;
+                                                int stV6 = stmArm6[stS6];
+                                                if (stV6 != 0) {
+                                                    stmArm6[stS6] = stV6 + 1;
+                                                    stnHits++;
+                                                } else {
+                                                    stmArm6[stS6] = (vhST != null
+                                                            ? (int) vhST.get(sitObj)
+                                                            : U.getInt(sitObj,
+                                                                    O_SIT_TICKS)) + 1;
+                                                    stnCaptures++;
+                                                }
+                                            } else if (vhST != null) {
                                                 vhST.set(sitObj,
                                                         ((int) vhST.get(sitObj))
                                                                 + 1);

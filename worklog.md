@@ -12966,3 +12966,30 @@ ARMED), conn-баг найден/понят/исправлен по числам
 4. ОЧЕРЕДЬ-162: (1) b116 putInt-диета (ЦЕНЗ-ГЕЙТ: свежий jfr-полёт + перепись callers ПЕРЕД
    формой) → (2) send-lanes A (1-1.5) → (3) intersects deep (~5) → (4) хвост T1-T4 (p95
    257.9/187.6 → ≤50). Планка: untaxed p50 93.34 → 50.
+
+## 163 — СЕССИЯ b116: ЦЕНЗ-ГЕЙТ СЛОМАЛ putInt-РАНГ, ФОРМА SIT-TICKS MIRROR ПОСТРОЕНА, ОЧЕРЕДЬ ПЕРЕ-РАНЖИРОВАНА (2026-12-22)
+
+1. ЦЕНЗ-ПОЛЁТ (51058530889, стек эпохи, jfr=true, 6d48133f): ГЕЙТ PASS **829.84/101.25/0.122**
+   — класс эра-беста при jfr-налоге; квантили ON: p50 91.09 / p95 165.77 / p99 298.37 (лучшее
+   jfr-чтение эры, лучший хвост). Пояс зелёный: wf=60.9M/73.8M, tb=43.2M/25.5M, qm=63.8M/0/1,
+   spf=18.3M/41.8k, nia=4.27M/18.6M/22.87M, ds=0/22.87M, ts=0/0/off, desync=0.
+2. ЦЕНЗА ОКНА (4163 сэмплов): other 33.85% (AABB.intersects 12.8%), itemFlush 12.78% (self
+   38.7+setPosRaw 9+nMB 8.6), walk-drainApply 11.43% (getObject 37.8), trackerDispatch 11.27%
+   (getObject 48.2), drain-newTracker 10.21% (putInt 1.9%), vanilla 7.16%, sendChanges 6.46%,
+   activation 2.79%.
+3. ПЕРЕПИСЬ CALLERS: drain-newTracker putInt **8 сэмплов** (было 143), все = qm SIT-arm —
+   РАНГ СЛОМАН ЦЕНЗОМ (2.8% → 0.19% окна ≈ 0.17 мс; эра b114/b115 съела когорту). Конфликт
+   атрибуций §1e-vs-b113 стал неактуален. itemFlush getObject 4 (было 287 — b113 (C)).
+4. ВЕРДИКТ: putInt-диета = ранг 0.17 мс — ниже пола солоного чтения; форма ВСЁ РАВНО построена
+   полностью (SIT-TICKS MIRROR: L70-протокол на ticksSinceLastStep, ява-пин полной поверхности
+   касаний updateTracking/addStep/clear/конструктор, три вива на классе, 6 сайтов арма,
+   probeRemove-wipe, единый предикат sitmReady; слот ttServe рециклен → sitm, 25-й инпут
+   ровно; CE_SITM=0 = точная pre-b116 форма) — консервируется input-gated, пояс stn= несёт
+   машину (прецедент b115). Батарея: javac EXIT 0, cargo check EXIT 0, тесты 8 сьютов OK,
+   YAML 25 инпутов, b116 belt-sim 5+8 ALL GREEN, b115 belt-sim ALL GREEN.
+5. ОЧЕРЕДЬ-163 (пере-ранжирование): (1) intersects-семья ~15-17 мс — НОВЫЙ РАНГ-1 (getEntities
+   кандидат-скан 180 + activation 56 + probeBox 33; mirror-роутер кампании уже владеет точкой
+   — форма R5-deep merge-serve, порядок кандидатов чувствителен) → (2) Unsafe-object serve
+   ~9 мс (trackerDispatch getObject 224 — NO_OP-когорта без капчеров; walk-drainApply
+   RefField 147 — капчур НА дрене, не TT_REF-fill; updatePlayerSkip 33) → (3) send-lanes A
+   ~5.9 мс → (4) хвост T1-T4 (p95 165.8 → ≤50). Планка: untaxed p50 ~84-88 → 50.

@@ -607,3 +607,111 @@ abp-r1-mixed-200k-on  | mean  127.75 p50  114.46 p90  148.23 p95  257.86 p99  35
 3. **intersects other-ведро** (deep, ~5% окна).
 4. **хвост T1-T4** (p95 257.9/187.6, p99 358/334.7 — спайк-класс join-семьи → ≤50).
 Планка: untaxed p50 93.34 → 50 (20 TPS). Ре-прайс-кандидаты: nma-штамп (тихий день).
+
+## 1i. b116 СЕССИЯ: СВЕЖАЯ ЦЕНЗА СЛОМАЛА putInt-РАНГ — ФОРМА SIT-TICKS MIRROR ПОСТРОЕНА И CONSERVирована, ОЧЕРЕДЬ ПЕРЕ-РАНЖИРОВАНА (2026-12-22, дерево b116-рабочее, ценз-полёт 51058530889)
+
+### (1) ЦЕНЗ-ГЕЙТ ИСПОЛНЕН ДО ФОРМЫ (дисциплина очереди-162)
+
+Ценз-полёт (run 51058530889, jfr=true, стек эпохи qSweep+wvList+tbBatch+rfreeze+tlanes=true,
+mixed-200k, дерево 6d48133f = b115-вердиктное):
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [829.8]                [101.2]                  829.84   101.25  0.122  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+Квантили ON-ноги (baseline.json, 300-тиковое окно, jfr-налог на обеих ногах одинаков):
+
+```
+mean 101.245 p50 91.091 p90 125.989 p95 165.766 p99 298.367 max 311.891 | spawned items 140127 stands 40046 zombies 19827
+```
+
+Ratio 0.122 = класс эра-беста (b114 0.120, бэнд эры 0.120-0.141) при jfr-налоге; p50 91.09 =
+лучшее jfr-чтение эры (b112-ценз 98.51, b90 90.31); p95 165.77 — лучший хвост эры. Пояс зелёный:
+wf=60.9M/73.8M/0/0/1.5M/0/ok, tb=43.2M/25.5M/17.6M/17.5M/106k/0/18.3M/1, qm=63.8M/0/1,
+spf=18.3M/41.8k (99.8%), sr=21.4M/21.4M/ok, nia=4.27M/18.6M/22.87M/927k/143k/0/ok,
+ds=0/22.87M, tc=0/105/19.3M/4.69M/0/ok, ts=0/0/off пассивен, desync=0, nma=0/0/0/off.
+
+### (2) ЦЕНЗА ОКНА (tick_phase_census, Server thread 4163 сэмплов, ON-нога)
+
+| Бакет | % окна | Верхние листья |
+|---|---|---|
+| other | 33.85% | **AABB.intersects 12.8%**, isTickThread 3.4%, edGetMirror 3.2%, getBoundingBox 3.0%, Unsafe.getObject 2.5%, probeBox 2.4%, CHM.get 1.3%, ChunkEntitySlices.removeEntity 1.1% |
+| itemFlush | 12.78% | self 38.7%, setPosRaw 9.0%, nativeMobBoundary 8.6%, getBoolean 8.5%, flushUpTo 6.8%, probeBox 6.2%, setPos 3.9% |
+| walk-drainApply | 11.43% | self 45.4%, **Unsafe.getObject 37.8%**, getX 8.8%, updatePlayerSkip 2.1% |
+| trackerDispatch | 11.27% | **Unsafe.getObject 48.2%**, self 44.8%, isHardColliding 3.8% |
+| drain-newTracker | 10.21% | newTrackerTick$ 95.1%, updateDirtyEffects 2.4%, **putInt 1.9%** |
+| vanilla-entity-tick | 7.16% | tickListForEach 46.6%, standCheckActive 6.7%, getPassengers 5.0% |
+| sendChanges | 6.46% | sendChanges 32.7%, sendDirtyEntityData 17.8%, AttributeMap 10.0%, probeSitMutate 5.2%, updateTracking 3.7% |
+| activation | 2.79% | AABB.intersects 48.3%, activateEntity 28.4%, ArrayList$Itr 15.5% |
+
+### (3) putInt-КОНФЛИКТ РЕШЁН ЧИСЛОМ: РАНГ СЛОМАН ЦЕНЗОМ (143 → 8 сэмплов)
+
+Перепись callers (scripts/b113_callers_census.py на свежем rec.jfr): drain-newTracker
+unsafe-leaves **8** (было 143), ВСЕ 8 = `Unsafe.putInt <- newTrackerTick$` — тот же qm
+SIT-arm сайт, который назвала перепись b113; атрибуция §1e («фаза-A штампы TT_FLAT/L70»)
+ОПРОВЕРГНУТА повторно, конфликт ОБОЮХИХ атрибуций СТАЛ НЕАКТУАЛЕН — ранг умер сам:
+
+| Ранг | b112-ценз (50839676753) | Свежая ценза (51058530889) | Разрушитель |
+|---|---|---|---|
+| drain-newTracker putInt | 143 сэмпла = 33.2% ведра = 2.8% окна ≈ 1.4-2.9 мс | **8 сэмплов = 1.9% ведра = 0.19% окна ≈ 0.17 мс** | эра b114/b115 (nia-машина + wf-форк сняли cohort с drain-пути) |
+| itemFlush getObject | 287 (vec3Cached miss) | **4** | b113 (C) отмена miss-чтения |
+| itemFlush getBoolean | 126 (NM_RES) | 45 (nativeMobBoundary) | b114 native applier (доля выросла — знамя бака) |
+
+**ВЕРДИКТ: putInt-ДИЕТА = РАНГ 0.17 МС — СОБСТВЕННЫЙ ЭФФЕКТ НИЖЕ ПОЛА СОЛОНОГО ЧТЕНИЯ
+(дневной шум ±4-6 мс, класс b114 «не сольно читается»). Форма тем не менее ПОСТРОЕНА
+ПОЛНОСТЬЮ (см. (4)) и консервируется input-gated — пояс stn= несёт машину (прецедент
+b115: механизм доказан поясом, чтение шумовое).**
+
+### (4) b116 SIT-TICKS MIRROR — ФОРМА (рабочее дерево, батарея зелёная)
+
+L70-протокол (tickCount-зеркало) расширен на SteppedInterpolationTracker.ticksSinceLastStep:
+плотный int[] SIT_M ключё entId&AMASK (SP_STAMP/TT_REF-кейинг; sid едет бесплатно на каждом
+сайте арма); 0 = разоружён (объект авторитетен — арм капчурит, складывая +1); v>0 = вооружён
+(зеркало владеет счётчиком, объектный RMW пропущен, инкремент едет плотным массивом).
+
+- **ЯВАП-ПИН (scripts/b116_sit_pin.sh, paper 26.3)**: полная поверхность касаний поля =
+  updateTracking (RMW ++ — тело decline-путей; sendChanges bc 287 достаёт его через
+  интерфейс InterpolationTracker), addStep (пак-чтение + сброс; два внутриклассовых
+  каллера bc 66/bc 2), clear (сброс 0), конструктор (-1). КАЖДОЕ касание накрыто
+  вплетённым префикс-пробом.
+- **ПРОБЫ**: probeSitUpdate (НОВЫЙ — третий вив на классе, updateTracking entry: flush +
+  разоружение ДО ванильного RMW), probeSitAdd (тег B27 «add» расширен: flush+разоружение
+  перед паком), probeSitClear (тег B27 «clear» расширен: ТОЛЬКО разоружение — тело пишет 0,
+  следующий арм рекаптурит). probeRemove вытирает слот (SP_STAMP-лайфцикл). Гейт
+  идентичности rf[ob+3]==tracker отказывает протухшим слотам. Арм и флаш делят ОДИН
+  предикат готовности sitmReady() (рейзы B27 и b116 живут или умирают вместе).
+- **6 САЙТОВ АРМА** (все RMW-твины вербатим-копии): ttlFastPath, trackerFastExit,
+  ttlCachedPath, rawSitServe, rvWalkSegment, newTrackerTick$ (qm) — вооружённый слот
+  инкрементирует массив, капча складывает +1, CE_SITM=0 = точная pre-b116 форма.
+- **kill-switch CE_SITM=0** (слот ttServe РЕЦИКЛЕН → sitm — шестой прецедент b110-fix:
+  b113-арм консультируем в коде, ts=0/0/off пассивен); пояс stn=hits/captures/flushes +
+  ok/arm/off; инпут sitm (25-й слот — лимит достигнут ровно, следующий ранг рециклирует
+  осевший слот).
+- Батарея: javac EXIT 0 (Temurin 25 --release 17, mojang-mapped 26.3), cargo check EXIT 0,
+  либ-тесты 8 сьютов OK (17+2+2+1+1+... natives_parity нетронут — новых нативов НЕТ,
+  Rust-дифф только вив-таблица), YAML parse OK 25 инпутов (sitm на слоте ttServe),
+  b116 belt-sim 5 pass + 8 intended-fail ALL GREEN, b115 belt-sim ALL GREEN на правленом yml.
+- Полёты: parity + консульт (sitm=true) dispatched — вердикт следующим ходом.
+
+### (5) ОЧЕРЕДЬ-163 (по свежей цензе — пере-ранжирование)
+
+1. **intersects-СЕМЬЯ — НОВЫЙ РАНГ-1 (~15-17 мс untaxed)**: other 12.8% (getEntities
+   кандидат-скан 180 сэмплов: AABB.intersects <- AABB.intersects(AABB) <-
+   ChunkEntitySlices$EntityCollectionBySection.getEntities <- EntityLookup.getEntities
+   <- mirror — зеркальный роутер кампании уже владеет точкой) + activation 48.3%×2.79% ≈
+   1.35% + itemFlush probeBox 6.2% ≈ 0.79%. Форма = R5-deep getEntities merge-serve
+   (порядок кандидатов чувствителен — глубокий ранг): кандидат-тест против ARENA-зеркала
+   (pos/dims) вместо bbox-чейза, ванильный порядок итерации сохранён.
+2. **Unsafe-object serve (~9 мс)**: trackerDispatch getObject 224 (три direct-offset
+   чтения entity/trackedPlayers/interp — NO_OP-когорта БЕЗ капчеров, ложный fast-exit =
+   дивергенция — глубокая форма нужна) + walk-drainApply RefField.getObj 147 (te.serverEntity
+   хоп на applied-строку — b113 (A) фальсифицирована по контенту: TT_REF-fill не покрывает
+   ring-когорту; форма = капчур НА дрене, не сервер из TT_REF-fill) + updatePlayerSkip 33.
+3. **send-lanes A (~5.9 мс)**: sendChanges 32.7% + sendDirtyEntityData 17.8% + AttributeMap
+   10.0% + probeSitMutate 5.2% (B27-проб: over-fire на каждый addStep) + updateTracking 3.7%.
+4. хвост T1-T4 (p95 165.8/p99 298.4 — лучший хвост эры, планка ≤50).
+Планка: untaxed p50 ~84-88 (jfr-налог снят) → 50. Ре-прайс-кандидаты: nma-штамп (тихий день),
+stn-зеркало (после вердикта).

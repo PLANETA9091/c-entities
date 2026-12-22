@@ -1113,6 +1113,19 @@ fn arm_module() {
         cplug_sdk::log::info("[c-entities] B27 sitMirrorScheme=1 raised (arm)");
     }
 
+    // b116: the sitTicksScheme raise at arm (the same discipline as the B27
+    // block above — the verifier's one-shot raise below covers the post-arm
+    // weave; failure is silent — the verifier retries). The Java allocation
+    // (SIT_M) rides the raise; the arm sites additionally check the CE_SITM
+    // env — the exact pre-b116 shape without it.
+    if SITM_WOVEN.load(Ordering::Acquire)
+        && !SITM_RAISED.load(Ordering::Acquire)
+        && set_java_int("sitTicksScheme", 1)
+    {
+        SITM_RAISED.store(true, Ordering::Release);
+        cplug_sdk::log::info("[c-entities] b116 sitTicksScheme=1 raised (arm)");
+    }
+
     // B28: the scheme raise attempt at arm (the same discipline as the B27
     // block above: the verifier's one-shot raise below covers the post-arm
     // Entity weave; failure is silent — the verifier retries until the
@@ -1212,6 +1225,22 @@ fn arm_module() {
                 } else if attempt % 10 == 0 {
                     cplug_sdk::log::info(&format!(
                         "[c-entities] B28 raise diag: set_java_int false (attempt {attempt})"
+                    ));
+                }
+            }
+            // b116: the one-shot sitTicksScheme raise — the same discipline
+            // (the verifier outside callbacks; SITM_WOVEN pins the THIRD
+            // weave). The raise allocates the Java mirror table; the arm
+            // sites additionally check the CE_SITM env (fail-closed).
+            if SITM_WOVEN.load(Ordering::Acquire)
+                && !SITM_RAISED.load(Ordering::Acquire)
+            {
+                if set_java_int_diag("sitTicksScheme", 1) {
+                    SITM_RAISED.store(true, Ordering::Release);
+                    cplug_sdk::log::info("[c-entities] b116 sitTicksScheme=1 raised (verifier)");
+                } else if attempt % 10 == 0 {
+                    cplug_sdk::log::info(&format!(
+                        "[c-entities] b116 raise diag: set_java_int false (attempt {attempt})"
                     ));
                 }
             }
@@ -1962,6 +1991,18 @@ static SIT_DECLINED: AtomicBool = AtomicBool::new(false);
 /// silently, observed live on the parity-mobs-on leg: the weave logged
 /// licensed, the diag kept sitMirrorScheme=0, the mirror never stamped).
 static SIT_RAISED: AtomicBool = AtomicBool::new(false);
+/// b116: the SIT-TICKS MIRROR weave state — the THIRD probe on the same
+/// class (SteppedInterpolationTracker.updateTracking). The decline paths'
+/// vanilla body RMWs ticksSinceLastStep; the probe flushes the b116 mirror
+/// BEFORE the body runs (the exactness license: the b116 javap census —
+/// the field's COMPLETE vanilla touch surface is updateTracking/addStep/
+/// clear + the constructor, each riding a woven prefix). Opt-in until the
+/// verdict (the b115/b111 precedent): CE_SITM=1 arms the weave; a refusal
+/// or the unset env keeps the exact pre-b116 object RMW (the Java arm
+/// sites check sitTicksScheme AND CE_SITM — fail-closed by construction).
+static SITM_WOVEN: AtomicBool = AtomicBool::new(false);
+static SITM_DECLINED: AtomicBool = AtomicBool::new(false);
+static SITM_RAISED: AtomicBool = AtomicBool::new(false);
 /// B28: the NM applier position mirror (the setPosRaw probe). The census
 /// (scripts/pos_census.py: exactly TWO putfield sites on Entity.position in
 /// the whole 10768-class jar — the constructor (pre-registration, monotonic
@@ -6894,6 +6935,13 @@ fn sit_mirror_wanted() -> bool {
     std::env::var("CE_SIT_MIRROR").map(|v| v != "0").unwrap_or(true)
 }
 
+/// b116: the SIT-TICKS MIRROR weave gate — opt-in (the b115/b111
+/// consultable precedent): CE_SITM=1 arms; unset/0 = the exact pre-b116
+/// shape (no third weave, the Java arm sites never pass the scheme gate).
+fn sit_ticks_wanted() -> bool {
+    std::env::var("CE_SITM").map(|v| v == "1").unwrap_or(false)
+}
+
 /// B28 kill switch: CE_NM_MIRROR=0 never weaves the setPosRaw probe (the
 /// Java-side -Dcentities.nmPosMirror=false door is checked by
 /// nmPosMirrorScheme). Fail-closed: no weave -> no raise -> scheme 0 -> the
@@ -6966,16 +7014,60 @@ fn patch_sit_tracker_inner(bytes: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
     };
+    // b116: the THIRD probe on the same class — updateTracking (the decline
+    // paths' vanilla body: sendChanges bc 287 reaches it through the
+    // InterpolationTracker interface, the concrete-method prefix covers the
+    // dispatch). The probe flushes the sit-ticks mirror BEFORE the vanilla
+    // ticks++ RMW (the b116 javap census license). Opt-in (CE_SITM=1); a
+    // refusal keeps the B27 pair woven and the mirror never arms (the
+    // scheme raise is gated on SITM_WOVEN — fail-closed). The B27 flag
+    // chain below runs for BOTH outcomes (the early return would have
+    // skipped it — the sitmReady gate needs SIT_MIRROR_SCHEME raised).
+    let mut b2 = b2;
+    let mut sitm_wove = false;
+    if sit_ticks_wanted() {
+        match patch::insert_static_call_at_start(
+            b2.clone(),
+            "updateTracking",
+            "(Lnet/minecraft/world/phys/Vec3;)V",
+            HOOKS_CLASS,
+            "probeSitUpdate",
+            "(Ljava/lang/Object;)V",
+            &[(0, b'L')],
+        ) {
+            Ok(b3) => {
+                PATCHES_OK.fetch_add(1, Ordering::AcqRel);
+                b2 = b3;
+                sitm_wove = true;
+            }
+            Err(e) => {
+                PATCHES_FAIL.fetch_add(1, Ordering::AcqRel);
+                cplug_sdk::log::info(&format!(
+                    "[c-entities] updateTracking probe refused: {e} — b116 sit-ticks mirror disarmed (the B27 pair stays woven)"
+                ));
+                SITM_DECLINED.store(true, Ordering::Release);
+            }
+        }
+    }
     PATCHES_OK.fetch_add(1, Ordering::AcqRel);
     SIT_WOVEN.store(true, Ordering::Release);
+    if sitm_wove {
+        SITM_WOVEN.store(true, Ordering::Release);
+    }
     // NOTE: NO set_java_int here — the in-callback JNI static call fails
     // silently (the parity-mobs-on leg of the 2026-11-27 sweep proved it:
     // the weave log landed, the diag kept scheme=0). The VERIFIER raises
     // sitMirrorScheme=1 on its next 2s pass (B27 raise block) — until then
-    // the fills keep the exact pre-B27 shape (fail-closed by default).
+    // the fills keep the exact pre-B27 shape (fail-closed by default). The
+    // b116 sitTicksScheme raise rides the same verifier discipline.
     cplug_sdk::log::info(
         "[c-entities] B27 SIT_N probes woven (addStep+clear) — belt mirror licensed (scheme raise rides the verifier)",
     );
+    if sitm_wove {
+        cplug_sdk::log::info(
+            "[c-entities] b116 updateTracking probe woven — sit-ticks mirror licensed (the scheme raise rides the verifier)",
+        );
+    }
     Some(b2)
 }
 
