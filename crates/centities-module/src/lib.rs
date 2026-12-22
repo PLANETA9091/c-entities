@@ -4637,13 +4637,55 @@ fn precompute_tracked_skip(loader: jni::jobject) {
     .flatten();
     match res {
         Some(b) if !b.is_empty() => {
+            // b118: the removePlayer knock prefix rides the SAME composed
+            // bytes (the probe is stack-neutral void; a refusal keeps the
+            // guard-only bytes and the mirror stays unarmed — the arm gate
+            // below requires BOTH weaves: the guard IS the add-path knock,
+            // the prefix is the removal-path knock). The probe builder is
+            // the module's own patch.rs (the L42/probeBox weave machinery).
+            let guard_len = b.len();
+            let composed = match crate::patch::insert_static_call_at_start(
+                b.clone(),
+                "removePlayer",
+                "(Lnet/minecraft/server/level/ServerPlayer;)V",
+                HOOKS_CLASS,
+                "probeTpKnock",
+                "(Ljava/lang/Object;)V",
+                &[(0, b'L')],
+            ) {
+                Ok(b2) if !b2.is_empty() => {
+                    cplug_sdk::log::info(
+                        "[c-entities] b118 removePlayer knock probe woven",
+                    );
+                    b2
+                }
+                _ => {
+                    cplug_sdk::log::info(
+                        "[c-entities] b118 removePlayer knock probe refused — mirror stays unarmed",
+                    );
+                    b
+                }
+            };
+            let probe_ok = composed.len() != guard_len;
             if let Ok(mut pc) = PRECOMPUTED.lock() {
-                pc.insert(TRACKED_ENTITY_CLASS, b);
+                pc.insert(TRACKED_ENTITY_CLASS, composed);
             }
             TSK_WOVEN.store(true, Ordering::Release);
             cplug_sdk::log::info(
                 "[c-entities] precomputed TrackedEntity.updatePlayer range skip",
             );
+            // b118: the arm — BOTH knock weaves landed (the b78 guard above
+            // = the add-path knock; the removePlayer prefix = the
+            // removal-path knock). The arm flips the Java SEMIRR_ARM static
+            // (the serve sites read it; the env kill CE_SEMIRR=0 stays the
+            // Java-side master switch).
+            if probe_ok && set_java_bool("setSemirrArm", true) {
+                cplug_sdk::log::info("[c-entities] b118 SEMIRR_ARM raised (arm)");
+            } else {
+                cplug_sdk::log::info(
+                    "[c-entities] b118 SEMIRR_ARM stayed off (probe or raise missing)",
+                );
+            }
         }
         _ => {
             cplug_sdk::log::info(

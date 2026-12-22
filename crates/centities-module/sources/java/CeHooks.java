@@ -2683,6 +2683,15 @@ public final class CeHooks {
                 + " as=" + asStamped + "/" + asMiss + "/" + asForks
                 + (CE_ASTAMP && cplugReady
                     ? (AST_LATCH_BAD ? "/BAD" : "/ok") : "/off")
+                // b118: the dispatch-mirror belt — the fast-exit gate-2
+                // serves (tp/noop), the fills, the knocks + the arm state.
+                // The LEADING-SPACE anchor (the b85 lesson). The armed
+                // shape asserts tpHits>0 on the goal-scale leg (the empty
+                // cohort dominates the dispatch); BAD is impossible (the
+                // knock failures are swallowed by design — the monotonicity).
+                + " sem=" + semTpHits + "/" + semNoopHits + "/" + semFills
+                + "/" + semKnocks
+                + (SEMIRR_ON && SEMIRR_ARM && cplugReady ? "/ok" : "/off")
                 + " ord=" + ordSkip + "/" + ordWork
                 + " l106=" + ordStructSkip + "/" + mViewBlew + "/" + (ORD_STRUCT_ON ? 1 : 0)
                 + " tracker=" + trackerChecks + "/" + trackerFast + "/" + trackerVanilla
@@ -4027,6 +4036,16 @@ public final class CeHooks {
                 // stale armed value can never serve a new tenant).
                 int[] stmR = SIT_M;
                 if (stmR != null) stmR[sm] = 0;
+                // b118: the dispatch-mirror bytes die with the slot (the
+                // same lifecycle rule — a re-tracked slot starts unknown;
+                // the stale byte can never serve a new tenant — THE
+                // identity license for both serve sites). The lazy arrays
+                // (the raise-time alloc) — the null shape = the un-armed
+                // mirror (nothing to wipe).
+                byte[] stpR = SE_TP;
+                if (stpR != null) stpR[sm] = 0;
+                byte[] snoR = SE_NOOP;
+                if (snoR != null) snoR[sm] = 0;
                 Entity[] fe = FROZ_E;
                 if (fe != null) fe[sm] = null;
                 AT_E[sm & (AT_CAP - 1)] = null;
@@ -13158,6 +13177,122 @@ public final class CeHooks {
     // VH path below is the proven form and the L24 mark-bitmap gate
     // replaces its speed in a barrier-safe way.
 
+    // ==================================================================
+    // b118 — THE DISPATCH MIRROR (the fresh census rank-2 named sites).
+    // The deep callers census (scripts/b117_intersects_callers.py on the
+    // b116 census flight's ON-leg rec.jfr, run 51058530889, printed with
+    // --stack-depth 64) named the trackerDispatch Unsafe.getObject pool
+    // (226 samples = 5.43% of the window): the dispatch's THREE per-row
+    // reads (entity / trackedPlayers / interpolationTracker) — every
+    // row's sendChanges gate pays them. THE JAVAP PIN
+    // (scripts/b118_se_pin.sh, paper 26.3):
+    //   * `private final InterpolationTracker interpolationTracker` —
+    //     putfield ONLY at the constructor (bc 76, from the entity's
+    //     InterpolationHandler) — the ref NEVER changes: the NO_OP
+    //     verdict is a one-time stamp per slot, ZERO knocks;
+    //   * `private final Set<ServerPlayerConnection> trackedPlayers` —
+    //     the SET REF never changes (the constructor's arg is the
+    //     TrackedEntity.seenBy ReferenceOpenHashSet verbatim); the
+    //     CONTENT mutators are CLOSED: TrackedEntity.updatePlayer (the
+    //     add branch bc 281-339 + the removePlayer tail), TrackedEntity
+    //     .removePlayer (bc 13 Set.remove), ServerEntity.addPairing /
+    //     removePairing (the ONLY in-class Set.add/remove — and both are
+    //     reached ONLY from updatePlayer / removePlayer / broadcastRemoved
+    //     per the te.bc census; the moonrise wrappers — moonrise$tick,
+    //     moonrise$clearPlayers, moonrise$removeNonTickThreadPlayers,
+    //     broadcastRemoved — ALL funnel removePlayer / removePairing).
+    // THE TWO SLOT BYTES (keyed entId&AMASK, the SP_STAMP lifecycle):
+    //   SE_NOOP[sid]: 0 unknown; 1 = interp == NO_OP (final-field verdict,
+    //     never stale); 2 = interp != NO_OP.
+    //   SE_TP[sid]: 0 unknown/knocked; 1 = the last observation EMPTY;
+    //     2 = the last observation NON-empty.
+    // THE KNOCKS (the closed surface): the updatePlayer body-run path —
+    // the b78 guard's FALSE verdict is the body-run superset (the TRUE
+    // verdict is the bytecode-proven no-mutation case: out-of-range AND
+    // not-seen, so both the add branch and the removePlayer tail are dead);
+    // the removePlayer prefix probe (the new weave, arm-gated);
+    // probeRemove wipes both slots (the slot lifecycle — the same rule as
+    // the b116 SIT_M wipe; a re-tracked slot starts unknown, so a stale
+    // byte can never serve a new tenant — THE identity license).
+    // THE ARM: SEMIRR_ARM flips true only when BOTH weaves landed (the b78
+    // updatePlayer guard = the add-path knock, the removePlayer prefix =
+    // the removal-path knock). A not-woven shape keeps the exact reads
+    // forever (sem=.../off). The latency direction of a missed knock is
+    // benign by monotonicity (a removal can only make the set EMPTIER: a
+    // stale 1 stays correct, a stale 2 serves the exact reads); the add
+    // direction is closed by the b78 guard's own weave being the arm gate.
+    // THE SERVE SITES: (a) the dispatch's fast-exit gate — both bytes
+    // proven (1/1) = the fast exit fires without either read; any unknown
+    // byte = the exact reads + the refills; (b) the walk-level
+    // trackerFastExit gate 2 — the seenBy read+isEmpty hop dies on a
+    // known byte (1 = decline exactly as the vanilla gate-2 verdict,
+    // 2 = pass to the deeper gates). The L24a self-heal license covers
+    // the one-tick async-add window (the latched flags are consumed by
+    // the first real sendChanges bypassing the interval gate — the same
+    // class the vanilla fast exit itself rides).
+    // Kill switch: CE_SEMIRR=0 = the exact pre-b118 reads at both sites.
+    // Belt: sem=tpHits/noopHits/fills/knocks + ok/arm/off.
+    // ==================================================================
+    public static final boolean SEMIRR_ON =
+            !"0".equals(System.getenv("CE_SEMIRR"));
+    /** b118: flipped by the native arm when BOTH knock weaves landed
+     *  (the b78 updatePlayer guard + the removePlayer prefix). The arrays
+     *  allocate AT THE RAISE (AMASK derives from the ARENA initializer —
+     *  a clinit-order dependency: an eager field here would size from an
+     *  un-initialized AMASK, the NM_ALIVE/DESP_OK lazy-alloc precedent). */
+    public static volatile boolean SEMIRR_ARM = false;
+    /** b118: the native arm's raise (the set_java_bool contract: the static
+     *  setter `(Z)V`). The allocation precedes the volatile publish (the
+     *  readers gate on the flag — the arrays are non-null whenever it is
+     *  true). */
+    public static volatile byte[] SE_TP;
+    public static volatile byte[] SE_NOOP;
+
+    public static void setSemirrArm(boolean v) {
+        if (v && SE_TP == null) {
+            SE_TP = new byte[AMASK + 1];
+            SE_NOOP = new byte[AMASK + 1];
+        }
+        SEMIRR_ARM = v;
+    }
+    public static long semTpHits = 0, semNoopHits = 0, semFills = 0,
+            semKnocks = 0;
+
+    /** b118: the shared knock body — the te's entity resolves the sid (the
+     *  id field read + the ARENA identity gate); the slot drops to unknown
+     *  so the next dispatch re-reads exactly. The knock may run on any
+     *  thread the guard runs on (the tick thread in the shipped shape;
+     *  the async storm class knocks too — the plain byte write, the read
+     *  window is the L24a self-heal class). */
+    private static void semKnockTe(Object te) {
+        try {
+            if (te == null || O_TE_ENTITY < 0) return;
+            Object eO = U.getObject(te, O_TE_ENTITY);
+            if (!(eO instanceof Entity e)) return;
+            int sid = entId(e) & AMASK;
+            if (ARENA[sid] == e) {
+                if (SE_TP[sid] != 0) {
+                    SE_TP[sid] = 0;
+                    semKnocks++;
+                }
+            }
+        } catch (Throwable t) {
+            // the knock is a latency hint: a missed knock keeps the byte at
+            // its last proven value — the exactness monotonicity above.
+        }
+    }
+
+    /** b118: the TrackedEntity.removePlayer prefix probe (the woven knock —
+     *  the removal-path of the closed mutation surface). Void, stack-neutral
+     *  (the patch's insert_static_call_at_start contract). The removals are
+     *  the latency-only direction (the monotonicity above) but the knock
+     *  keeps the byte fresh for the churn cohort. */
+    public static void probeTpKnock(Object te) {
+        if (SEMIRR_ON && SEMIRR_ARM) {
+            semKnockTe(te);
+        }
+    }
+
     public static boolean trackerDispatch(ServerEntity se) {
         // L15b: volatile increment per entity per tick = 100k lock-xadds/tick
         // on items-100k (~1-2ms) — plain like the other hot-path counters
@@ -13174,8 +13309,70 @@ public final class CeHooks {
             final Object interp;
             if (SE_DIRECT_ON && O_SE_ENTITY >= 0) {
                 e = (Entity) U.getObject(se, O_SE_ENTITY);
+                // b118: THE MIRRORED FAST EXIT — both final-field gates
+                // proven (SE_NOOP==1 && SE_TP==1) = the exact fast-exit
+                // verdict without either read. The remaining two live
+                // gates (isHardColliding / syncVelocity) stay verbatim;
+                // a decline = the exact pre-b118 route (the vanilla body
+                // re-reads everything itself).
+                if (SEMIRR_ON && SEMIRR_ARM) {
+                    byte[] stpD = SE_TP;
+                    byte[] snoD = SE_NOOP;
+                    int semSid = entId(e) & AMASK;
+                    if (stpD != null && snoD != null && ARENA[semSid] == e
+                            && snoD[semSid] == 1 && stpD[semSid] == 1) {
+                        semTpHits++;
+                        semNoopHits++;
+                        if (e.moonrise$isHardColliding() || e.syncVelocity) {
+                            return false;
+                        }
+                        e.updateDataBeforeSync();                       // bc 19-23
+                        if (SE_DIRECT_ON && O_SE_TICKCOUNT >= 0) {
+                            U.putInt(se, O_SE_TICKCOUNT,
+                                    U.getInt(se, O_SE_TICKCOUNT) + 1);
+                        } else {
+                            VH_SE_TICK_COUNT.setInt(se,
+                                    VH_SE_TICK_COUNT.getInt(se) + 1);   // bc 1106-1113
+                        }
+                        trackerFast++;
+                        return true;
+                    }
+                }
                 trk = U.getObject(se, O_SE_TRACKED_PLAYERS);
                 interp = U.getObject(se, O_SE_INTERP);
+                // b118: the exact reads serve — refill the slots (the fill
+                // is free: the same verdicts the fast-exit test computes
+                // below; the stamp lands on the KNOWN truth, never on a
+                // guess).
+                if (SEMIRR_ON && SEMIRR_ARM) {
+                    byte[] stpF = SE_TP;
+                    byte[] snoF = SE_NOOP;
+                    int semSid = entId(e) & AMASK;
+                    if (stpF != null && snoF != null && ARENA[semSid] == e) {
+                        byte np = (byte) (interp
+                                == net.minecraft.world.entity.InterpolationTracker.NO_OP
+                                ? 1 : 2);
+                        // the set class is pinned final-Set (the javap census
+                        // — the field holds the TrackedEntity.seenBy
+                        // ReferenceOpenHashSet); a non-Set shape would be a
+                        // foreign object — stamp UNKNOWN (never a lie the
+                        // served fast-exit could ride).
+                        byte tp;
+                        if (trk instanceof java.util.Set<?>) {
+                            tp = (byte) (((java.util.Set<?>) trk).isEmpty() ? 1 : 2);
+                        } else {
+                            tp = 0;
+                        }
+                        if (snoF[semSid] != np) {
+                            snoF[semSid] = np;
+                            semFills++;
+                        }
+                        if (stpF[semSid] != tp) {
+                            stpF[semSid] = tp;
+                            semFills++;
+                        }
+                    }
+                }
             } else {
                 e = (Entity) VH_SE_ENTITY.getObj(se);
                 trk = VH_SE_TRACKED_PLAYERS.getObj(se);
@@ -20002,7 +20199,22 @@ public final class CeHooks {
     private static int TSK_PC_ROBIN = 0;
     static long tskCacheHit = 0, tskCacheFill = 0;   // the harness witnesses
 
+    /** b118: the b78 guard's public entry — the knock wrapper. FALSE = the
+     *  vanilla body runs = the seenBy mutation superset (the TRUE verdict
+     *  is the bytecode-proven no-mutation case: out-of-range AND not-seen,
+     *  so both the add branch and the removePlayer tail are dead — the b78
+     *  license). The knock drops SE_TP to unknown so the next dispatch
+     *  re-reads exactly; the add direction is the correctness-critical
+     *  one and this weave IS its knock. */
     public static boolean updatePlayerSkip(Object te, Object player) {
+        boolean v = updatePlayerSkipInner(te, player);
+        if (!v && SEMIRR_ON && SEMIRR_ARM) {
+            semKnockTe(te);
+        }
+        return v;
+    }
+
+    public static boolean updatePlayerSkipInner(Object te, Object player) {
         tskVanilla++;
         if (!TSK_ON || tskLatchBad || !TSK_HANDLES_OK) return false;
         try {
@@ -21978,9 +22190,45 @@ public final class CeHooks {
             if (ent.moonrise$isHardColliding()) {
                 return false;
             }
-            Object seen = U.getObject(te, O_TE_SEEN);
-            if (!(seen instanceof java.util.Set<?> ss) || ss.isEmpty()) {
-                return false;
+            Object seen = null;
+            // b118: THE GATE-2 MIRROR — the walk cohort's seenBy read+isEmpty
+            // hop dies on a known slot byte. 1 = the last observation EMPTY
+            // (the exact vanilla gate-2 verdict: the exit declines); 2 = the
+            // last observation NON-empty (the gate passes to the deeper
+            // gates); 0 = unknown — the exact read + the fill. The exit
+            // never uses the set object beyond this test (verified: the
+            // body below touches only the sp/velocity/resync/interval/
+            // entitydata/passengers/codec gates), so the byte serves the
+            // whole gate. The sid trust = the b112/b116 arm-site license
+            // (the walk loop's rows ARE the arena rows); the probeRemove
+            // wipe keeps a re-tracked slot from serving a stale verdict.
+            byte[] stpG = (SEMIRR_ON && SEMIRR_ARM) ? SE_TP : null;
+            boolean semGate2 = stpG != null && sid >= 0;
+            if (semGate2) {
+                int semSid2 = sid & AMASK;
+                byte semTp = stpG[semSid2];
+                if (semTp != 0) {
+                    semTpHits++;
+                    if (semTp == 1) {
+                        return false; // the exact gate-2 decline, no read
+                    }
+                    // semTp == 2: the non-empty verdict — the gate passes,
+                    // the seen ref stays null (nothing below reads it).
+                } else {
+                    seen = U.getObject(te, O_TE_SEEN);
+                    if (!(seen instanceof java.util.Set<?> ss) || ss.isEmpty()) {
+                        stpG[semSid2] = 1;
+                        semFills++;
+                        return false;
+                    }
+                    stpG[semSid2] = 2;
+                    semFills++;
+                }
+            } else {
+                seen = U.getObject(te, O_TE_SEEN);
+                if (!(seen instanceof java.util.Set<?> ss) || ss.isEmpty()) {
+                    return false;
+                }
             }
             // b112: the FAST-EXIT mirror — the syncPosition term of the
             // three-flag OR-gate served by the per-slot stamp (the census
