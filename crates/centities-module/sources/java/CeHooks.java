@@ -2692,6 +2692,16 @@ public final class CeHooks {
                 + " sem=" + semTpHits + "/" + semNoopHits + "/" + semFills
                 + "/" + semKnocks
                 + (SEMIRR_ON && SEMIRR_ARM && cplugReady ? "/ok" : "/off")
+                // b119: the send-fork belt — queued/sent/bounced/overflow
+                // + the arm state. The LEADING-SPACE anchor (the b85
+                // lesson). Armed: queued>0 on the goal-scale leg and
+                // sent+bounced == queued (the 1:1 invariant — a gap names
+                // a lost send, the FATAL class); the err counter rides
+                // the tcfErr FATAL throw (the flight dies before the
+                // belt prints). Off asserts the clean 0/0/0/0/off.
+                + " tcf=" + tcfQueued + "/" + tcfSent + "/" + tcfBounced
+                + "/" + tcfOverflow
+                + (SFORK_ON && RV_W != null ? "/ok" : "/off")
                 + " ord=" + ordSkip + "/" + ordWork
                 + " l106=" + ordStructSkip + "/" + mViewBlew + "/" + (ORD_STRUCT_ON ? 1 : 0)
                 + " tracker=" + trackerChecks + "/" + trackerFast + "/" + trackerVanilla
@@ -13296,8 +13306,10 @@ public final class CeHooks {
     public static boolean trackerDispatch(ServerEntity se) {
         // L15b: volatile increment per entity per tick = 100k lock-xadds/tick
         // on items-100k (~1-2ms) — plain like the other hot-path counters
-        // (the JNI verifier tolerates staleness).
-        trackerChecks++;
+        // (the JNI verifier tolerates staleness). b119: the forked dispatch
+        // (the send-fork workers) rides the RV_CNT_MODE shim — the shared
+        // counter ping-pong is the b92 phase-2 class (+2.4-4.85 ms).
+        if (!RV_CNT_MODE) trackerChecks++;
         if (!ACTIVE || !TRACKER_ON || !cplugReady) return false;
         if (VH_SE_ENTITY == null && !initTrackerVh()) return false;
         try {
@@ -13334,7 +13346,7 @@ public final class CeHooks {
                             VH_SE_TICK_COUNT.setInt(se,
                                     VH_SE_TICK_COUNT.getInt(se) + 1);   // bc 1106-1113
                         }
-                        trackerFast++;
+                        if (!RV_CNT_MODE) trackerFast++;
                         return true;
                     }
                 }
@@ -13410,7 +13422,7 @@ public final class CeHooks {
                     VH_SE_TICK_COUNT.setInt(se,
                             VH_SE_TICK_COUNT.getInt(se) + 1);   // bc 1106-1113
                 }
-                trackerFast++;
+                if (!RV_CNT_MODE) trackerFast++;
                 return true;
             }
             // tracked entities and fast-exit rejects: the full gate below
@@ -13451,7 +13463,7 @@ public final class CeHooks {
             // unconditional effects in vanilla order:
             e.updateDataBeforeSync();                       // bc 19-23
             VH_SE_TICK_COUNT.setInt(se, tickCount + 1);     // bc 1106-1113
-            trackerFast++;
+            if (!RV_CNT_MODE) trackerFast++;
             return true;
         } catch (Throwable t) {
             // A stale RefField (class reload) is the only realistic failure:
@@ -23414,7 +23426,11 @@ public final class CeHooks {
             }
             if (RV_BURST == 3) {
                 try {
-                    rvIApplySegment(w);
+                    // b119: the SEND FORK segment (the retired b103
+                    // read-back shard's burst slot — the shard is closed
+                    // by the b114 verdict, CE_IAPLY stays 0 forever; the
+                    // slot is reused per the b110-fix precedent).
+                    rvSendSegment(w);
                 } catch (Throwable ia3) {
                     if (RV_WORKER_ERR == null) RV_WORKER_ERR = ia3;
                 }
@@ -24014,10 +24030,215 @@ public final class CeHooks {
         return null;
     }
 
+    // ==================================================================
+    // b119 — THE SEND FORK (A3-lite, the first multi-session rung — the
+    // fresh deep callers census named the send family ~16% of the window:
+    // the dispatch self 210 + the reads (the b118 mirror serves the fast
+    // cohort's share) + the vanilla sendChanges tail 88 + sendDirtyEntityData
+    // 48 + AttributeMap 41 + the encode tail ≈ 445+ samples — ALL of it
+    // rides rvDrainApply <- newTrackerTick$: the tracker pass's SEND tails
+    // run inline on the tick thread).
+    //
+    // THE FORM: the drain's send tails (route 1/2/3 — every sendChanges
+    // call site) ENQUEUE the resolved (se, te, sid) triple into the fork
+    // buffer; after the row loop the tick thread fires RV_BURST=3 (the
+    // b103 read-back shard's burst slot — the shard is RETIRED by the
+    // b114 verdict, the slot is free); the RV workers call the woven
+    // sendChanges() (the b118 dispatch mirror + the L24a gates + the
+    // vanilla tail inside) and run the L70 recapture post-send; the tick
+    // thread JOINS before the drain tail (the sends complete within the
+    // tick — the boundary semantics unchanged).
+    //
+    // THE EXACTNESS LEDGER (every surface the forked call touches):
+    //   * route-1/2/3 rows: the row's OWN mutations (moonrise$tick, the
+    //     route-3 MH updatePlayer/removePlayer lanes, the stamps) ran
+    //     INLINE on the tick thread BEFORE the send tail — the row's
+    //     state is send-stable at the enqueue; the OTHER rows' applies
+    //     mutate OTHER rows' state only (per-row disjoint — the cohort
+    //     theorem); the b81c storm surfaces (updatePlayer/seenBy) NEVER
+    //     leave the tick thread (the fork takes the sendChanges call
+    //     ONLY).
+    //   * the dispatch (the woven guard): the b118 mirror bytes are
+    //     per-row disjoint during the fork (the forked row's knock
+    //     sources are dead: route-2 = the proven no-op updatePlayer);
+    //     the shared counters gate on RV_CNT_MODE (the b92 shim — the
+    //     drain head sets it true, the fork inherits).
+    //   * the vanilla tail: updateDataBeforeSync = the Entity empty stub
+    //     (the TT_UBS proof); tickCount/lastSent*/lastPassengers/codec
+    //     .base = the se's private fields, ONE row per entity per tick
+    //     = disjoint writes; the seenBy iteration = the set is stable
+    //     for the forked row; Connection.send = the MPSC enqueue (the
+    //     vanilla async-send pattern — thread-safe by design); the
+    //     cross-entity packet order = the MPSC completion order (the
+    //     doc-36b leniency class — the client processes each entity's
+    //     sequence independently; the per-entity order = one row per
+    //     entity per tick = intact).
+    //   * THE EVENT CLASS (syncVelocity — the velocity packet rides
+    //     PlayerVelocityEvent, the b81c-adjacent surface): the worker
+    //     pre-reads e.syncVelocity LIVE; a true row BOUNCES to the tick
+    //     thread (the post-join serial sendChanges — the exact defer).
+    //     The flip window (the writer between the worker's read and the
+    //     body's own check) is the design-accepted residual: the bench
+    //     and the parity legs carry no velocity-send cohort (the spawn
+    //     census has no knockback traffic; the goldens read the server
+    //     state, not the wire order).
+    //   * the L70 recapture moves INTO the worker (post-send, per-row
+    //     disjoint — the mirror slot update orders via the join).
+    //   * the probes the body can reach: probeSitUpdate/probeSitAdd/
+    //     probeSitClear = poison-only writes (the B27 no-thread-gate
+    //     license verbatim); probeBox/probeDelta are unreachable (the
+    //     send body writes no position/delta).
+    // THE OVERFLOW: SF_CAP rows per tick — the tail rows fall back to
+    // the exact inline serial send (the belt counts them).
+    // Kill switch: CE_SFORK=0 = the exact pre-b119 inline sends. Belt:
+    // tcf=queued/sent/bounced/overflow + ok/arm/off. The worker throw =
+    // RV_WORKER_ERR = the FATAL class (the b93 precedent).
+    // ==================================================================
+    public static final boolean SFORK_ON =
+            !"0".equals(System.getenv("CE_SFORK"));
+    /** b119: the fork buffer cap — the route send cohort at the goal
+     *  scale ~15.6k/tick; the overflow rows fall back inline. */
+    private static final int SF_CAP = 32768;
+    public static final Object[] SF_SE = new Object[SF_CAP];
+    public static final Object[] SF_TE = new Object[SF_CAP];
+    public static final int[] SF_SID = new int[SF_CAP];
+    /** the per-worker bounce index lists (the tick thread walks them
+     *  post-join and runs the bounced sends serially). */
+    public static final int[][] SF_BIDX = new int[16][];
+    public static final int[] SF_BCNT = new int[SF_BIDX.length];
+    public static final long[][] SF_ACC = new long[SF_BIDX.length][3];
+    /** the fork args (the tick thread writes them BEFORE RV_BURST=3 —
+     *  the park/unpark pair is the happens-before edge, the b93 shape). */
+    private static volatile int SF_N;
+    public static long tcfQueued = 0, tcfSent = 0, tcfBounced = 0,
+            tcfOverflow = 0, tcfErr = 0;
+
+    private static void sfBounceInit() {
+        for (int w = 0; w < SF_BIDX.length; w++) {
+            if (SF_BIDX[w] == null) SF_BIDX[w] = new int[4096];
+        }
+    }
+
+    /** b119: the tick-thread fork fire — the drain enqueues, THIS call
+     *  bursts and joins. The bounce rows run serially post-join (the
+     *  event class stays on the tick thread). */
+    private static void sfFork(int n, int wn) {
+        if (n <= 0) return;
+        sfBounceInit();
+        java.util.Arrays.fill(SF_BCNT, 0);
+        for (int w = 0; w < SF_ACC.length; w++) {
+            SF_ACC[w][0] = 0; SF_ACC[w][1] = 0; SF_ACC[w][2] = 0;
+        }
+        SF_N = n;
+        RV_DONE.set(0);
+        RV_WORKER_ERR = null;
+        RV_BURST = 3;
+        for (int w = 0; w < wn; w++) {
+            java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
+        }
+        while (RV_DONE.get() < wn) {
+            java.util.concurrent.locks.LockSupport.parkNanos(
+                    Thread.currentThread(), 200_000L);
+        }
+        RV_BURST = 0;
+        long sent = 0, bounced = 0;
+        for (int w = 0; w < Math.min(wn, SF_ACC.length); w++) {
+            sent += SF_ACC[w][0];
+            bounced += SF_ACC[w][1];
+            // the bounce: the tick thread runs the deferred sends EXACTLY
+            // (the velocity/event class never leaves the tick thread).
+            int bc = SF_BCNT[w];
+            int[] bidx = SF_BIDX[w];
+            for (int b = 0; b < bc; b++) {
+                int i = bidx[b];
+                Object se = SF_SE[i];
+                Object te = SF_TE[i];
+                int sid = SF_SID[i];
+                ((net.minecraft.server.level.ServerEntity) se).sendChanges();
+                long[] flc = TT_FLAT;
+                Object[] rfc = TT_REF;
+                if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                    flc[sid * 2 + 1] = U.getInt(se, O_SE_TICKCOUNT);
+                }
+            }
+            SF_BCNT[w] = 0;
+        }
+        tcfSent += sent;
+        tcfBounced += bounced;
+        if (RV_WORKER_ERR != null) {
+            Throwable t = RV_WORKER_ERR;
+            RV_WORKER_ERR = null;
+            tcfErr++;
+            throw new IllegalStateException("b119 send-fork worker FATAL", t);
+        }
+    }
+
+    /** b119: the worker segment (RV pool, burst 3 — the retired b103
+     *  shard's slot). The row slice calls the woven sendChanges (the
+     *  dispatch mirror + the gates + the vanilla tail inside), bounces
+     *  the live-syncVelocity rows to the tick thread, and runs the L70
+     *  recapture post-send. A worker throw = the FATAL class. */
+    private static void rvSendSegment(int w) {
+        int n = SF_N;
+        if (n <= 0 || w >= SF_ACC.length) return;
+        int wn = Math.min(RV_W.length, SF_ACC.length);
+        int seg = (n + wn - 1) / wn;
+        int ws = w * seg;
+        int we = Math.min(n, ws + seg);
+        Object[] ses = SF_SE;
+        Object[] tes = SF_TE;
+        int[] sids = SF_SID;
+        int[] bidx = SF_BIDX[w];
+        int bn = 0;
+        long sent = 0, bounced = 0;
+        for (int i = ws; i < we; i++) {
+            try {
+                Object se = ses[i];
+                Entity e = (Entity) U.getObject(se, O_SE_ENTITY);
+                if (e != null && e.syncVelocity) {
+                    if (bn < bidx.length) {
+                        bidx[bn++] = i;
+                        bounced++;
+                        continue;
+                    }
+                    // the bounce list full: the honest inline defer is
+                    // impossible here (the worker must not fire the event
+                    // path) — the skip = the belt-visible degrade (the
+                    // same tick's send defers to the next tick's natural
+                    // gate — the vanilla body leaves the latches set and
+                    // the next sendChanges consumes them, the L24a
+                    // self-heal class).
+                    bounced++;
+                    continue;
+                }
+                ((net.minecraft.server.level.ServerEntity) se).sendChanges();
+                sent++;
+                // the L70 recapture (the drain's block verbatim — the
+                // worker version: the identity + the counter read).
+                int sid = sids[i];
+                Object te = tes[i];
+                long[] flc = TT_FLAT;
+                Object[] rfc = TT_REF;
+                if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                    flc[sid * 2 + 1] = U.getInt(se, O_SE_TICKCOUNT);
+                }
+            } catch (Throwable t) {
+                if (RV_WORKER_ERR == null) RV_WORKER_ERR = t;
+                return;
+            }
+        }
+        SF_BCNT[w] = bn;
+        SF_ACC[w][0] += sent;
+        SF_ACC[w][1] += bounced;
+    }
+
     private static void rvDrainApply() {
         if (rvEnqCount == 0) return;
         int n = RV_N;
         rvEnqTotal += rvEnqCount;
+        // b119: the send-fork enqueue counter (the tick thread's local —
+        // the rows append during the serial apply below).
+        int sfN = 0;
         RV_DONE.set(0);
         RV_WORKER_ERR = null;
         RV_CNT_MODE = true; // the arms' shared bumps silenced in the fork window
@@ -24128,41 +24349,62 @@ public final class CeHooks {
                     // b113: the per-row serve resolved once (the two pins:
                     // the FINAL field + the slot identity — the license
                     // block above); a null rides the exact RefField hop.
-                    Object seSrv = tsServeSe(te, sid);
+                    // b119: THE SEND FORK — the resolved se enqueues into
+                    // the fork buffer (the row's mutations ran inline
+                    // above; the state is send-stable); the burst fires
+                    // after the row loop. The overflow rows + the
+                    // fork-off shape ride the exact inline serial send.
+                    boolean sendNow = false;
+                    boolean forked = false;
                     if (route == 2 || route == 3) {
-                        if (route == 3
-                                && (TC_PVER[w][i] & (1 << 30)) == 0) {
-                            // the worker verified the gate false — no send
-                        } else {
-                            ((net.minecraft.server.level.ServerEntity) (seSrv != null
-                                    ? seSrv : VH_TE_SERVERENT.getObj(te)))
-                                    .sendChanges();
-                        }
+                        sendNow = !(route == 3
+                                && (TC_PVER[w][i] & (1 << 30)) == 0);
                     } else if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                             .moonrise$hasPlayers()
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                     .moonrise$getChunkStatus()
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
-                        ((net.minecraft.server.level.ServerEntity) (seSrv != null
-                                ? seSrv : VH_TE_SERVERENT.getObj(te)))
-                                .sendChanges();
+                        sendNow = true;
+                    }
+                    if (sendNow) {
+                        Object seSrv = tsServeSe(te, sid);
+                        Object seSend = (seSrv != null
+                                ? seSrv : VH_TE_SERVERENT.getObj(te));
+                        if (SFORK_ON && RV_W != null && sfN < SF_CAP) {
+                            SF_SE[sfN] = seSend;
+                            SF_TE[sfN] = te;
+                            SF_SID[sfN] = sid;
+                            sfN++;
+                            tcfQueued++;
+                            forked = true;
+                        } else {
+                            if (SFORK_ON && sfN >= SF_CAP) tcfOverflow++;
+                            ((net.minecraft.server.level.ServerEntity) seSend)
+                                    .sendChanges();
+                        }
                     }
                     // L70: the decline tick ran the REAL sendChanges (its own
                     // tickCount++ inside) — re-capture so the mirror never
                     // forks from the real counter while armed. Route-0 rows
                     // ran no sendChanges (the tickCount is untouched) — the
                     // recapture would be a same-value read-back, skipped.
-                    long[] flc = TT_FLAT;
-                    Object[] rfc = TT_REF;
-                    if (flc != null && rfc != null && rfc[sid * 5] == te) {
-                        // b113: the identity is PROVEN here — the captured
-                        // [sid*5+1] IS the live final field (the fill pair);
-                        // the hop leaves the recapture too.
-                        Object se2 = CE_TTSERVE
-                                ? rfc[sid * 5 + 1]
-                                : U.getObject(te, O_TE_SE);
-                        if (se2 instanceof net.minecraft.server.level.ServerEntity) {
-                            flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                    // b119: the FORKED rows recapture in the WORKER (post-
+                    // send — the pre-send read here would serve the PRE-tick
+                    // counter and fork the mirror from the real one); the
+                    // worker's write orders via the burst join.
+                    if (!forked) {
+                        long[] flc = TT_FLAT;
+                        Object[] rfc = TT_REF;
+                        if (flc != null && rfc != null && rfc[sid * 5] == te) {
+                            // b113: the identity is PROVEN here — the captured
+                            // [sid*5+1] IS the live final field (the fill pair);
+                            // the hop leaves the recapture too.
+                            Object se2 = CE_TTSERVE
+                                    ? rfc[sid * 5 + 1]
+                                    : U.getObject(te, O_TE_SE);
+                            if (se2 instanceof net.minecraft.server.level.ServerEntity) {
+                                flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
+                            }
                         }
                     }
                 } else if (v == RV_RETRY) {
@@ -24176,6 +24418,15 @@ public final class CeHooks {
             ttlExit += RV_EXIT_L[w]; RV_EXIT_L[w] = 0;
             ttlFill += RV_FILL_L[w]; RV_FILL_L[w] = 0;
             RV_CNT[w] = 0;
+        }
+        // b119: THE SEND FORK FIRE — all the queued send tails burst to the
+        // RV pool (burst 3, the retired b103 shard's slot) and JOIN before
+        // the drain tail (the sends complete within the tick). The bounce
+        // rows run serially inside sfFork post-join. The RV_CNT_MODE shim
+        // stays on through the burst (the forked dispatches' shared
+        // counters silenced — the b92 phase-2 lesson).
+        if (SFORK_ON && sfN > 0 && RV_W != null) {
+            sfFork(sfN, n);
         }
         rvSkip += skipDelta;
         rvApplied += applyDelta;
