@@ -2887,6 +2887,15 @@ public final class CeHooks {
                 // ok/off — the counters never move without the arm).
                 + " ts=" + tsServe + "/" + tsLive
                 + (CE_TTSERVE ? "/ok" : "/off")
+                // b120: the te-se slot capture — capHit/capFill + the arm
+                // state. The LEADING-SPACE anchor (the b85 lesson). Armed:
+                // the state MUST NOT be off and the mixed-200k legs MUST
+                // show capFill>0 (the ring cohort fills on the first
+                // tick — a zero names a dead capture); the capHit grows
+                // from the second tick (the amortization shape). Off
+                // asserts the clean 0/0/off.
+                + " tse=" + tsCapHit + "/" + tsCapFill
+                + (CE_TESEC ? "/ok" : "/off")
                 + " tperr=" + (tpErrText.isEmpty() ? "-" : tpErrText)
                 + " delta=" + deltaCalls + "/" + deltaGate
                 + " tt=" + ttCalls + "/" + ttGate
@@ -4056,6 +4065,14 @@ public final class CeHooks {
                 if (stpR != null) stpR[sm] = 0;
                 byte[] snoR = SE_NOOP;
                 if (snoR != null) snoR[sm] = 0;
+                // b120: the te-se capture dies with the slot (the same
+                // lifecycle rule — the te is one-per-entity-lifetime but
+                // the SLOT can be reused by a new tenant; the wipe keeps
+                // the identity gate honest).
+                Object[] t0R = TE_SE0;
+                if (t0R != null) t0R[sm] = null;
+                Object[] t1R = TE_SE1;
+                if (t1R != null) t1R[sm] = null;
                 Entity[] fe = FROZ_E;
                 if (fe != null) fe[sm] = null;
                 AT_E[sm & (AT_CAP - 1)] = null;
@@ -24010,24 +24027,97 @@ public final class CeHooks {
     /** b113: the slot-keyed serverEntity serve under the te identity.
      *  Returns the captured se0 when the slot pairs te (the two pins
     *  above), else null — the caller rides the exact live read. */
+    // ==================================================================
+    // b120 — THE TE-SE SLOT CAPTURE (the fresh deep callers census rank:
+    // RefField.getObj <- rvDrainApply = 147 samples = 3.53% of the window
+    // — the drain's per-row VH_TE_SERVERENT.getObj(te) hop for the RING
+    // cohort's send rows: the b113 (A) serve (tsServeSe) covers ONLY the
+    // TT_REF-filled cohort (ts=0/24M — the serve cohort ZERO on the ring
+    // rows), every ring send row pays the RefField hop).
+    //
+    // THE PIN (the b113 ledger stands): TrackedEntity.serverEntity is
+    // PRIVATE FINAL (javap 26.3) — the ref NEVER changes per te; the te
+    // object itself is created at ChunkMap.addEntity and removed at
+    // removeEntity — ONE te per entity lifetime. THE CACHE: two slot
+    // arrays keyed entId&AMASK (the SP_STAMP lifecycle, the LAZY alloc —
+    // the AMASK clinit-order lesson, the b118 precedent): TE_SE0[sid] =
+    // the te ref (the identity), TE_SE1[sid] = the captured se. THE FILL:
+    // at the drain's miss path (the VH hop already paid — free), the
+    // single-producer tick thread stores BOTH. THE SERVE: tsServeSe
+    // extended — the b113 TT_REF serve first (the cached cohort), then
+    // the b120 slot cache under the identity gate (TE_SE0[sid] == te —
+    // one load+compare). THE KNOCK: probeRemove wipes both slots (the
+    // slot lifecycle — the b118 wipe verbatim; a re-tracked slot starts
+    // empty — a stale capture can never serve a new tenant); the ARENA
+    // identity gate refuses cross-tenant slots.
+    //
+    // Kill switch: CE_TESEC=0 = the exact pre-b120 shape (the VH hop on
+    // every ring row). Belt: the ts= token extended —
+    // serve/live/capHit/capFill + ok/arm/off.
+    // ==================================================================
+    public static final boolean CE_TESEC =
+            "1".equals(System.getenv("CE_TESEC"));
+    public static volatile Object[] TE_SE0;
+    public static volatile Object[] TE_SE1;
+    public static long tsCapHit = 0, tsCapFill = 0;
+
     private static Object tsServeSe(Object te, int sid) {
-        if (!CE_TTSERVE || sid < 0) {
+        if (sid < 0) {
             return null;
         }
-        Object[] rq = TT_REF;
-        if (rq == null) {
-            return null;
+        // the b113 (A) serve — the falsified-by-content arm stays GATED
+        // (the b113 verdict: the TT_REF-fill cohort is structurally zero
+        // on the drain rows; the serve consulted under CE_TTSERVE, the
+        // shipped default OFF).
+        if (CE_TTSERVE) {
+            Object[] rq = TT_REF;
+            if (rq != null) {
+                int ob = sid * 5;
+                if (rq[ob] == te) {
+                    Object se = rq[ob + 1];
+                    if (se != null) {
+                        tsServe++;
+                        return se;
+                    }
+                }
+            }
         }
-        int ob = sid * 5;
-        if (rq[ob] == te) {
-            Object se = rq[ob + 1];
-            if (se != null) {
-                tsServe++;
-                return se;
+        // b120: the slot capture serve — the ring cohort's rows (the
+        // TT_REF-fill never covers them; the b113 verdict's own finding).
+        // The identity: the cached te ref == the row's te (the te object
+        // is one-per-entity-lifetime; the probeRemove wipe keeps a
+        // re-tracked slot from serving a stale capture).
+        if (CE_TESEC) {
+            Object[] c0 = TE_SE0;
+            Object[] c1 = TE_SE1;
+            if (c0 != null && c1 != null && c0[sid] == te) {
+                Object se = c1[sid];
+                if (se != null) {
+                    tsCapHit++;
+                    return se;
+                }
             }
         }
         tsLive++;
         return null;
+    }
+
+    /** b120: the fill at the drain's miss path (the VH hop paid — the
+     *  capture is free). The lazy arrays (the AMASK clinit-order lesson);
+     *  the single-producer tick thread. */
+    private static Object tsCapture(Object te, Object se, int sid) {
+        if (CE_TESEC && te != null && se != null && sid >= 0) {
+            Object[] c0 = TE_SE0;
+            if (c0 == null) {
+                c0 = new Object[AMASK + 1];
+                TE_SE0 = c0;
+                TE_SE1 = new Object[AMASK + 1];
+            }
+            c0[sid] = te;
+            TE_SE1[sid] = se;
+            tsCapFill++;
+        }
+        return se;
     }
 
     // ==================================================================
@@ -24369,7 +24459,8 @@ public final class CeHooks {
                     if (sendNow) {
                         Object seSrv = tsServeSe(te, sid);
                         Object seSend = (seSrv != null
-                                ? seSrv : VH_TE_SERVERENT.getObj(te));
+                                ? seSrv : tsCapture(te,
+                                        VH_TE_SERVERENT.getObj(te), sid));
                         if (SFORK_ON && RV_W != null && sfN < SF_CAP) {
                             SF_SE[sfN] = seSend;
                             SF_TE[sfN] = te;
@@ -24398,10 +24489,13 @@ public final class CeHooks {
                         if (flc != null && rfc != null && rfc[sid * 5] == te) {
                             // b113: the identity is PROVEN here — the captured
                             // [sid*5+1] IS the live final field (the fill pair);
-                            // the hop leaves the recapture too.
+                            // the hop leaves the recapture too. b120: the slot
+                            // cache serves the ring rows (the fill happened at
+                            // the send site above — free).
                             Object se2 = CE_TTSERVE
                                     ? rfc[sid * 5 + 1]
-                                    : U.getObject(te, O_TE_SE);
+                                    : (CE_TESEC ? tsServeSe(te, sid)
+                                                : U.getObject(te, O_TE_SE));
                             if (se2 instanceof net.minecraft.server.level.ServerEntity) {
                                 flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
                             }

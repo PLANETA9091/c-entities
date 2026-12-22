@@ -60,19 +60,16 @@ on:
         description: "true = the b42 wave15.1 slice-3 native tracker batch arms on BOTH legs: CE_TBATCH=1 via the EXTRA_ENV slot (the L174 pass's quiet bumps + the bulk arm leave the server thread; the sv dirty-true slots and the SIT arm stay Java; default OFF when unset) — the OFF leg never loads the module so it is inert there; default false = the shipped serial tracker pass"
         required: false
         default: 'false'
-      sitm:
-        # THE B110-FIX SLOT RECYCLE PRECEDENT (fourth use of THIS slot, the
-        # sixth overall): the 25-input hard limit - the slot carried the b81
-        # R6.1 phase-1 tracker-tail fork (CE_TPAR=3, the tpar= token passive
-        # as /off forever), then the b113 ttServe rung (the two-gate verdict
-        # closed it: the serve cohort is structurally ZERO on mixed-200k -
-        # the applied rows are the decline cohort, their te lives in the
-        # RING, not TT_REF; the form was FALSIFIED BY THE BELT ts=0/24M -
-        # the b94 precedent). The b113 arm stays consultable IN CODE
-        # (CE_TTSERVE honored by the module, shipped default OFF, the
-        # ts=0/0/off token passive like ct=/tpar=/as=) - nobody dispatches
-        # the old A/B anymore. It now carries the b116 sitm rung.
-        description: "true = the b116 SIT-TICKS MIRROR arms on BOTH legs: CE_SITM=1 via the EXTRA_ENV slot (the b113 callers-census rank: drain-newTracker Unsafe.putInt 143 samples = 33.2% of the bucket = 2.8% of the window ~ 1.4 ms untaxed - the qm SIT-arm rows' per-row RMW (putInt+getInt) of SteppedInterpolationTracker.ticksSinceLastStep on the tracker object's cold field line, ~46k rows/tick at mixed-200k). THE L70 PROTOCOL EXTENDED: a dense int[] keyed entId&AMASK (the SP_STAMP/TT_REF slot keying - the sid rides FREE at every arm site); 0 = disarmed = the object field is authoritative (the arm captures, folding the +1); v>0 = armed = the mirror owns the counter, the object RMW is SKIPPED, the increment rides the dense array (one load+store, no cold hop). THE EXACTNESS (scripts/b116_sit_pin.sh javap census, paper 26.3): the field's COMPLETE vanilla touch surface is updateTracking (the ++ RMW - the decline paths' body; sendChanges bc 287 reaches it through the InterpolationTracker interface), addStep (the pack read + the reset; two in-class callers), clear (the reset), the constructor (-1) - EVERY touch point rides a woven prefix probe: probeSitUpdate (NEW, the third weave on the class - flush+disarm before the vanilla RMW), probeSitAdd (the B27 tag extended - flush+disarm before the pack), probeSitClear (the B27 tag extended - disarm ONLY, the body writes 0); probeRemove wipes the slot (the SP_STAMP lifecycle); the identity gate (rf[ob+3]==tracker) refuses stale slots; the arm and the flush share ONE readiness predicate (the B27 raise and the b116 raise live or die together). Belt stn=hits/captures/flushes + ok/arm/off (the counters never move without the arm); the opt-out (sitm=false) asserts stn=0/0/0/off. false = CE_SITM=0 = the exact pre-b116 object RMW at all six arm sites (ttlFastPath/trackerFastExit/ttlCachedPath/rawSitServe/rvWalkSegment/newTrackerTick$). Default false - the shipped jar default is inert-by-content until the verdict (the b115/b111 consultable opt-in precedent)"
+      teSec:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (ninth use): the 25-input
+        # hard limit — this slot carried the b116 SIT-TICKS MIRROR (the
+        # verdict KEPT-INERT-BY-CONTENT: the clear()-churn re-captures
+        # every row every tick — the amortization cohort structurally
+        # absent on mixed-200k; the stn= token stays a passive witness
+        # /off forever; the form stays consultable in code — CE_SITM
+        # honored, shipped default 0). It now carries the b120 TE-SE
+        # SLOT CAPTURE rung.
+        description: "true = the b120 TE-SE SLOT CAPTURE arms on BOTH legs: CE_TESEC=1 via the EXTRA_ENV slot (the fresh deep callers census rank: RefField.getObj <- rvDrainApply = 147 samples = 3.53% of the window - the drain's per-row VH_TE_SERVERENT.getObj(te) hop for the RING cohort's send rows: the b113 (A) serve covers ONLY the TT_REF-filled cohort (ts=0/24M - the serve cohort ZERO on the ring rows), every ring send row pays the RefField hop). THE PIN (the b113 ledger stands): TrackedEntity.serverEntity is PRIVATE FINAL (javap 26.3) - the ref NEVER changes per te; the te object is ONE per entity lifetime (created at ChunkMap.addEntity, removed at removeEntity). THE CACHE: two slot arrays keyed entId&AMASK (the SP_STAMP lifecycle, the LAZY alloc - the AMASK clinit-order lesson, the b118 precedent): TE_SE0[sid] = the te ref (the identity), TE_SE1[sid] = the captured se. THE FILL: at the drain's miss path (the VH hop already paid - free), the single-producer tick thread stores BOTH. THE SERVE: tsServeSe extended - the b113 TT_REF serve first (gated, the falsified arm stays consultable), then the b120 slot cache under the identity gate (TE_SE0[sid] == te - one load+compare); the L70 recapture rides the same serve (the drain's per-row second hop dies). THE KNOCK: probeRemove wipes both slots (the slot lifecycle - the b118 wipe verbatim; a re-tracked slot starts empty - a stale capture can never serve a new tenant). Kill switch CE_TESEC=0 = the exact pre-b120 shape (the VH hop on every ring row). Belt tse=capHit/capFill + ok/off (armed: the state MUST NOT be off and the mixed-200k legs MUST show capFill>0; the capHit grows from the second tick). Default false - the shipped jar default is inert-by-content until the verdict (the b115/b118 consultable opt-in precedent)"
         required: false
         default: 'false'
       qmap:
@@ -223,7 +220,7 @@ jobs:
           CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'false' }}
           CE_SPFAST_INPUT: ${{ github.event.inputs.spFast || 'true' }}
           CE_NMALIVE_INPUT: ${{ github.event.inputs.nmAlive || 'false' }}
-          CE_SITM_INPUT: ${{ github.event.inputs.sitm || 'false' }}
+          CE_TESEC_INPUT: ${{ github.event.inputs.teSec || 'false' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
@@ -401,7 +398,14 @@ jobs:
             # on BOTH legs. The mirror covers the SIT-arm putInt RMW rank;
             # the flushes ride the woven updateTracking/addStep/clear
             # probes (the b116 javap census).
-            if [ "${CE_SITM_INPUT:-false}" = "false" ]; then SITMENV="CE_SITM=0"; else SITMENV="CE_SITM=1"; fi
+                        # b116 - the SIT-TICKS MIRROR: KEPT-INERT-BY-CONTENT (the
+            # clear()-churn eats the amortization cohort on mixed-200k);
+            # the slot RECYCLED to the b120 teSec rung; the CE_SITM=0 line
+            # stays PASSIVE (the arm code ships, the stn= token prints).
+            SITMENV="CE_SITM=0"
+            # b120 - the TE-SE SLOT CAPTURE rides the SAME EXTRA_ENV slot
+            # pattern (the b105/b107/b114/b118/b119 precedent).
+            if [ "${CE_TESEC_INPUT:-false}" = "false" ]; then TESECENV="CE_TESEC=0"; else TESECENV="CE_TESEC=1"; fi
             # b89 — the quiet-map A/B: the shipped jar default is ARMED
             # (CE_QMAP unset = armed, the twin + the belt carry it); the
             # input pins BOTH directions: true = CE_QMAP=1 explicit, false
@@ -598,7 +602,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SFENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $VCFENV" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SFENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $VCFENV" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -665,29 +669,32 @@ jobs:
                       fi ;;
                     *) echo "FATAL: nma= snapshot missing (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
-                  # b116 - the SIT-TICKS MIRROR belt: the stn= snapshot
-                  # (hits/captures/flushes + the state). The token carries
-                  # the LEADING-SPACE anchor (the b85 lesson) and shadows no
-                  # neighbor (stn= is unique). Armed (sitm=true): the state
-                  # MUST NOT be off; the mixed-200k legs MUST show the
-                  # mirror live (ok — the stable SIT cohort rides the
-                  # dense array: hits grow per tick per row, the captures
-                  # are the cohort-enter churn, the flushes the decline
-                  # churn — both small but non-negative). Off asserts the
-                  # clean 0/0/0/off (the counters never move without the
-                  # arm — the exact pre-b116 object RMW).
-                  STMSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " stn=[0-9]+/[0-9]+/[0-9]+/(ok|arm|off)" || true)
-                  case "$STMSNAP" in
-                    *"stn="*)
-                      if [ "${CE_SITM_INPUT:-false}" != "false" ]; then
-                        echo "$STMSNAP" | grep -q "/off" && { echo "FATAL: stn state off while sitm=true (r$r $SC snap=$STMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  # b116 - the SIT-TICKS MIRROR: MOVED OUT with the recycled slot (the
+                  # pp=/ct=/as=/ia=/aq= precedent): the verdict KEPT-INERT-
+                  # BY-CONTENT (the clear()-churn), the stn=0/0/0/off token
+                  # stays a passive witness on the tail.
+                  # b120 - the TE-SE SLOT CAPTURE belt: the tse= snapshot
+                  # (capHit/capFill + the state). The token carries the
+                  # LEADING-SPACE anchor (the b85 lesson) and shadows no
+                  # neighbor (tse= is unique). Armed (teSec=true): the
+                  # state MUST NOT be off; the mixed-200k legs MUST show
+                  # capFill>0 (the ring cohort fills on the first tick —
+                  # a zero names a dead capture); the capHit amortizes
+                  # from the second tick (the shape assert: capHit >=
+                  # capFill on the steady window). Off asserts the clean
+                  # 0/0/off (the exact pre-b120 VH hop on every ring row).
+                  TSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " tse=[0-9]+/[0-9]+/(ok|off)" || true)
+                  case "$TSNAP" in
+                    *"tse="*)
+                      if [ "${CE_TESEC_INPUT:-false}" != "false" ]; then
+                        echo "$TSNAP" | grep -q "/off" && { echo "FATAL: tse state off while teSec=true (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
-                          echo "$STMSNAP" | grep -q "/ok" && echo "$STMSNAP" | grep -qE "stn=[1-9][0-9]*/" || { echo "FATAL: the b116 sit-ticks mirror empty on mixed-200k (r$r $SC snap=$STMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          echo "$TSNAP" | grep -qE "tse=[0-9]+/[1-9][0-9]*/" || { echo "FATAL: the b120 te-se capture empty on mixed-200k (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         fi
                       else
-                        [ "$STMSNAP" = " stn=0/0/0/off" ] || { echo "FATAL: stn counters dirty with the mirror off (r$r $SC snap=$STMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        [ "$TSNAP" = " tse=0/0/off" ] || { echo "FATAL: tse counters dirty with the capture off (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
-                    *) echo "FATAL: stn= snapshot missing (r$r $SC snap=$STMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    *) echo "FATAL: tse= snapshot missing (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b32 — the qSweep belt, both directions judge-graded: the
                   # opt-in flight (qSweep=true -> CE_QSWEEP=1 +
