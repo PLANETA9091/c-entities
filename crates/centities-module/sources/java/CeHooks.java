@@ -24087,6 +24087,10 @@ public final class CeHooks {
         // The identity: the cached te ref == the row's te (the te object
         // is one-per-entity-lifetime; the probeRemove wipe keeps a
         // re-tracked slot from serving a stale capture).
+        // THE PASSIVE-TOKEN CONTRACT (the b85 lesson — the counters never
+        // move without the arm): ts= stays the b113-only witness (the
+        // b113 judge asserts the clean ts=0/0/off on every flight); the
+        // b120 witness rides tse= (capHit/capFill).
         if (CE_TESEC) {
             Object[] c0 = TE_SE0;
             Object[] c1 = TE_SE1;
@@ -24098,7 +24102,6 @@ public final class CeHooks {
                 }
             }
         }
-        tsLive++;
         return null;
     }
 
