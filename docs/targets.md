@@ -744,3 +744,118 @@ AB-PAIRED-GATE: PASS
 CE_SITM=0 = точная pre-b116 объектная RMW; форма консультируемая обоими направлениями
 (sitm=true = зеркало); пояс stn= несёт свидетель чёрна (капчуры/хиты = отношение чёрна).
 Ре-прайс-кандидат для ворклоада, где SIT-когорта НЕ чистится каждый тик.
+
+## 1j. b117–b118 СЕССИЯ: ГЛУБОКАЯ ПЕРЕПИСЬ CALLERS (--stack-depth 64), ACTQ RE-PRICE ОТБРОШЕН ПО КОНТЕНТУ (b95-СИГНАТУРА, rfreeze НЕ ИММУНИЗИРУЕТ), DISPATCH MIRROR = ЭРА-БЕСТ, KEPT-ARMED (2026-12-23, деревья 457672df / d3fe7470)
+
+### (1) ГЛУБОКАЯ ЦЕНЗА: jfr print ОБРЕЗАЛ СТЕКИ ДО 5 КАДРОВ — --stack-depth 64 ИМЕНОВАЛ РАНГ-1 ТОЧНО
+
+Перепись (scripts/b117_intersects_callers.py на rec.jfr ценз-полёта 51058530889, ON-нога, jfr print
+--stack-depth 64; прежние цензы читали 5-кадровую печать — ВСЕ стеки эры были обрезаны «…»,
+4163 Server-сэмплов): intersects-семья 466 сэмплов = 11.19% окна —
+
+| Семья | Сэмплы | % окна | Вершинная цепь (полная) |
+|---|---|---|---|
+| **activation SCAN** | 221 | 5.30% | AABB.intersects ← ChunkEntitySlices.getEntities ← EntityLookup.getEntities ← **CeHooks.mirror ← mirrorMaybeTimed ← getEntities ← Level.getEntities ← ActivationRange.activateEntities** ← ServerLevel.tick |
+| **activation CONSUMER** | 60 | 1.44% | AABB.intersects ← **ActivationRange.activateEntity** ← activateEntities ← ServerLevel.tick |
+| probeBox (свой штамп) | 172 | 4.13% | probeBox ← setBoundingBox ← setPos ← itemTickFlush/nativeMobBoundary |
+| push/aiStep хвост | 13 | 0.31% | getPushableEntities ← pushEntities ← aiStep |
+
+Ранг-1 = **ОДИН запрос — per-player activation maxBB** (скан 5.30% + консьюмер 1.44% ≈ 6.7 мс),
+едущий ВАНИЛЬНЫМ ТЕЛОМ через mirror-роут; гейт-линия ценз-полёта: `gate=w0b15:f7527us16/m766us64/bk0`
+— роутер честно выбрал mirror (fast-path = 10× дороже на этой ячейке), bigbox=0/0 (fastQuery вообще
+не видел запрос). Служебный вывод: actq-serve (b95) — единственная построенная форма на этот запрос.
+
+### (2) b117 ACTQ RE-PRICE НА СТЕКЕ ЭРЫ: PARITY GREEN, ГЕЙТ PASS, **ОТБРОШЕНО ПО КОНТЕНТУ** (b95-сигнатура повторилась; rfreeze НЕ иммуннизирует)
+
+Parity (run 51110465066, CE_ACTQ=1, дерево 457672df): **12/12 бит-идентично** SUCCESS.
+Консульт ab-paired (run 51114420224, 51114420224: эпоха-стек qSweep+wvList+tbBatch+tlanes=true +
+actQuery=true, mixed-200k):
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [934.9]                [139.3]                  934.88   139.29  0.149  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+Квантили ON (untaxed, baseline.json): mean 139.294 p50 **119.254** p90 205.559 p95 300.927 p99
+388.465 max 489.391 | spawns идентичны (140127/40046/19827). Пояс: **aq=228/0/0/ok — СЕРВ ЖИВ:
+100% серверует (b95-эра отказов aq=339/500/2853 УШЛА)** — но роутер ДЕСТАБИЛИЗИРОВАЛ ВНОВЬ:
+**fastMs 80-89 → 1081 (×13)**, **bigbox 0/0 → 24/594,060** (отказы вернулись), fast 78→666 /
+mirror 7180→5654. Парное чтение: пропорция b114 при off 934.9 ≈ 112.2 → читаем 139.29 =
+**+27 парной регрессии** — тот же класс, что вердикт b95 (+39). Ratio 0.149 в-бэнде дневного
+класса (0.134-0.169) — но фальсификация по КОНТЕНТУ (fastMs/bigbox) от шума НЕ зависит
+(прецедент b113-(A)).
+
+**ВЕРДИКТ: ОТБРОШЕНО ПО КОНТЕНТУ — b95-вердикт вербатим; ОБОБЩЁННЫЙ УРОК РАСШИРЕН: b98-freeze
+НЕ иммуннизирует — thaw-механизм (отказ-свидетельство) сам стал вектором дестабилизации: serve
+съел activation-трафик ячеек, отказ-свидетельства замороженных ячеек изменились, re-train
+пошёл разрушительно (fastMs ×13). Направление actq ЗАКРЫТО (env=1 консервируется, shipped
+default OFF, токен aq= пассивен на будущих полётах). Семья activation (6.7 мс) ждёт форму,
+НЕВидимую роутеру (внутри mirror-тела или на walk-уровне).**
+
+### (3) b118 DISPATCH MIRROR: PARITY GREEN, ГЕЙТ PASS **РАЦИО 0.118 = ЭРА-БЕСТ**, РОУТЕР СПОКОЕН, **KEPT — SHIPPED DEFAULT ARMED**
+
+Форма (коммит d3fe7470): два слот-байта SE_TP/SE_NOOP (keyed entId&AMASK, SP_STAMP-лайфцикл,
+lazy-alloc при арме — урок AMASK-clinit-порядка), javap-пин (scripts/b118_se_pin.sh):
+**interpolationTracker PRIVATE FINAL** (putfield только в конструкторе bc 76 — NO_OP-вердикт
+одноразовый, НОЛЬ стуков); **trackedPlayers PRIVATE FINAL REF** на TrackedEntity.seenBy
+ReferenceOpenHashSet (конструктор-арг вербатим) с ЗАКРЫТОЙ поверхностью мутаций (te.bc/se.bc
+ценз: updatePlayer add-ветка bc 281-339 + removePlayer-хвост, removePlayer bc 13,
+addPairing/removePairing — достигаются ТОЛЬКО из updatePlayer/removePlayer/broadcastRemoved;
+moonrise-обёртки фуннелят removePlayer/removePairing). Стуки: FALSE-путь b78-гварда
+(updatePlayerSkip-обёртка; TRUE = байткод-доказанный no-mutation случай), removePlayer
+префикс-проба probeTpKnock (новый вив на composed-байтах TrackedEntity), probeRemove-вайп
+(идентичность слота). ARM: SEMIRR_ARM поднимается ТОЛЬКО когда оба вива сели (гвард = add-стук;
+не-вивнутая форма = точные чтения навсегда). Сервы: dispatch fast-exit (оба байта 1/1 = точный
+вердикт без обоих чтений) + walk-exit gate-2 (seenBy-хоп+isEmpty умирают на известном байте).
+Монотонность пропущенного стука: удаление только ОПУСТОШАЕТ set (stale-1 корректен, stale-2
+служит точные чтения); add-направление закрыто самим вивом гварда = гейтом арма. Монотонность
+L24a self-heal закрывает однотиковое async-add окно. Kill CE_SEMIRR=0 = точные pre-b118 чтения.
+Рецикл слота: iapply (b103-шард, закрыт вердиктом b114) → semirr (седьмой прецедент b110-fix);
+ia= пассивен. **СЕССИЙНЫЙ ФИКС: прекон-опечатка CE_NIAPLY_INPUT `${ github... }` (без скобки) =
+литерал = CE_NIAPLY=1 на КАЖДОМ полёте эры b114-b116 независимо от инпута — атрибуция эры НЕ
+тронута (все вердикты читали ARMED-апплаер), слот теперь работает (fallback = shipped true,
+явный niapply=false = точная pre-b114 форма).**
+
+Полёты: parity (run 51116233133, CE_SEMIRR=1, дерево d3fe7470): **12/12 бит-идентично** SUCCESS.
+Консульт (run 51116308113, эпоха-стек + semirr=true, mixed-200k):
+
+```
+scenario      off-samples            on-samples             med-off  med-on   ratio  verdict
+mixed-200k    [813.4]                [96.2]                   813.41    96.22  0.118  PASS
+
+AB-PAIRED-GATE: PASS
+```
+
+Квантили ON (untaxed): mean 96.215 p50 **86.974** p90 109.496 p95 **153.000** p99 297.826 max
+305.944 | spawns идентичны. Пояс ON: **sem=4,729,111/4,729,111/5,292,346/5,185,740/ok** —
+~15.8k tp-сервов + 15.8k noop-сервов/тик против 17.6k fills + 17.3k knocks/тик — **отношение
+серв:fill ≈ 1.8:1 = ЧИСТЫЙ ВЫИГРЫШ ДАЖЕ НА ЧЁРН-КОГОРТЕ** (2 сервиса на fill+стук — b116-урок:
+чёрн не съедает форму, когда сервис дешевле чтения на ОБЕИХ вершинах); nia=4.35M/18.8M/23.17M/
+0.95M/0.14M/0/ok (машина b114 несёт), desync=0, active=true, lastErr=; **fastMs=80 = эра-форма
+(b116-эра 84-89), bigbox 0/0 — РОУТЕР СПОКОЕН** (зеркало не трогает трафик роутера — урок b95
+соблюдён ПО КОНСТРУКЦИИ: оба серва ВНУТРИ существующих путей, ни один запрос не покинул роутер).
+
+Чтение: пропорция b114 при off 813.41: mean ≈ 97.8 → 96.22 = −1.55; p50 ≈ 86.0 → 86.97 = +0.9
+(шумовой класс ±4-6) — собственный эффект (ценз-прогноз ~2-3 мс: 2 из 3 чтений на fast-когорте
++ gate-2 хоп на walk-когорте) НЕ читается сольно; читают **рацио-бест 0.118 (бьёт b114 0.120)**
++ p50 86.97 = класс эра-беста untaxed (б116-ценз untaxed ~84-88) + живая машина пояса +
+роутер-спокойствие + parity green. **ВЕРДИКТ: KEPT — SHIPPED DEFAULT ARMED** (прецедент
+b112/b114 первичного вердикта: гейт PASS + машина пояса + parity green + рацио-бест). Хвост:
+p95 153.0 / p99 297.8 — T1-T4.
+
+### (4) ОЧЕРЕДЬ-164 (по свежим числам)
+
+1. **send-lanes A** (sendChanges 6.73%: self 2.11 + sendDirtyEntityData 1.15 + AttributeMap 0.65
+   + probeSitMutate 0.34 + getAttributes 0.34) — перепись-гейт перед формой.
+2. **probeBox-семья** (4.13%: pushFlags 5 виртуальных звонков на моба на пробу + oldBox-чейз
+   rowNeutral-классификации — стамп-форма с knock-цензусом).
+3. **Unsafe-object serve остаток** (walk-drainApply getObject 4.32% — капчур НА дрене; b113 (A)
+   фальсифицирована — форма = капчур, не TT_REF-сервер).
+4. **activation-семья (6.7 мс)** — форма, невидимая роутеру (урок b117: актq-направление
+   закрыто; кандидат — вив внутри mirror-тела или walk-уровень).
+5. **хвост T1-T4** (p95 153.0 / p99 297.8 → ≤50).
+Планка: untaxed p50 86.97 → 50 (20 TPS). Архитектурная ступень A3 multi-session — при остатке
+микро-рангов (трекер-блок 33% окна — dispatch 11.3 + drainApply 11.5 + newTracker self 10.2 —
+живёт за A3).
