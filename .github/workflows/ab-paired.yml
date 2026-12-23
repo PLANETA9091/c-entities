@@ -8,24 +8,15 @@ name: ab-paired
 on:
   workflow_dispatch:
     inputs:
-      vcfReuse:
-        # THE B110-FIX SLOT RECYCLE PRECEDENT: the 25-input hard limit —
-        # this slot carried the ppPorts A/B (the b21 plain-port dispatch
-        # layer, the shipped policy settled long ago, the rung closed at
-        # the addendum-45 era); it now carries the b111 vcfReuse rung.
-        # The pp= belt token still prints (the module reads the property
-        # unset = pp=0 = the shipped policy) — nobody dispatches the old
-        # A/B anymore.
-        # b113 CALLERS-CENSUS RETIREMENT: the shipped DEFAULT flips to
-        # false — the census (scripts/b113_callers_census.py, the
-        # 50839676753 ON-leg rec.jfr) named the arm's miss-path read as
-        # the itemFlush getObject rank-1 (287 of 294 unsafe-leaves of the
-        # bucket, ~2.8-2.9% of the window) with the cohort ZERO across the
-        # era (vc=0/26.2M, the b111 verdict's own read) — a pure tax on
-        # the goal workload. The arm stays consultable (true =
-        # CE_VC_FIELD=1, the exact b111 shape; false = CE_VC_FIELD=0 =
-        # the exact pre-b111 fresh shape = the shipped jar default now).
-        description: "true = the b111 ALLOC-DIET RANK-1a FIELD-REUSE of the delta writeback ships its default armed shape on BOTH legs: CE_VC_FIELD=1 via the EXTRA_ENV slot (the alloc census rank (a) — vec3Cached-miss 794.5 MB of fresh Vec3 per 128s window <- itemTickFlush, the moving-item cohort whose DELTA_SAME bit was not raised yet the output still lands on the field's own value: the miss path reads the CURRENT delta field (one Unsafe read next to the store) and on a value-equal hit returns the FIELD'S instance — the caller's store writes the same ref back, zero alloc, value-identical (the L16 DELTA_SAME license verbatim extended by one read; the L122 2-way cache already ships the same value-equal reuse shape, parity green across the era). The diet feeds BOTH the young-gen cadence (the spike class = the joins) AND the worker-burst stretch (the flush writeback allocs sit on the apply path). The belt vc=fieldReuse/fresh counts the cohort — shape-only when armed (the cohort is workload-dependent, the b85-fix2 lesson); the opt-out (vcfReuse=false) asserts fieldReuse==0 — the counters never move without the arm. false = CE_VC_FIELD=0 = the exact pre-b111 fresh shape (the fresh alloc on every miss). Default false — the b113 census retired the shipped default (the miss-path read = the itemFlush getObject rank-1, cohort zero); true = the consultable b111 arm"
+      drnpack:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (tenth use): the 25-input hard
+        # limit — this slot carried the b111 vcfReuse A/B (the verdict
+        # KEPT-INERT-BY-CONTENT; the b113 callers census then RETIRED the
+        # shipped default — the reuse cohort is ZERO on the goal workload,
+        # a pure tax; CE_VC_FIELD is PINNED 0 in the EXTRA_ENV now — the
+        # vc= token still prints passively, the arm stays consultable in
+        # code via a manual env). It now carries the b122 drnpack rung.
+        description: "true = the b122 DRAIN RING PACK ships its armed shape on BOTH legs: CE_DRNPACK=1 via the EXTRA_ENV slot (the b121 era-window rank-1 = the engine selfs: rvDrainApply self 263 samples of the measure-window census — the apply loop's 7-array scatter per row over ~30.3k APPLY rows/tick: RV_TE/RV_CH/RV_EN Object[] + RV_VER byte[] + TC_ROUTE byte[] = five parallel arrays touched per row per drain visit). THE PACK: ONE stride-3 ref array RVX_OBJ ([3i]=te, [3i+1]=chunk, [3i+2]=ent — the three refs land in 1-2 cache lines) + ONE flags byte RVX_FLAGS per row (verdict bits 0-1 = the RV_SKIP/RV_APPLY/RV_RETRY truth, route bits 2-3 = the b108 commit route — the worker OVERWRITES the byte at APPLY: one store replaces the old ver+route pair). RV_SID/TC_PVER stay verbatim (the enq's sid store, the lanes' packed verdicts). The drain per-row loads: 6 array lines -> 4 (flags + sid + the sequential refs); the worker's APPLY stores: 4 -> 3; the grow: five array copies -> two. Kill switch CE_DRNPACK=0 = the exact pre-b122 layout (the classic arrays, the classic sites — every branch folds at the JIT: the flag is a clinit-final read once, the SP_MEMO_SCHEME precedent). Belt drnp=ok/off — a PASSIVE state witness (no counters move; the r6=/tc= invariants must hold on BOTH shapes — the 1:1 fast+tick+send+lanes == rvApplied contract is the form's correctness gate, unchanged; the belt-sim grades both shapes + the grow). Default false — the shipped jar default is the exact pre-b122 layout until the verdict"
         required: false
         default: 'false'
       spFast:
@@ -217,7 +208,7 @@ jobs:
 
       - name: Paired off/on runs
         env:
-          CE_VCFIELD_INPUT: ${{ github.event.inputs.vcfReuse || 'false' }}
+          CE_DRNPACK_INPUT: ${{ github.event.inputs.drnpack || 'false' }}
           CE_SPFAST_INPUT: ${{ github.event.inputs.spFast || 'true' }}
           CE_NMALIVE_INPUT: ${{ github.event.inputs.nmAlive || 'false' }}
           CE_TESEC_INPUT: ${{ github.event.inputs.teSec || 'false' }}
@@ -514,14 +505,15 @@ jobs:
             # directions on BOTH legs. The route precompute rides the b92
             # ring's phase-A workers; the drain consumes the route bytes.
             if [ "${CE_TLANES_INPUT:-false}" = "false" ]; then TLENV="CE_TLANE=0"; else TLENV="CE_TLANE=1"; fi
-            # b111 — the alloc-diet rank-1a FIELD-REUSE of the delta writeback:
-            # b113: the shipped jar default is now DISARMED (CE_VC_FIELD
-            # unset = the exact pre-b111 fresh shape — the census-gate
-            # retirement); the input pins BOTH directions via the EXTRA_ENV
-            # slot on BOTH legs (the pairing rule; the OFF leg never loads
-            # the module, inert there). true = CE_VC_FIELD=1 = the exact
-            # b111 arm (consultable). false = CE_VC_FIELD=0.
-            if [ "${CE_VCFIELD_INPUT:-false}" = "false" ]; then VCFENV="CE_VC_FIELD=0"; else VCFENV="CE_VC_FIELD=1"; fi
+            # b122 — the DRAIN RING PACK: the drnpack input pins BOTH
+            # directions via the EXTRA_ENV slot (the pairing rule; the OFF
+            # leg never loads the module, inert there). true =
+            # CE_DRNPACK=1 = the packed layout. false = CE_DRNPACK=0 = the
+            # exact pre-b122 layout. The retired b111 vcfReuse slot is
+            # PINNED passive (the tenth b110-fix recycle): CE_VC_FIELD=0
+            # forever on flights — the vc= token prints the exact
+            # pre-b111 fresh shape (the arm stays consultable in code).
+            if [ "${CE_DRNPACK_INPUT:-false}" = "false" ]; then DRNPENV="CE_DRNPACK=0"; else DRNPENV="CE_DRNPACK=1"; fi
             # b53 (wave15.4) — the spawner-create-state ROSTER walk. The b62
             # FLIP: the shipped jar default ARMS the weave (the var NOT set
             # at all = armed, the flight-117 PASS verdict — the gate PASS 5/5
@@ -595,14 +587,14 @@ jobs:
             # flag set without the unlock killed the JVM at boot, the leg
             # died in 5s, the bot hit the dead port ECONNREFUSED).
             if [ "${GCTAIL_INPUT:-false}" = "true" ]; then EJVM="$EJVM -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25"; fi
-                echo "=== pair r$r $SC arm=$ARM pfcCache=${CE_PFC_INPUT:-false} vcfReuse=${CE_VCFIELD_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $VCFENV $SPFASTENV] ==="
+                echo "=== pair r$r $SC arm=$ARM pfcCache=${CE_PFC_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SFENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $VCFENV" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SFENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $DRNPENV CE_VC_FIELD=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -890,33 +882,30 @@ jobs:
                     SPMNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spm=[0-9]+/[0-9]+/[0-9]+/[0-9]" || true)
                     [ "$SPMNAP" = "spm=0/0/0/1" ] || { echo "FATAL: spm= counters dirty with the memo off (r$r $SC snap=$SPMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
+                  # b122 — the ring-pack state judge: the drnp= witness
+                  # (ok/off) must exist on EVERY ON leg. Armed (drnpack=true)
+                  # the state MUST be ok; the opt-out (drnpack=false, the
+                  # shipped default) MUST be off. NO counters ride the
+                  # witness — the r6=/tc= invariants (the 1:1 contract)
+                  # are the form's correctness gate on BOTH shapes.
+                  DRPNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " drnp=(ok|off)" || true)
+                  if [ "${CE_DRNPACK_INPUT:-false}" != "false" ]; then
+                    [ "$DRPNAP" = " drnp=ok" ] || { echo "FATAL: drnp state off while drnpack=true (r$r $SC snap=$DRPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  else
+                    [ "$DRPNAP" = " drnp=off" ] || { echo "FATAL: drnp state dirty with the pack off (r$r $SC snap=$DRPNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
                   # b111 — the alloc-diet rank-1a field-reuse belt: the vc=
                   # snapshot (fieldReuse/fresh) must exist and parse on
-                  # EVERY ON leg. Armed (vcfReuse=true, the opt-IN now —
-                  # the b113 census retired the shipped default): SHAPE-ONLY
-                  # — the reuse cohort is workload-dependent (the b85-fix2
-                  # lesson: the consult-1 proved the SIT cohort ZERO at
-                  # mixed-200k — an assert fieldReuse>0 would FATAL on a
-                  # legit kept-inert-by-content leg; the cohort's SIZE is
-                  # the flight's read, not a gate). The opt-out
-                  # (vcfReuse=false, the shipped default now) asserts
-                  # fieldReuse==0 — the reuse counter never moves without
-                  # the arm (the fresh counter still counts — the belt
-                  # stays live both ways).
-                  if [ "${CE_VCFIELD_INPUT:-false}" != "false" ]; then
-                    VCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "vc=[0-9]+/[0-9]+" || true)
-                    case "$VCSNAP" in
-                      vc=*/[0-9]*) : ;;
-                      *) echo "FATAL: vc= snapshot missing (r$r $SC snap=$VCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                    esac
-                  else
-                    VCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "vc=[0-9]+/[0-9]+" || true)
-                    case "$VCSNAP" in
-                      vc=0/[0-9]*) : ;;
-                      vc=*) echo "FATAL: vc= reuse counters dirty with the arm off (r$r $SC snap=$VCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                      *) echo "FATAL: vc= snapshot missing with the arm off (r$r $SC snap=$VCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                    esac
-                  fi
+                  # EVERY ON leg. The slot is PINNED passive (the tenth
+                  # b110-fix recycle): CE_VC_FIELD=0 forever — the
+                  # fieldReuse counter NEVER moves (the fresh counter
+                  # still counts — the belt stays live).
+                  VCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "vc=[0-9]+/[0-9]+" || true)
+                  case "$VCSNAP" in
+                    vc=0/[0-9]*) : ;;
+                    vc=*) echo "FATAL: vc= reuse counters dirty with the pinned passive arm (r$r $SC snap=$VCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    *) echo "FATAL: vc= snapshot missing (r$r $SC snap=$VCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
                   # b90 — the stand-registry belt: the sr= snapshot
                   # (arm/walkSkips/flips/bad/rearm) must exist and parse on
                   # EVERY ON leg. Armed (standReg=true, the default): the
