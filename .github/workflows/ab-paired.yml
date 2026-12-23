@@ -222,7 +222,7 @@ on:
         required: false
         default: 'false'
       gcTail:
-        description: "true = the b110 T4-GC TAIL rung arms on BOTH legs via the EXTRA_JVM slot: -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25 (the identical argv both legs — the rung prices the FLAG SET, not the module; the OFF leg pays the same flags so the paired delta IS the flag effect). THE SPIKE CLASS (the fresh census-2 window 50658376907 + the on-leg baseline.json): p50 85.25 but p95 172.3 / p99 307.6 — 5-6 spikes of +160-250ms per 300-tick window at a 50-60 tick interval = the young-gen fill cadence (the belt alloc counters ~27k objects/tick, alloc=268M/flight, rss 2789->3538MB, the h= JMX counter 36 GC pauses/window with ~6 oversized) — the G1 pause target 50ms is blown 3-5x by the high-survival evacuations. The diet: pause target 20ms + the young ceiling 25% = smaller, 2x more frequent young collections — the spike class shrinks (p95/p99 down), the mean GC tax stays (the p50 pays 0-3ms — the margin 1.05 gate covers it). JVM-LEVEL BEHAVIOR-NEUTRAL: the tick logic is tickCount-based (no wall-clock semantics), GC timing cannot alter the parity stream — the golden 12/12 contract is structurally safe; the verdict reads p50 (the gate) + p90/p95/p99/max + the spike count per window (the comfort read). false = the shipped run-baseline flags (-XX:+UseG1GC -XX:MaxGCPauseMillis=50, the young range unpinne). Default false"
+        description: "the GC-tail FLAG FORM selector (the JVM-level A/B via the EXTRA_JVM slot — the flags land on BOTH legs so the paired delta IS the flag effect). 'true' = the b110 T4-GC TAIL rung arms on BOTH legs via the EXTRA_JVM slot: -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25 (the identical argv both legs — the rung prices the FLAG SET, not the module; the OFF leg pays the same flags so the paired delta IS the flag effect). THE SPIKE CLASS (the fresh census-2 window 50658376907 + the on-leg baseline.json): p50 85.25 but p95 172.3 / p99 307.6 — 5-6 spikes of +160-250ms per 300-tick window at a 50-60 tick interval = the young-gen fill cadence (the belt alloc counters ~27k objects/tick, alloc=268M/flight, rss 2789->3538MB, the h= JMX counter 36 GC pauses/window with ~6 oversized) — the G1 pause target 50ms is blown 3-5x by the high-survival evacuations. The diet: pause target 20ms + the young ceiling 25% = smaller, 2x more frequent young collections — the spike class shrinks (p95/p99 down), the mean GC tax stays (the p50 pays 0-3ms — the margin 1.05 gate covers it). JVM-LEVEL BEHAVIOR-NEUTRAL: the tick logic is tickCount-based (no wall-clock semantics), GC timing cannot alter the parity stream — the golden 12/12 contract is structurally safe; the verdict reads p50 (the gate) + p90/p95/p99/max + the spike count per window (the comfort read). false = the shipped run-baseline flags (-XX:+UseG1GC -XX:MaxGCPauseMillis=50, the young range unpinne). Default false"
         required: false
         default: 'false'
 
@@ -662,7 +662,19 @@ jobs:
             # option must PRECEDE it (the flight 50678279042 lesson: the
             # flag set without the unlock killed the JVM at boot, the leg
             # died in 5s, the bot hit the dead port ECONNREFUSED).
+            # b125: the gcTail input generalizes to the FORM selector (the
+            # b124 census re-rank): 'true' = the b110 more-but-shorter form
+            # (the pause target 20 + the young ceiling 25%); 'fewer' = the
+            # b124 form (b) FEWER-BUT-LONGER — the young gen GROWS
+            # (G1NewSizePercent=40/G1MaxNewSizePercent=60) and the pause
+            # target RELAXES (200ms): the same Eden empties in ~half the
+            # pauses, each pays a longer evacuation — for the p95 window the
+            # SPIKE COUNT halves (the window's p95 reads the worst pauses'
+            # FREQUENCY), the amortized tax stays (the honest A/B: the OFF
+            # leg pays the same flags). 'false' = the shipped run-baseline
+            # flags unchanged.
             if [ "${GCTAIL_INPUT:-false}" = "true" ]; then EJVM="$EJVM -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=20 -XX:G1MaxNewSizePercent=25"; fi
+            if [ "${GCTAIL_INPUT:-false}" = "fewer" ]; then EJVM="$EJVM -XX:+UnlockExperimentalVMOptions -XX:MaxGCPauseMillis=200 -XX:G1NewSizePercent=40 -XX:G1MaxNewSizePercent=60"; fi
                 echo "=== pair r$r $SC arm=$ARM pfcCache=${CE_PFC_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
