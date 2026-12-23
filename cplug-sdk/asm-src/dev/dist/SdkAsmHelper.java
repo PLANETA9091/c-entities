@@ -650,6 +650,18 @@ public final class SdkAsmHelper {
     // vanilla class ships (the module falls back / logs honestly).
     // ------------------------------------------------------------------
     private static byte[] replaceAllocSite(byte[] cls, DataInputStream in) throws IOException {
+        try {
+            return replaceAllocSite0(cls, in);
+        } catch (Throwable t) {
+            StackTraceElement[] st = t.getStackTrace();
+            LAST_ERROR = t + " @ "
+                    + (st.length > 0 ? st[0] : "no-frames")
+                    + (st.length > 1 ? " <- " + st[1] : "");
+            return null;
+        }
+    }
+
+    private static byte[] replaceAllocSite0(byte[] cls, DataInputStream in) throws IOException {
         String methodName = in.readUTF();
         String methodDesc = in.readUTF();
         String allocClass = in.readUTF();

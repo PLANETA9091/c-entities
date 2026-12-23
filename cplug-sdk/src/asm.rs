@@ -881,6 +881,12 @@ pub struct AllocSiteReplace<'a> {
     pub bridge_desc: &'a str,
 }
 
+/// b125-debug: the spec bytes without touching the helper (the offline
+/// reproduction path — the same serializer, public for the probe).
+pub fn debug_alloc_replace_spec(spec: &AllocSiteReplace) -> Vec<u8> {
+    serialize_alloc_replace(spec)
+}
+
 fn serialize_alloc_replace(spec: &AllocSiteReplace) -> Vec<u8> {
     let mut out = Vec::with_capacity(96);
     out.push(1); // version

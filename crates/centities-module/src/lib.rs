@@ -1333,6 +1333,25 @@ fn arm_module() {
                         ));
                     }
                 }
+                // b125: the BlockGetter scan-set pool — the interface loads
+                // WITH the first Level (AFTER the arm): the byte hook stashes
+                // the bytes post-arm, this block completes the weave outside
+                // any ClassFileLoadHook callback (the EntityTickList shape).
+                if !BG_WOVEN.load(Ordering::Acquire)
+                    && !BG_DECLINED.load(Ordering::Acquire)
+                    && STASH
+                        .lock()
+                        .map(|s| s.contains_key(BLOCKGETTER_CLASS))
+                        .unwrap_or(false)
+                {
+                    precompute_blockgetter(loader as jni::jobject);
+                    if BG_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(BLOCKGETTER_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred BlockGetter scan-set pool applied, rc={rc}"
+                        ));
+                    }
+                }
                 // wave15.4 (b53): the EntityList roster mirror — the same
                 // late-load discipline (the class loads at boot, but the
                 // verifier owns any post-arm load case).
@@ -6283,6 +6302,12 @@ fn precompute_chunk_slices(loader: jni::jobject) {
 
 static BL_WOVEN: AtomicBool = AtomicBool::new(false);
 static BL_DECLINED: AtomicBool = AtomicBool::new(false);
+// b125: the BlockGetter scan-set pool weave state (the late-load discipline
+// — BlockGetter is an interface: it loads WITH the first Level class, which
+// is AFTER the arm — the stash/precompute/retransform dance applies at the
+// verifier).
+static BG_WOVEN: AtomicBool = AtomicBool::new(false);
+static BG_DECLINED: AtomicBool = AtomicBool::new(false);
 
 fn basic_list_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
     cplug_sdk::asm::ReplaceBody {
@@ -6606,6 +6631,21 @@ fn patch_blockgetter_inner(bytes: &[u8]) -> Option<Vec<u8>> {
     let pre = PRECOMPUTED.lock().ok()?.get(BLOCKGETTER_CLASS).cloned();
     match pre {
         Some(b) if !b.is_empty() => Some(b),
+        _ if !BG_WOVEN.load(Ordering::Acquire) => {
+            // A post-arm class load (the interface loads with the first Level
+            // — AFTER the arm) or a refused precompute — the class stays
+            // vanilla for now; the stashed bytes let the verifier complete
+            // (or reject) the weave outside any ClassFileLoadHook callback
+            // (the EntityTickList shape — a genuine weave error would have
+            // already latched BG_DECLINED at the arm-time precompute).
+            let mut st = STASH.lock().ok()?;
+            st.entry(BLOCKGETTER_CLASS)
+                .or_insert_with(|| bytes.to_vec());
+            cplug_sdk::log::info(
+                "[c-entities] BlockGetter bytes stashed post-arm — verifier will decide",
+            );
+            None
+        }
         _ => None,
     }
 }
@@ -6627,6 +6667,7 @@ fn patch_blockgetter_inner(bytes: &[u8]) -> Option<Vec<u8>> {
 /// a fresh set forever). Belt ss=clears/twarn + ok/off.
 fn precompute_blockgetter(loader: jni::jobject) {
     if read_java_flag("SS_ON") != Some(true) {
+        BG_DECLINED.store(true, Ordering::Release);
         cplug_sdk::log::info(
             "[c-entities] scan-set pool disabled (CE_SCANSET unset/0) — vanilla kept",
         );
@@ -6638,10 +6679,25 @@ fn precompute_blockgetter(loader: jni::jobject) {
         .and_then(|s| s.get(BLOCKGETTER_CLASS).cloned())
     else {
         cplug_sdk::log::info(
-            "[c-entities] BlockGetter not stashed yet — scan-set pool deferred",
+            "[c-entities] BlockGetter not stashed yet — scan-set pool deferred to the verifier",
         );
         return;
     };
+    // b125-debug: dump the stashed bytes so the runtime-vs-jar diff is
+    // checkable when the op-6 rewrite refuses (the AIOOBE -2 witness).
+    if std::env::var("CE_B125_DEBUG").map(|v| v == "1").unwrap_or(false) {
+        let _ = std::fs::write("/tmp/b125_bg_stash.bin", &bytes);
+    }
+    if std::env::var("CE_B125_DEBUG").map(|v| v == "1").unwrap_or(false) {
+        let _ = std::fs::write("/tmp/b125_bg_spec.bin", cplug_sdk::asm::debug_alloc_replace_spec(&cplug_sdk::asm::AllocSiteReplace {
+            method_name: "forEachBlockIntersectedBetween",
+            method_desc: "(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/world/level/BlockGetter$BlockStepVisitor;)Z",
+            alloc_class: "it/unimi/dsi/fastutil/longs/LongOpenHashSet",
+            bridge_class: HOOKS_CLASS,
+            bridge_name: "scanSetPooled",
+            bridge_desc: "()Lit/unimi/dsi/fastutil/longs/LongOpenHashSet;",
+        }));
+    }
     let spec = cplug_sdk::asm::AllocSiteReplace {
         method_name: "forEachBlockIntersectedBetween",
         method_desc: "(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/world/level/BlockGetter$BlockStepVisitor;)Z",
@@ -6658,12 +6714,14 @@ fn precompute_blockgetter(loader: jni::jobject) {
             if let Ok(mut pc) = PRECOMPUTED.lock() {
                 pc.insert(BLOCKGETTER_CLASS, b);
             }
+            BG_WOVEN.store(true, Ordering::Release);
             let _ = set_java_bool("setSsWoven", true);
             cplug_sdk::log::info(
                 "[c-entities] precomputed BlockGetter scan-set pool (b125)",
             );
         }
         _ => {
+            BG_DECLINED.store(true, Ordering::Release);
             cplug_sdk::log::info(
                 "[c-entities] scan-set pool weave refused — vanilla LongOpenHashSet kept",
             );
