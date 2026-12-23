@@ -13203,3 +13203,37 @@ ARMED), conn-баг найден/понят/исправлен по числам
    живое направление A3/hot-edit), hot_reload; (2) NM_ALIVE re-price (b115, 454:1, тихий день);
    (3) хвост T1-T4 (p95). Планка: untaxed p50 ~109-114 (день 855-off) → 50. Сессия итого:
    b123 KEPT-ARMED + платформа обновлена и освоена (гонка задокументирована).
+
+## 170 — СЕССИЯ b125: T4 ALLOC RANKS (SBB + SCANSET) — ЦЕНЗ ПЕРЕОТКРЫЛ ДИЕТ-СЕМЬЮ, ДВЕ МИНИМАЛЬНЫЕ ВШИВКИ, PARITY 12/12 С ОБЕИМИ ЖИВЫМИ, ГЕЙТ PASS 624.71/98.47/0.158, ХВОСТ P95 172.3→155.5 / P99 307.6→275.8 — KEPT — SHIPPED DEFAULT ARMED (2026-12-23)
+
+1. ВОССТАНОВЛЕНИЕ: песочница пересобрана (клон с токеном, Rust 1.100.1, Temurin 25.0.5.1 в
+   work/jdk, paper-26.3 мапированный + libraries через paperclip-бут — bootstrap jar перезаписал
+   сам себя на первом буте, рецепт CI повторён дословно). Батарея зелёная на b124-дереве.
+2. ЦЕНЗ (b125_t4_census.py, ON-нога #264): ранг-2 AABB 1214.9 МБ (ДВА бокса на setPos —
+   кламп-копия setBoundingBox умирает мгновенно, javap bc 150-169), ранг-4 LongOpenHashSet
+   312.3 МБ (clip-scan на каждый вызов движения); Vec3 1603.6 МБ МЁРТВ (final + теорема b111);
+   сеть на ON-ноге мала (b123-полосы сняли чикан). Humongous-когорта на ON-ноге тика = ноль
+   крупных одиночных аллокаций (веса семплера = экстраполяция). Ранги diet-семьи ПЕРЕОТКРЫТЫ
+   (b124: паузы = co-ранг хвоста).
+3. ФОРМЫ: SBB (op 5 на setBoundingBox — кламп-identity serve = putfield param, AABB
+   иммутабелен, NaN-семантика транскрибирована dcmpg/dcmpl, сим 10 кейсов raw-bits) +
+   SCANSET (НОВЫЙ op 6 SDK: ALLOC_SITE_REPLACE — тройка NEW;DUP;INVOKESPECIAL → invokestatic,
+   ванильное тело НЕТРОНУТО; пул = неэскейпящий локал, clear = Arrays.fill, тред-гард twarn).
+   Слоты: insideFast→sbb (12-й рецикл, CE_INSIDE запинен 0), sepoch в отставке (13-й,
+   CE_STAND_EPOCH=1 запинен). SDK: op 6 в SdkAsmHelper + asm.rs (+ insertBefore-фикс —
+   InsnList.insert(prev,next) аппендит ПОСЛЕ). Офлайн-верификация WeaveVerifyB125: op5+op6 на
+   реальных байтах 26.3 + defineClass + полный верификатор (хелпер И ASM в loader'е, видящем
+   paper — урок getCommonSuperClass) — VERIFIER OK + отказные пути OK.
+4. ПОЛЁТЫ: parity-1 (51439497656) 12/12 с sbb живым, ss=off — BlockGetter = интерфейс (после
+   арма) → b125-fix: post-arm stash + вербатим-верификатор (форма EntityTickList) + lastError
+   со стеком; parity-2 (51447953822) **12/12 с ОБОИМИ живыми** (sbb=220213, ss=31334, twarn=0).
+   Консульт (51453097440, эра-стек + sbb + scanset, mixed-200k): ГЕЙТ PASS **624.71/98.47/
+   0.158**; хвост ON p95 155.5 / p99 275.8 против b124-эры 172.3/307.6 — **−16.8/−31.8**;
+   медиана нейтральна (диеты целили хвост — математика b124). Локальные пробы sbb=48306
+   ss=6000 twarn=0.
+5. ВЕРДИКТ: **KEPT — SHIPPED DEFAULT ARMED** (гейт PASS + машина + parity-на-приземлённой-
+   форме — класс b112/b114/b123). CE_SBB/CE_SCANSET armed (!"0"), =0 = pre-b125 бисект.
+   targets.md §1n(12) записан. ОЧЕРЕДЬ-170: b126 G1-эргономика (gcTail=fewer — форма (b)
+   b124) → NM_ALIVE re-price тихим днём → хвост T1-T3. Планка: p50 ~86-98 → 50,
+   p95 155 → ≤50. Сессия итого: b125 KEPT-ARMED + op 6 SDK (новая платформенная форма) +
+   13-й/12-й рециклы слотов + паритет-урок late-load интерфейсов.
