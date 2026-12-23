@@ -91,15 +91,16 @@ on:
         description: "true = the b93 PHASE-3 WALK-VERDICT FORK arms on BOTH legs: CE_WFORK=1 via the EXTRA_ENV slot (doc 68 §1a phase B — THE FORK IS REUSED: the SAME RV pool serves TWO bursts per tick — burst 1 the b92 tracker ring, burst 2 the WALK verdict segments; the wvl dense list partitions into contiguous segments — each worker stamps the per-entry verdict byte and runs the PURE row bodies (the quiet fused bumps, the wire/stand checks) inline; the tick thread applies the effectful rows IN WALK ORDER (the despawn tails, the belt clears, the dispatch chains, the mob sight rows, the accepts); the workers read ONLY pass-stable inputs — the quiet route decision IS the prep verdict (no async bit read — the drift class empty); zero shared-counter bumps under the fork (the b92 ping-pong class structurally absent); the worker throw = the FATAL belt class). false = CE_WFORK=0 = the exact pre-b93 walk (wf=0/0/0/0/0/0/off). Default true — the shipped jar default is armed; requires the RV pool (r6core=true) — the reuse story"
         required: false
         default: 'true'
-      sfork:
-        # THE B110-FIX SLOT RECYCLE PRECEDENT (eighth use): the 25-input
+      slane:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (eleventh use): the 25-input
         # hard limit — this slot carried the b95 ACTIVATION QUERY SERVE
-        # (closed TWICE by the numbers: the b95 verdict +39, the b117
-        # re-price +27 — the router-destabilization signature verbatim,
-        # the rfreeze cure does NOT immunize — the aq= token stays a
-        # passive witness /off forever). It now carries the b119 SEND
-        # FORK rung.
-        description: "true = the b119 SEND FORK arms on BOTH legs: CE_SFORK=1 via the EXTRA_ENV slot (A3-lite — the FIRST multi-session rung: the fresh deep callers census named the send family ~16% of the window riding rvDrainApply <- newTrackerTick$ — the dispatch self 210 + the reads (the b118 mirror serves the fast cohort share) + the vanilla sendChanges tail 88 + sendDirtyEntityData 48 + AttributeMap 41 + the encode tail). THE FORM: the drain's send tails (route 1/2/3 — EVERY sendChanges call site) enqueue the resolved (se, te, sid) triple into the fork buffer; after the row loop the tick thread fires RV_BURST=3 (the retired b103 read-back shard's burst slot — the shard closed by the b114 verdict, CE_IAPLY stays 0 forever); the RV workers call the WOVEN sendChanges (the b118 dispatch mirror + the L24a gates + the vanilla tail inside) and run the L70 recapture post-send; the tick thread JOINS before the drain tail (the sends complete within the tick — the boundary semantics unchanged). THE EXACTNESS LEDGER: the row's OWN mutations (moonrise$tick, the route-3 MH lanes, the stamps) ran INLINE on the tick thread BEFORE the send tail (the state is send-stable at the enqueue; the per-row disjoint cohort theorem); the b81c storm surfaces (updatePlayer/seenBy) NEVER leave the tick thread (the fork takes the sendChanges call ONLY); the vanilla tail = updateDataBeforeSync (the TT_UBS empty-stub proof) + the se's private fields (tickCount/lastSent*/lastPassengers/codec.base — ONE row per entity per tick = disjoint writes) + the seenBy iteration (the set stable for the forked row) + Connection.send (the MPSC enqueue — the vanilla async-send pattern); the cross-entity packet order = the MPSC completion order (the doc-36b leniency class — the per-entity order = one row per entity per tick = intact); the EVENT CLASS (syncVelocity — PlayerVelocityEvent) BOUNCES: the worker pre-reads e.syncVelocity LIVE and a true row defers to the tick thread's post-join serial send (the flip window = the design-accepted residual — the bench and the parity legs carry no velocity-send cohort); the L70 recapture moves INTO the worker (the drain's inline recapture skips the forked rows — the pre-send read would serve the PRE-tick counter); the probes reachable = probeSitUpdate/Add/Clear (poison-only, the B27 no-thread-gate license verbatim); the shared counters ride the RV_CNT_MODE shim (the b92 phase-2 lesson: trackerChecks/trackerFast gated). THE OVERFLOW: SF_CAP 32768 rows/tick — the tail rows ride the exact inline serial send. Kill switch CE_SFORK=0 = the exact pre-b119 inline sends. Belt tcf=queued/sent/bounced/overflow + ok/off (armed: queued>0 on the goal-scale leg AND sent+bounced == queued — the 1:1 invariant; the err = the RV_WORKER_ERR FATAL throw). Default false — the shipped jar default is inert-by-content until the verdict (the b115/b118 consultable opt-in precedent)"
+        # (closed TWICE by the numbers) and then the b119 SEND FORK rung
+        # (REJECTED BY NUMBERS: the verdict 515 — the fork envelope (the
+        # second join + the cold se-scatter + the overflow tail) exceeded
+        # the transferred send work, p50 +9.65, CE_SFORK conserved OFF, the
+        # tcf= token a passive witness forever). It now carries the b123
+        # SEND LANES rung — the corrected answer on the SAME surface.
+        description: "true = the b123 SEND LANES arms on BOTH legs: CE_SLANE=1 via the EXTRA_ENV slot (doc 70 §1 forma-2 — the corrected answer to the falsified b119 fork: NO second join, NO scatter — the sendChanges body splits at the SYNCHRONIZER SEND and the phase-A work rides the EXISTING verdict-fork row visit). THE JAVAP GROUND TRUTH (paper 26.3, work/art/javap/ServerEntity.txt): sendChanges bc 0-1226 = [hardColliding] [updateDataBeforeSync — the LivingEntity override adds updateDirtyEffects] [passengers compare → SetPassengersPacket (plain)] [tracked non-empty → sendDirtyEntityData: packDirty (the dirty-clear) → SetEntityDataPacket (AndSelf) + trackedDataValues write + the LivingEntity attributes block (getAttributesToSync → UpdateAttributesPacket (AndSelf) → toSync.clear() — UNCONDITIONAL)] [pos = trackingPosition() + interp.updateTracking] [syncPosition → tickCount = nextInterval + the flag clear — the move gate reads the UPDATED count] [the move gate: forceResync || needsSync || interval.test(tcGate) || isDirty] [the move block: packDegrees x2 + rotChanged |Δ|>=1; teleportDelay++ + interp.getPositionPath + clear; the delta math from codec.base (moved = Σd² >= 7.62939453125E-6, resync60 = moved || tcGate%60==0); createMovePacket (the sync branch / tryEncode / full-precision ItemEntity quirk verbatim); the velocity-delta block (needsSync || trackDelta || fall-flying; the EXACT three-step d2 condition incl. the lengthSqr==0 fall-through); the move send + setBase/lastSent stamps; the head rotation; needsSync/forceStateResync clears; tickCount++; the velocity block (the ServerPlayer event path)] . THE FORM: the route-2/3 send rows' transcription rides the RV worker visit — phase A = the pure bounce checks (hardColliding/ServerPlayer/ItemFrame/Minecart/Arrow/Projectile/isPassenger/missing-interval) + the reads + the exit-shape verdict (the FULL gate conjunction — stricter than the b118 mirror arm) + the mutations in vanilla order + the packet BUILDS; phase B (the tick thread, the drain's sendNow) = the pre-built packets through the se's OWN synchronizer (sendToTrackingPlayers/AndSelf — the exact vanilla send surface) in the exact bc order (pax, meta-early, velDelta, move, meta-late, head, velSync) + the exit-shape rows consume with ZERO sends. THE TRANSACTION: SL_HAS=0 at the entry, the pure window catches honestly (nothing mutated — the vanilla re-run), the commit is the LAST statement; every post-decision throw PROPAGATES = the FATAL class (the b92 precedent — a catch would double-apply the mutations). THE LEDGER: the per-entity disjoint writes (the b103 γ-license — the se privates, the entity flags, the dirty bits, the attribute set, the interp state); the tickCount advance = ONE folded write (nextInterval + ++); the L70 recapture unchanged (the worker's write orders via the join); the packet values pass-stable, the send targets (seenBy) read at the consume (post route-3 MH lanes — the exact vanilla timing). CE_SFORK=0 pinned on BOTH legs forever (the b119 conserved token — tcf= stays 0/0/0/0/off). Kill switch CE_SLANE=0 = the exact pre-b123 shape (the vanilla call at every send site, the lane tables never allocate). Belt tc2=trans/consum/(ok|arm|off|BAD)/bail — the 1:1 trans==consum (the b97 wl= plumbing-drift class); armed: trans>0 on the goal-scale leg. Default false — the shipped jar default is inert until the verdict (the b115/b120/b122 consultable opt-in precedent)"
         required: false
         default: 'false'
       regionCen:
@@ -219,7 +220,7 @@ jobs:
           CE_SMIRROR_INPUT: ${{ github.event.inputs.smirror || 'true' }}
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
-          CE_SFORK_INPUT: ${{ github.event.inputs.sfork || 'false' }}
+          CE_SLANE_INPUT: ${{ github.event.inputs.slane || 'false' }}
           CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
           CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
           CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
@@ -447,10 +448,12 @@ jobs:
             # pattern (the b92 precedent): the input pins BOTH directions on
             # BOTH legs. The serve bypasses the router entirely (the b94
             # lesson); the refusals route the exact vanilla-shape path.
-            # b119 - the SEND FORK rides the SAME EXTRA_ENV slot pattern
+            # b123 - the SEND LANES ride the SAME EXTRA_ENV slot pattern
             # (the b105/b107/b114/b118 precedent): the input pins BOTH
-            # directions on BOTH legs.
-            if [ "${CE_SFORK_INPUT:-false}" = "false" ]; then SFENV="CE_SFORK=0"; else SFENV="CE_SFORK=1"; fi
+            # directions on BOTH legs. CE_SFORK=0 is PINNED on both legs
+            # forever (the b119 conserved token — the tcf= witness stays
+            # the clean 0/0/0/0/off, the AQENV passive-line precedent).
+            if [ "${CE_SLANE_INPUT:-false}" = "false" ]; then SLENV="CE_SLANE=0 CE_SFORK=0"; else SLENV="CE_SLANE=1 CE_SFORK=0"; fi
             # b95/b117 - the ACTQ direction is CLOSED by two honest verdicts
             # (the b95 +39, the b117 re-price +27 - the same router-
             # destabilization signature); the CE_ACTQ=0 line stays PASSIVE
@@ -594,7 +597,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SFENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $DRNPENV CE_VC_FIELD=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $DRNPENV CE_VC_FIELD=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -1201,33 +1204,46 @@ jobs:
                   # b117 re-price +27 — the same router-destabilization
                   # signature; the rfreeze cure does not immunize), the
                   # aq= token stays a passive witness on the tail.
-                  # b119 - the SEND FORK belt: the tcf= snapshot
-                  # (queued/sent/bounced/overflow + the state). The token
-                  # carries the LEADING-SPACE anchor (the b85 lesson) and
-                  # shadows no neighbor (tcf= is unique). Armed
-                  # (sfork=true): the state MUST NOT be off; the
-                  # mixed-200k legs MUST show queued>0 AND
-                  # sent+bounced == queued (the 1:1 invariant — a gap
-                  # names a lost send, the FATAL class); the err counter
-                  # rides the RV_WORKER_ERR FATAL throw (the flight dies
-                  # before the belt prints). Off asserts the clean
-                  # 0/0/0/0/off (the exact pre-b119 inline sends).
+                  # b119 (CONSERVED) - the SEND FORK belt: the tcf=
+                  # snapshot judge is now the ALWAYS-CLEAN assert (the
+                  # b119 verdict rejected the fork by the numbers; the
+                  # AQENV passive-line precedent — CE_SFORK=0 is pinned
+                  # on both legs forever, the token asserts the clean
+                  # 0/0/0/0/off on EVERY flight).
                   SFNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " tcf=[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off)" || true)
                   case "$SFNAP" in
                     *"tcf="*)
-                      if [ "${CE_SFORK_INPUT:-false}" != "false" ]; then
-                        echo "$SFNAP" | grep -q "/off" && { echo "FATAL: tcf state off while sfork=true (r$r $SC snap=$SFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        if [ "$SC" = "mixed-200k" ]; then
-                          echo "$SFNAP" | grep -qE "tcf=[1-9][0-9]*/" || { echo "FATAL: the b119 send fork empty on mixed-200k (r$r $SC snap=$SFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        fi
-                        Q=$(echo "$SFNAP" | sed -E 's/ tcf=([0-9]+)\/.*/\1/')
-                        S=$(echo "$SFNAP" | sed -E 's/ tcf=[0-9]+\/([0-9]+)\/.*/\1/')
-                        B=$(echo "$SFNAP" | sed -E 's/ tcf=[0-9]+\/[0-9]+\/([0-9]+)\/.*/\1/')
-                        [ "$((S + B))" -eq "$Q" ] || { echo "FATAL: tcf 1:1 invariant broken sent+bounced!=queued (r$r $SC snap=$SFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      else
-                        [ "$SFNAP" = " tcf=0/0/0/0/off" ] || { echo "FATAL: tcf counters dirty with the fork off (r$r $SC snap=$SFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      fi ;;
+                      [ "$SFNAP" = " tcf=0/0/0/0/off" ] || { echo "FATAL: tcf counters dirty with the conserved fork (r$r $SC snap=$SFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; } ;;
                     *) echo "FATAL: tcf= snapshot missing (r$r $SC snap=$SFNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b123 - THE SEND LANES belt: the tc2= snapshot
+                  # (trans/consum + the state + the bail tail). The token
+                  # carries the LEADING-SPACE anchor (the b85 lesson) and
+                  # shadows no neighbor (tc2= is unique — tc= stays the
+                  # b108 route token). Armed (slane=true): the state MUST
+                  # NOT be off/BAD; the mixed-200k legs MUST show trans>0
+                  # AND trans == consum (the 1:1 invariant — a gap names a
+                  # lost lane row, the FATAL class — the b97 wl= precedent);
+                  # the arm state (trans==0, bail==0) is honest on the
+                  # small-scale legs (no send cohort at the parity scale
+                  # rides route 2/3 — the b119 tcf shape lesson). Off
+                  # asserts the clean 0/0/off/0 (the exact pre-b123 shape —
+                  # the counters never move without the arm).
+                  SLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " tc2=[0-9]+/[0-9]+/(ok|arm|off|BAD)/[0-9]+" || true)
+                  case "$SLNAP" in
+                    *"tc2="*)
+                      if [ "${CE_SLANE_INPUT:-false}" != "false" ]; then
+                        echo "$SLNAP" | grep -qE "tc2=[0-9]+/[0-9]+/(ok|arm)/" || { echo "FATAL: tc2 state off/BAD while slane=true (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        T=$(echo "$SLNAP" | sed -E 's/ tc2=([0-9]+)\/.*/\1/')
+                        C=$(echo "$SLNAP" | sed -E 's/ tc2=[0-9]+\/([0-9]+)\/.*/\1/')
+                        [ "$T" -eq "$C" ] || { echo "FATAL: tc2 1:1 invariant broken trans!=consum (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        if [ "$SC" = "mixed-200k" ]; then
+                          echo "$SLNAP" | grep -qE "tc2=[1-9][0-9]*/" || { echo "FATAL: the b123 send lanes empty on mixed-200k (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        fi
+                      else
+                        echo "$SLNAP" | grep -qE "tc2=0/0/off/0" || { echo "FATAL: tc2 counters dirty with the lanes off (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: tc2= snapshot missing (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b96 — the region census belt: the rg= snapshot (the
                   # cohorts at the shipped shift / edges / twin + the

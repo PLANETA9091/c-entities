@@ -2868,6 +2868,23 @@ public final class CeHooks {
                                         : ((tcFast + tcTick + tcSend
                                                 + tcLanes) > 0
                                                 ? "/ok" : "/arm"))))
+                // b123: the send-lane belt — trans/consum + the state. The
+                // 1:1 invariant: trans must equal consum (every committed
+                // lane row is consumed exactly once by the drain's sendNow;
+                // a mismatch = the plumbing drift = the FATAL class — the
+                // b97 wl= precedent). ok = the lanes live (rows flowed);
+                // arm = armed but no send rows flowed (the small-scale
+                // legs); off = CE_SLANE unset/0 (the exact pre-b123 shape
+                // — the counters never move without the arm, the b85
+                // passive-token contract). The bail counter is the
+                // informational tail (the honest vanilla-fallback rows).
+                + " tc2=" + slTrans + "/" + slConsum
+                + (SLANE_ON && SL_HAS != null
+                        ? (slTrans != slConsum ? "/BAD"
+                                : (slTrans > 0 ? "/ok"
+                                        : (slBail > 0 ? "/ok" : "/arm")))
+                        : "/off")
+                + "/" + slBail
                 // b96 A3-α: the region census belt — the per-region cohorts
                 // at the shipped RG_SHIFT / the edge cohort / the twin
                 // errors + the state. ok = the census live + twin clean;
@@ -21476,6 +21493,23 @@ public final class CeHooks {
     private static long O_CODEC_BASE = -1;            // VecDeltaCodec.base (Vec3)
     private static long O_SED_ISDIRTY = -1;           // SynchedEntityData.isDirty (boolean)
     private static volatile boolean TRACKER_EXIT_OK;
+    // b123: the SEND LANE transcription offsets (the exact sendChanges
+    // body's remaining surfaces — see the b123 block at rvDrainApply).
+    // All ServerEntity privates (the transcriber runs on the RV workers —
+    // the offsets are resolved once at init and gated by SL_EXIT_OK; a
+    // miss (-1) disarms the lane wholesale — every row rides the exact
+    // vanilla call, the L26 rule applied AT ENTRY).
+    private static long O_SE_LAST_YROT = -1;          // ServerEntity.lastSentYRot (byte)
+    private static long O_SE_LAST_XROT = -1;          // ServerEntity.lastSentXRot (byte)
+    private static long O_SE_LAST_HEADROT = -1;       // ServerEntity.lastSentYHeadRot (byte)
+    private static long O_SE_LASTMOVEMENT = -1;       // ServerEntity.lastSentMovement (Vec3)
+    private static long O_SE_TELEPORT_DELAY = -1;     // ServerEntity.teleportDelay (int)
+    private static long O_SE_WAS_RIDING = -1;         // ServerEntity.wasRiding (boolean)
+    private static long O_SE_WAS_ON_GROUND = -1;      // ServerEntity.wasOnGround (boolean)
+    private static long O_SE_SYNCH = -1;              // ServerEntity.synchronizer (final)
+    private static long O_SE_TRACKDELTA = -1;         // ServerEntity.trackDelta (final boolean)
+    private static long O_SE_TRACKED_DATA_VALUES = -1;// ServerEntity.trackedDataValues (List)
+    private static volatile boolean SL_EXIT_OK;
     // L63a: Entity.deltaMovement (private Vec3) — the flush apply loop's
     // direct delta write (javap 26.3: setDeltaMovement's whole body is the
     // isFinite gate + the posLock-guarded field store; no flag writes).
@@ -21743,6 +21777,45 @@ public final class CeHooks {
             O_SED_ISDIRTY = offOf(
                     net.minecraft.network.syncher.SynchedEntityData.class,
                     "isDirty");
+            // b123: the SEND LANE offsets (the exact sendChanges body's
+            // remaining privates — javap 26.3 ServerEntity; every miss
+            // keeps -1 and SL_EXIT_OK folds false = the lane disarms
+            // wholesale, every row rides the exact vanilla call).
+            O_SE_LAST_YROT = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "lastSentYRot");
+            O_SE_LAST_XROT = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "lastSentXRot");
+            O_SE_LAST_HEADROT = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "lastSentYHeadRot");
+            O_SE_LASTMOVEMENT = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "lastSentMovement");
+            O_SE_TELEPORT_DELAY = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "teleportDelay");
+            O_SE_WAS_RIDING = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "wasRiding");
+            O_SE_WAS_ON_GROUND = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "wasOnGround");
+            O_SE_SYNCH = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "synchronizer");
+            O_SE_TRACKDELTA = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "trackDelta");
+            O_SE_TRACKED_DATA_VALUES = offOf(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "trackedDataValues");
+            SL_EXIT_OK = O_SE_LAST_YROT >= 0 && O_SE_LAST_XROT >= 0
+                    && O_SE_LAST_HEADROT >= 0 && O_SE_LASTMOVEMENT >= 0
+                    && O_SE_TELEPORT_DELAY >= 0 && O_SE_WAS_RIDING >= 0
+                    && O_SE_WAS_ON_GROUND >= 0 && O_SE_SYNCH >= 0
+                    && O_SE_TRACKDELTA >= 0 && O_SE_TRACKED_DATA_VALUES >= 0;
             TRACKER_EXIT_OK = O_ENT_POSITION >= 0 && O_SE_RESYNC >= 0
                     && O_SE_LASTPASSENGERS >= 0 && O_SE_INTERVAL >= 0
                     && O_SE_CODEC >= 0 && O_CODEC_BASE >= 0
@@ -23396,6 +23469,21 @@ public final class CeHooks {
                 if (!CE_DRNPACK) TC_ROUTE[w] = new byte[65536];
                 TC_PVER[w] = new int[65536];
             }
+            // b123: the send-lane per-worker tables (the ring's capacity —
+            // the grow rides rvEnq's shared block; the AMASK lazy-alloc
+            // lesson — the off shape never allocates).
+            if (SLANE_ON) {
+                SL_HAS = new byte[n][];
+                SL_OP = new int[n][];
+                SL_PK = new Object[n][];
+                SL_TR_L = new long[n];
+                SL_BAIL_L = new long[n];
+                for (int w = 0; w < n; w++) {
+                    SL_HAS[w] = new byte[65536];
+                    SL_OP[w] = new int[65536];
+                    SL_PK[w] = new Object[65536 * 7];
+                }
+            }
             initTcHandles();
             tcCfgResolve();
             RV_W = ws;
@@ -23447,6 +23535,19 @@ public final class CeHooks {
                 int[] npv = new int[nc];
                 System.arraycopy(TC_PVER[w], 0, npv, 0, TC_PVER[w].length);
                 TC_PVER[w] = npv;
+            }
+            // b123: the lane tables ride the same shared grow (the capacity
+            // is the ring's — the lane row indexing is the row indexing).
+            if (SL_HAS != null && SL_HAS[w] != null) {
+                byte[] nsh = new byte[nc];
+                System.arraycopy(SL_HAS[w], 0, nsh, 0, SL_HAS[w].length);
+                SL_HAS[w] = nsh;
+                int[] nslop = new int[nc];
+                System.arraycopy(SL_OP[w], 0, nslop, 0, SL_OP[w].length);
+                SL_OP[w] = nslop;
+                Object[] nspk = new Object[nc * 7];
+                System.arraycopy(SL_PK[w], 0, nspk, 0, SL_PK[w].length);
+                SL_PK[w] = nspk;
             }
         }
         RV_SID[w][i] = sid;
@@ -23630,11 +23731,15 @@ public final class CeHooks {
                     // byte drives the drain's phase-B surface (0 = the
                     // workers paid the whole pair, 2 = sendChanges only,
                     // 1 = the exact pre-b108 woven pair).
+                    // b123: the route byte is HOISTED above the shape
+                    // branch (one tcWorkerRoute call serves both layouts
+                    // and the send-lane entry below — the same computation,
+                    // the same visit).
+                    int rt = 0;
+                    if (CE_TLANE && TC_ARM) {
+                        rt = tcWorkerRoute(w, i, ent, te, chunk);
+                    }
                     if (CE_DRNPACK) {
-                        int rt = 0;
-                        if (CE_TLANE && TC_ARM) {
-                            rt = tcWorkerRoute(w, i, ent, te, chunk);
-                        }
                         xo[3 * i] = te;
                         xo[3 * i + 1] = chunk;
                         // one byte store replaces the old ver+route pair;
@@ -23643,12 +23748,29 @@ public final class CeHooks {
                         // classic shape does.
                         flg[i] = (byte) ((rt << 2) | RV_APPLY);
                     } else {
-                        if (CE_TLANE && TC_ARM) {
-                            TC_ROUTE[w][i] = (byte) tcWorkerRoute(w, i, ent, te, chunk);
-                        }
+                        TC_ROUTE[w][i] = (byte) rt;
                         tes[i] = te;
                         chs[i] = chunk;
                         vs[i] = RV_APPLY;
+                    }
+                    // b123: THE SEND LANE TRANSCRIPTION — the route-2/3
+                    // send rows' sendChanges body (the gates + the delta
+                    // math + the encode + the packet builds + the per-entity
+                    // stamps) rides THIS worker visit (the last operation on
+                    // the row — a throw anywhere earlier leaves a clean
+                    // no-lane row; a throw inside propagates = the FATAL
+                    // class). The drain's sendNow consumes the lane: the
+                    // packets go through the se's own synchronizer, the
+                    // mutations have already ridden the worker (the disjoint
+                    // license). Route 2 = the send gate proven true; route 3
+                    // = the packed bit 30 verdict. CE_SLANE=0 = the exact
+                    // pre-b123 shape (no entry, no tables).
+                    if (SLANE_ON && SL_HAS != null) {
+                        int pver3 = (rt == 3) ? TC_PVER[w][i] : 0;
+                        if (rt == 2 || (rt == 3
+                                && (pver3 & (1 << 30)) != 0)) {
+                            slTranscribe(w, i, ent, te, sid, rt, pver3);
+                        }
                     }
                 } catch (Throwable wt) {
                     // the FATAL belt class (the honest witness): the exact
@@ -24405,6 +24527,650 @@ public final class CeHooks {
         SF_ACC[w][1] += bounced;
     }
 
+    // ==================================================================
+    // b123 — THE SEND LANES (doc 70 §1, форма вторая — the corrected
+    // answer to the falsified b119 fork): the sendChanges body splits at
+    // the SYNCHRONIZER SEND — the decisions + the delta math + the encode
+    // + the packet BUILDS + the per-entity mutations ride the RV workers
+    // (phase A, the SAME row visit as the b108 route transcription — NO
+    // second join, the b119 verdict's wall lesson honored); the tick
+    // thread's phase B = the pre-built packets through the se's OWN
+    // synchronizer (sendToTrackingPlayers/AndSelf — the EXACT vanilla
+    // send surface: the seenBy iteration + the conn.send MPSC enqueue
+    // ride INSIDE the synchronizer impl, the same calls the vanilla body
+    // makes, on the same thread vanilla uses).
+    //
+    // THE JAVAP GROUND TRUTH (paper 26.3, work/art/javap/ServerEntity.txt
+    // — sendChanges bc 0-1226 + createMovePacket + isFullPrecisionEncoding
+    // Required + sendDirtyEntityData): the body = [bc 0-16 hardColliding →
+    // teleportDelay=9999] [bc 19 updateDataBeforeSync — the LivingEntity
+    // override adds updateDirtyEffects, a per-entity mutation] [bc 26-104
+    // the passengers compare → SetPassengersPacket (plain) + lastPassengers
+    // write] [bc 107-270 trackedPlayers non-empty → sendDirtyEntityData:
+    // packDirty (the dirty-clear mutation) → SetEntityDataPacket (AndSelf)
+    // + trackedDataValues write + the LivingEntity attributes block
+    // (getAttributesToSync → injectScaledMaxHealth for ServerPlayer →
+    // UpdateAttributesPacket (AndSelf) → toSync.clear() — the clear runs
+    // UNCONDITIONALLY in the LivingEntity block)] [bc 274-291 pos =
+    // trackingPosition() (the Vec3 alloc) + interp.updateTracking(pos)]
+    // [bc 292-326 syncPosition → tickCount = interval.nextInterval(tc) +
+    // syncPosition=false] [bc 327-372 the move gate: runMove = forceResync
+    // || needsSync || interval.test(tc) || isDirty] [the move block:
+    // packDegrees x2 + rotChanged |Δ|>=1; teleportDelay++ + interp
+    // .getPositionPath(pos) + interp.clear(); the delta math (dx/dy/dz
+    // from codec.base, moved = Σd² >= 7.62939453125E-6, resync60 = moved
+    // || tc%60==0); createMovePacket: the sync branch (forceResync ||
+    // getRequiresPrecisePosition || teleportDelay > 400 || wasRiding ||
+    // wasOnGround != onGround → wasOnGround=onGround + teleportDelay=0 +
+    // PositionSync.of) / the encode path (resync60 → codec.tryEncode(path)
+    // → null-or-full-precision → PositionSync, else PosRot/Pos by
+    // rotChanged / else Rot-or-null); the velocity-delta block (needsSync
+    // || trackDelta || (LivingEntity && isFallFlying) → getDeltaMovement
+    // .distanceToSqr(lastSentMovement) > 1e-7 → lastSentMovement=delta +
+    // Motion(id, delta) PLAIN — sent BEFORE the move packet bc 943<953)]
+    // [bc 948-1017 the move send + the stamps: hasPosition → codec
+    // .setBase(pos); hasRotation → lastSentYRot/XRot; wasRiding=false]
+    // [bc 1019-1072 the head: packDegrees(getYHeadRot), |Δ|>=1 →
+    // RotateHeadPacket (plain) + lastSentYHeadRot] [bc 1073-1085 (send
+    // path only) needsSync=false + forceStateResync=false] [bc 1086
+    // tickCount++ — unconditional] [bc 1096-1225 syncVelocity → the
+    // ServerPlayer event path (BOUNCED) else syncVelocity=false +
+    // Motion(entity) AndSelf].
+    //
+    // THE EXACTNESS LEDGER (the b119 write analysis minus the fork):
+    //   * the phase-A transcription runs INSIDE the worker's row visit —
+    //     the b91 freshness license (the tracker phase moves no entity;
+    //     the tick thread is parked between the release and the join) +
+    //     the cohort theorem (one row per entity per tick = the per-entity
+    //     writes are disjoint: the se privates, the entity flags, the
+    //     entityData dirty bits, the attribute sync set, the interp
+    //     tracker state). The b103 γ-license covers the worker-side
+    //     stamps verbatim (the doc's own note: "запись lastSent*/tickCount
+    //     (или воркерами — te/se-дизъюнкт)").
+    //   * THE TRANSACTION: SL_HAS[w][i]=0 at the entry, the pure bounce
+    //     checks FIRST (no mutation), then the mutations in vanilla order,
+    //     the SL_HAS[w][i]=1 commit LAST (after every mutation and every
+    //     lane store). A throw mid-transcription propagates (the worker
+    //     loop's catch → RETRY + RV_WORKER_ERR = the FATAL class, the b92
+    //     precedent verbatim — the flight dies; the partial state is a
+    //     dead-run artifact exactly like the pre-b92 shape's aborted pass).
+    //     The row's lane byte stays 0 → the drain never consumes a partial
+    //     record.
+    //   * THE BOUNCE LIST (the exact vanilla call in the drain — the rare
+    //     cohorts keep their full vanilla surface): hardColliding,
+    //     ServerPlayer (the velocity event path + injectScaledMaxHealth +
+    //     the self-conn passengers copy), ItemFrame (updateFrameMapViewers
+    //     + the map block), AbstractMinecart (handleMinecartPosRot),
+    //     AbstractArrow, AbstractHurtingProjectile (the bundle),
+    //     isPassenger (the riding branch), a missing interval handle (the
+    //     vanilla body would NPE identically), SL_EXIT_OK false.
+    //   * the tickCount advance = ONE write (the syncPosition branch's
+    //     nextInterval value + the unconditional ++ fold into a single
+    //     store — the same final value vanilla reaches through two
+    //     writes; no other writer exists in the window).
+    //   * the L70 recapture runs UNCHANGED for the lane rows (the drain
+    //     reads the worker's tickCount post-join — the b119 write-ordering
+    //     shape); the mirror never forks.
+    //   * the b118 SE mirror: the lane rows bypass the woven guard (no
+    //     sendChanges call) — the mirror bytes are OBSERVATION caches with
+    //     the knock discipline; the lane neither reads nor writes them
+    //     (the transcriber computes the FULL gate conjunction live —
+    //     STRICTER than the b118 mirror arm, never staler).
+    //   * the packet VALUES = f(entity state, se state) — both pass-stable;
+    //     the SEND TARGETS (seenBy) are read at the phase-B consume (post
+    //     route-3 MH lanes — the exact vanilla timing).
+    //   * the wire order per row: passengers, meta, attributes, [velocity-
+    //     delta Motion], move, head, [velocity-sync Motion] — the exact
+    //     bc order; the cross-row order = the ring order (unchanged).
+    //   * the exit-shape rows (the full gate conjunction passes — nothing
+    //     to emit): the worker runs updateDataBeforeSync + tickCount++
+    //     (the L14 observables verbatim), the lane row = HAS=1/OP=0 — the
+    //     drain consumes with ZERO sends (cheaper than the pre-b123 woven
+    //     guard call AND stricter than the b118 mirror arm).
+    //
+    // THE OVERFLOW/BOUNCE SAFETY: a bounced or bailed row keeps SL_HAS=0 →
+    // the drain rides the exact pre-b123 vanilla sendChanges. THE 1:1: the
+    // transcribed rows == the consumed rows (the entry-clear + the
+    // commit-last + the consume-clear = the plumbing-drift FATAL class).
+    // Kill switch: CE_SLANE unset/0 = the exact pre-b123 shape (the vanilla
+    // call at every send site; the lane tables never allocate — the
+    // rvEnsure arm is behind the flag). Belt: tc2=trans/consum + ok/arm/
+    // off/BAD (armed: trans>0 on the goal-scale leg AND trans == consum;
+    // the bail counter rides the belt tail as information).
+    // ==================================================================
+    public static final boolean SLANE_ON =
+            "1".equals(System.getenv("CE_SLANE"));
+    private static byte[][] SL_HAS;         // per worker: the lane-row flag
+    private static int[][] SL_OP;           // per worker: the packet op bits
+    private static Object[][] SL_PK;        // per worker: stride-7 packet refs
+    private static long[] SL_TR_L;          // per worker: the committed rows
+    private static long[] SL_BAIL_L;        // per worker: the bounce rows
+    public static long slTrans = 0, slConsum = 0, slBail = 0, slSent = 0;
+
+    // the op bits (the vanilla send order):
+    //   1 = passengers (plain, bc 47)
+    //   2 = the meta group EARLY (the data + the attributes packets, both
+    //       AndSelf — the sendDirtyEntityData call at bc 270, the tracked-
+    //       non-empty cohort, BEFORE the move gate)
+    //   8 = velocity-delta Motion (plain, bc 943 — rides BEFORE the move)
+    //  16 = move packet (plain, bc 953)
+    // 128 = the meta group LATE (the SAME slots, the sendDirtyEntityData
+    //       call at bc 965/1010 — the tracked-empty move-path cohort: the
+    //       pack still clears the latched dirty bits, the packet goes to
+    //       an empty set — the vanilla wire position is preserved)
+    //  32 = head RotateHead (plain, bc 1062)
+    //  64 = velocity-sync Motion (AndSelf, bc 1221)
+    private static final int SL_P_PAX = 1, SL_P_META = 2,
+            SL_P_VDELTA = 8, SL_P_MOVE = 16, SL_P_HEAD = 32,
+            SL_P_VSYNC = 64, SL_P_META_LATE = 128;
+
+    /** b123: the worker-side entry (the ring row visit, AFTER the route
+     *  byte and the ring stores — the last operation on the row, so a
+     *  throw anywhere earlier leaves a clean no-lane row). The try-catch
+     *  wraps ONLY the se resolve (a PURE read — the bounce routes the
+     *  exact vanilla call); the transcription itself runs OUTSIDE the
+     *  catch: its phase-1 internal catch bounces the pure-read failures,
+     *  and every post-decision throw PROPAGATES = the FATAL class (the
+     *  worker loop's catch marks RETRY + RV_WORKER_ERR — the flight dies
+     *  loudly, the b92 precedent verbatim; catching a post-mutation
+     *  throw here would double-apply the mutations in the vanilla
+     *  re-run). */
+    private static void slTranscribe(int w, int i, Entity ent, Object te,
+            int sid, int rt, int pver) {
+        if (!SL_EXIT_OK || U == null) return;
+        // the route-3 send gate rides the packed bit 30 (the same verdict
+        // the drain's sendNow reads) — route 2 = the gate proven true.
+        if (rt == 3 && (pver & (1 << 30)) == 0) return;
+        SL_HAS[w][i] = 0; // the entry-clear (the stale-proof, the b118 wipe lesson)
+        Object sev;
+        try {
+            // the quiet se resolve (no shared counters — the b120 cache
+            // under the identity gate, else the direct offset hop; the
+            // misses are the ~1/258 cohort — the fill stays the drain's).
+            Object se = null;
+            if (CE_TESEC && sid >= 0) {
+                Object[] c0 = TE_SE0;
+                Object[] c1 = TE_SE1;
+                if (c0 != null && c1 != null && c0[sid] == te) {
+                    se = c1[sid];
+                }
+            }
+            if (se == null) se = U.getObject(te, O_TE_SE);
+            if (!(se instanceof net.minecraft.server.level.ServerEntity)) {
+                return;
+            }
+            sev = se;
+        } catch (Throwable tresolve) {
+            // the resolve is PURE (a cache read + an offset hop) — the
+            // honest bail: the drain rides the exact vanilla call.
+            SL_HAS[w][i] = 0;
+            SL_BAIL_L[w]++;
+            return;
+        }
+        slTranscribeSe(w, i, ent,
+                (net.minecraft.server.level.ServerEntity) sev);
+    }
+
+    /** b123: the TRANSCRIBER — the exact sendChanges body (javap 26.3)
+     *  with the synchronizer sends deferred into the lane. The mutation
+     *  order = the vanilla order; the commit is the LAST statement.
+     *  THE THROW WINDOW: the pure-read window (through the gate
+     *  conjunction) rides the internal catch (the honest bounce — the
+     *  vanilla body re-runs everything); the FIRST mutation below it
+     *  opens the FATAL window — any throw after it propagates (the
+     *  flight dies; a catch-and-bounce here would double-apply the
+     *  mutations in the vanilla re-run). */
+    private static void slTranscribeSe(int w, int i, Entity ent,
+            net.minecraft.server.level.ServerEntity se) {
+        // ===== phase 1: the PURE bounce checks + the reads (no
+        // mutation — the internal catch bounces honestly) =====
+        boolean exitShape;
+        boolean paxChanged;
+        boolean trackedNonEmpty;
+        boolean interpNoOp;
+        boolean syncPos;
+        boolean needsSync;
+        boolean forceResync;
+        boolean isDirty;
+        boolean intervalFires;
+        Object pax;
+        Object interp;
+        Object ed;
+        net.minecraft.world.entity.UpdateInterval ui;
+        int tc;
+        try {
+            if (ent.moonrise$isHardColliding()) {
+                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                return; // bc 0-16: teleportDelay=9999 — vanilla exact
+            }
+            if (ent instanceof net.minecraft.server.level.ServerPlayer
+                    || ent instanceof net.minecraft.world.entity.decoration.ItemFrame
+                    || ent instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart
+                    || ent instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow
+                    || ent instanceof net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile) {
+                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                return; // the event/map/minecart/arrow/bundle cohorts — vanilla exact
+            }
+            if (ent.isPassenger()) {
+                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                return; // bc 430-515: the riding branch — vanilla exact
+            }
+            // ===== the reads (all pure, the vanilla order) =====
+            pax = ent.getPassengers();
+            Object lastPax = U.getObject(se, O_SE_LASTPASSENGERS);
+            paxChanged = !pax.equals(lastPax); // bc 34-44 (equals(null)=false — the vanilla semantics)
+            java.util.Set<?> tracked = (java.util.Set<?>) U.getObject(
+                    se, O_SE_TRACKED_PLAYERS);
+            trackedNonEmpty = tracked != null && !tracked.isEmpty();
+            interp = U.getObject(se, O_SE_INTERP);
+            interpNoOp = interp
+                    == net.minecraft.world.entity.InterpolationTracker.NO_OP;
+            syncPos = O_ENT_SYNC_POS >= 0
+                    && U.getByte(ent, O_ENT_SYNC_POS) != 0;
+            needsSync = ent.needsSync;
+            forceResync = U.getBoolean(se, O_SE_RESYNC);
+            ed = ent.getEntityData();
+            if (ed == null) {
+                // the vanilla body NPEs at the isDirty gate (bc 364-367) —
+                // the honest bounce routes the identical crash through the
+                // vanilla call
+                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                return;
+            }
+            isDirty = U.getBoolean(ed, O_SED_ISDIRTY);
+            Object intervalObj = U.getObject(se, O_SE_INTERVAL);
+            if (!(intervalObj
+                    instanceof net.minecraft.world.entity.UpdateInterval)) {
+                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                return; // the vanilla body would NPE identically — honest bounce
+            }
+            ui = (net.minecraft.world.entity.UpdateInterval) intervalObj;
+            tc = U.getInt(se, O_SE_TICKCOUNT);
+            intervalFires = ui.test(tc);
+            // ===== THE EXIT SHAPE (the full gate conjunction — the woven
+            // guard's verdict computed live, STRICTER than the b118 mirror
+            // arm): nothing is sent; the observables = updateDataBeforeSync
+            // + tickCount++ (the L14 list). No packets, no stamps. The
+            // EFFECTS ride below the pure window (the mutations). =====
+            exitShape = !syncPos && !needsSync && !syncVelRead(ent)
+                    && !forceResync && !intervalFires && !isDirty
+                    && !paxChanged && !trackedNonEmpty && interpNoOp;
+        } catch (Throwable tpure) {
+            // the pure window: NOTHING mutated yet — the honest bounce
+            SL_HAS[w][i] = 0;
+            SL_BAIL_L[w]++;
+            return;
+        }
+        if (exitShape) {
+            // the exit effects (the mutations — a throw from here is the
+            // FATAL class: the vanilla body would crash identically)
+            ent.updateDataBeforeSync();               // bc 19-23
+            U.putInt(se, O_SE_TICKCOUNT, tc + 1);     // bc 1086-1093
+            SL_HAS[w][i] = 1;                          // the consumed-empty row
+            SL_OP[w][i] = 0;
+            SL_TR_L[w]++;
+            return;
+        }
+        // ===== phase 2: the mutations + the lane build (the vanilla
+        // order; a throw from here propagates = the FATAL class) =====
+        Object pktPax = null, pktMeta = null, pktAttr = null,
+                pktMove = null, pktHead = null, pktVelDelta = null,
+                pktVelSync = null;
+        int op = 0;
+        boolean paxStamp = false, groundStamp = false, tDelayZero = false,
+                moveStampRot = false, moveStampBase = false,
+                velDeltaStamp = false, velClear = false,
+                clearSyncFlags = false, wasRidingFalse = false,
+                metaLate = false;
+        byte rotY = 0, rotX = 0, headRot = 0;
+        Vec3 velDeltaLocal = null;
+        int tDelay = 0;
+        Vec3 pos = ent.trackingPosition();               // bc 274-281 (the Vec3 alloc — worker-side now)
+        // bc 19-23: updateDataBeforeSync (the LivingEntity override runs
+        // updateDirtyEffects — the per-entity mutation, the disjoint
+        // license verbatim)
+        ent.updateDataBeforeSync();
+        // bc 26-104: the passengers block
+        if (paxChanged) {
+            pktPax = new net.minecraft.network.protocol.game.ClientboundSetPassengersPacket(ent);
+            op |= SL_P_PAX;
+            paxStamp = true;
+        }
+        // bc 107-270: trackedPlayers non-empty → sendDirtyEntityData (the
+        // EARLY meta group — the pack clears the dirty bits, the data
+        // packet + the attributes block ride AndSelf at the bc 270 wire
+        // position)
+        if (trackedNonEmpty) {
+            Object[] mg = slMetaGroup(ent, se);
+            pktMeta = mg[0];
+            pktAttr = mg[1];
+            op |= SL_P_META;
+        }
+        // bc 287: interp.updateTracking(pos) — unconditional (the NO_OP
+        // body is empty — the call is exact either way)
+        ((net.minecraft.world.entity.InterpolationTracker) interp)
+                .updateTracking(pos);
+        // bc 292-326: the syncPosition branch — tickCount = nextInterval
+        // WRITES the field before the move gate reads it (bc 344-352 and
+        // bc 713 read the UPDATED value — the tcGate discipline)
+        int tcBase = tc;
+        boolean syncPosWrite = false;
+        if (syncPos) {
+            tcBase = ui.nextInterval(tc);                // bc 302-316
+            syncPosWrite = true;                          // syncPosition=false (bc 319-326)
+        }
+        int tcGate = syncPos ? tcBase : tc;   // the tickCount the gate + resync60 read
+        // bc 327-372: the move gate
+        boolean runMove = forceResync || needsSync || ui.test(tcGate) || isDirty;
+        if (runMove) {
+            // bc 373-428: the rot bytes + rotChanged
+            rotY = net.minecraft.util.Mth.packDegrees(ent.getYRot());
+            rotX = net.minecraft.util.Mth.packDegrees(ent.getXRot());
+            boolean rotChanged = Math.abs(rotY
+                    - U.getByte(se, O_SE_LAST_YROT)) >= 1
+                    || Math.abs(rotX
+                            - U.getByte(se, O_SE_LAST_XROT)) >= 1;
+            // bc 575-601: teleportDelay++ + the path + the interp clear
+            tDelay = U.getInt(se, O_SE_TELEPORT_DELAY) + 1;
+            net.minecraft.world.entity.PositionPath path =
+                    ((net.minecraft.world.entity.InterpolationTracker) interp)
+                            .getPositionPath(pos);
+            ((net.minecraft.world.entity.InterpolationTracker) interp)
+                    .clear();
+            // bc 632-743: the delta math (the arrow branch is bounced)
+            Object codec = U.getObject(se, O_SE_CODEC);
+            Vec3 base = (Vec3) U.getObject(codec, O_CODEC_BASE);
+            double dx = pos.x - base.x;
+            double dy = pos.y - base.y;
+            double dz = pos.z - base.z;
+            boolean moved = (dx * dx + dy * dy + dz * dz)
+                    >= 7.62939453125E-6;
+            boolean resync60 = moved || (tcGate % 60 == 0);
+            // createMovePacket(path, rotY, rotX, resync60, rotChanged) —
+            // bc 0-206 verbatim:
+            boolean wasRidingS = U.getBoolean(se, O_SE_WAS_RIDING);
+            boolean wasOnGroundS = U.getBoolean(se, O_SE_WAS_ON_GROUND);
+            boolean onGround = ent.onGround();
+            net.minecraft.network.protocol.game.MovementPacket<?> mp;
+            if (!forceResync && !ent.getRequiresPrecisePosition()
+                    && tDelay <= 400 && !wasRidingS
+                    && wasOnGroundS == onGround) {
+                if (resync60) {
+                    net.minecraft.network.protocol.game.VecDelta delta =
+                            ((net.minecraft.network.protocol.game.VecDeltaCodec) codec)
+                                    .tryEncode(path);
+                    if (delta == null || slFullPrecisionRequired(ent, pos, delta)) {
+                        mp = net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket.of(ent, path);
+                    } else if (rotChanged) {
+                        mp = new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot(
+                                ent.getId(), delta, rotY, rotX, onGround);
+                    } else {
+                        mp = new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos(
+                                ent.getId(), delta, onGround);
+                    }
+                } else if (rotChanged) {
+                    mp = new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Rot(
+                            ent.getId(), rotY, rotX, onGround);
+                } else {
+                    mp = null;
+                }
+            } else {
+                groundStamp = true;   // wasOnGround = onGround (bc 48-56)
+                tDelayZero = true;    // teleportDelay = 0 (bc 59-61)
+                mp = net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket.of(ent, path);
+            }
+            if (mp != null) {
+                pktMove = mp;
+                op |= SL_P_MOVE;
+                moveStampRot = mp.hasRotation();  // bc 986-1004
+                moveStampBase = mp.hasPosition(); // bc 968-983
+            }
+            // bc 745-947: the velocity-delta block (the PLAIN Motion rides
+            // BEFORE the move packet on the wire — bc 943 < 953)
+            boolean trackDelta = U.getBoolean(se, O_SE_TRACKDELTA);
+            if (needsSync || trackDelta
+                    || (ent instanceof net.minecraft.world.entity.LivingEntity le2
+                            && le2.isFallFlying())) {
+                Vec3 delta = ent.getDeltaMovement();
+                Object lastSentMovement = U.getObject(se, O_SE_LASTMOVEMENT);
+                if (!(lastSentMovement instanceof Vec3 lsm)) {
+                    // the ctor initializes the field (javap: lastSentMovement
+                    // = entity.getDeltaMovement()) — a null here is a foreign
+                    // shape: the honest FATAL (the flight dies loudly, the
+                    // b93 precedent) instead of a silent divergence
+                    throw new IllegalStateException("b123 lane: null lastSentMovement");
+                }
+                double d2 = delta.distanceToSqr(lsm);
+                // the EXACT vanilla condition (bc 811-836): d2 > 1e-7 →
+                // send; d2 <= 0 → skip; (0 < d2 <= 1e-7) && lengthSqr == 0
+                // → send (the decelerated-to-zero cohort — the fall-through
+                // the impossible-looking branch actually reaches)
+                boolean sendVel;
+                if (d2 > 1.0E-7) {
+                    sendVel = true;
+                } else if (d2 <= 0) {
+                    sendVel = false;
+                } else {
+                    sendVel = delta.lengthSqr() == 0;
+                }
+                if (sendVel) {
+                    pktVelDelta = new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(
+                            ent.getId(), delta);
+                    op |= SL_P_VDELTA;
+                    velDeltaStamp = true;
+                    velDeltaLocal = delta;
+                }
+            }
+            // bc 948-1017 + bc 1010: for the TRACKED-EMPTY rows the move
+            // path runs its OWN sendDirtyEntityData (the LATE meta group —
+            // the pack clears the latched dirty bits, the packets ride to
+            // an empty set, the wire position = after the move packet);
+            // the tracked-non-empty rows' move-path call is a provable
+            // no-op (the EARLY pack cleared the bits, the attributes set
+            // was cleared) — skipped.
+            if (!trackedNonEmpty) {
+                Object[] mg = slMetaGroup(ent, se);
+                pktMeta = mg[0];
+                pktAttr = mg[1];
+                op |= SL_P_META_LATE;
+                metaLate = true;
+            }
+            // bc 1014-1018: wasRiding = false
+            wasRidingFalse = true;
+            // bc 1073-1085: the sync-flag clears (the send path only)
+            clearSyncFlags = true;
+        }
+        // bc 1019-1072: the head rotation (BOTH paths)
+        headRot = net.minecraft.util.Mth.packDegrees(ent.getYHeadRot());
+        if (Math.abs(headRot - U.getByte(se, O_SE_LAST_HEADROT)) >= 1) {
+            pktHead = new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(ent, headRot);
+            op |= SL_P_HEAD;
+        }
+        // bc 1096-1225: the velocity block (the ServerPlayer event path is
+        // bounced; the remaining shape = the flag clear + the AndSelf Motion)
+        if (syncVelRead(ent)) {
+            velClear = true;
+            pktVelSync = new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(ent);
+            op |= SL_P_VSYNC;
+        }
+        // ===== the COMMIT — the worker-side stamps (the per-entity
+        // disjoint writes, the vanilla order folded into single stores)
+        // and the lane row last =====
+        if (paxStamp) {
+            U.putObject(se, O_SE_LASTPASSENGERS, pax);   // bc 102-104
+        }
+        if (syncPosWrite) {
+            U.putByte(ent, O_ENT_SYNC_POS, (byte) 0);    // bc 319-326
+        }
+        if (runMove) {
+            if (groundStamp) {
+                U.putBoolean(se, O_SE_WAS_ON_GROUND, ent.onGround());
+            }
+            // bc 576-582 (the unconditional increment) + bc 59-61 (the
+            // sync-branch overwrite) — the write carries the incremented
+            // value unless the sync branch zeroed it
+            U.putInt(se, O_SE_TELEPORT_DELAY, tDelayZero ? 0 : tDelay);
+            if (moveStampBase) {
+                ((net.minecraft.network.protocol.game.VecDeltaCodec)
+                        U.getObject(se, O_SE_CODEC)).setBase(pos);
+            }
+            if (moveStampRot) {
+                U.putByte(se, O_SE_LAST_YROT, rotY);
+                U.putByte(se, O_SE_LAST_XROT, rotX);
+            }
+            if (velDeltaStamp) {
+                U.putObject(se, O_SE_LASTMOVEMENT, velDeltaLocal); // bc 837-840
+            }
+            if (wasRidingFalse) {
+                U.putBoolean(se, O_SE_WAS_RIDING, false); // bc 1014-1016
+            }
+            if (clearSyncFlags) {
+                ent.needsSync = false;                    // bc 1073-1080
+                U.putBoolean(se, O_SE_RESYNC, false);     // bc 1081-1085
+            }
+        }
+        if ((op & SL_P_HEAD) != 0) {
+            U.putByte(se, O_SE_LAST_HEADROT, headRot);   // bc 1067-1070
+        }
+        if (velClear) {
+            syncVelClear(ent);                            // bc 1198-1206 (the L182 pair)
+        }
+        // bc 1086: the ONE tickCount write (the syncPosition branch's
+        // nextInterval + the unconditional ++ fold — the same final value
+        // vanilla reaches through two writes)
+        U.putInt(se, O_SE_TICKCOUNT, tcBase + 1);
+        // the lane row LAST (the transaction commit)
+        Object[] pk = SL_PK[w];
+        int b = i * 7;
+        pk[b] = pktPax;
+        pk[b + 1] = pktMeta;
+        pk[b + 2] = pktAttr;
+        pk[b + 3] = pktVelDelta;
+        pk[b + 4] = pktMove;
+        pk[b + 5] = pktHead;
+        pk[b + 6] = pktVelSync;
+        SL_OP[w][i] = op;
+        SL_HAS[w][i] = 1;
+        SL_TR_L[w]++;
+    }
+
+    /** b123: the sendDirtyEntityData transcription (javap 26.3 bc 0-152):
+     *  packDirty (the dirty-clear mutation) → the data packet (AndSelf)
+     *  + the trackedDataValues write + the LivingEntity attributes block
+     *  (the packet + the UNCONDITIONAL toSync.clear()). Returns
+     *  {dataPacket-or-null, attributesPacket-or-null}. */
+    private static Object[] slMetaGroup(Entity ent,
+            net.minecraft.server.level.ServerEntity se) {
+        Object[] out = new Object[2];
+        net.minecraft.network.syncher.SynchedEntityData ed =
+                ent.getEntityData();
+        java.util.List<?> packed = ed.packDirty();
+        if (packed != null) {
+            U.putObject(se, O_SE_TRACKED_DATA_VALUES,
+                    ed.getNonDefaultValues());
+            out[0] = new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(
+                    ent.getId(), (java.util.List) packed);
+        }
+        if (ent instanceof net.minecraft.world.entity.LivingEntity le) {
+            java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance>
+                    toSync = le.getAttributes().getAttributesToSync();
+            if (!toSync.isEmpty()) {
+                out[1] = new net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket(
+                        ent.getId(), toSync);
+            }
+            toSync.clear(); // bc 145-148 — the UNCONDITIONAL clear
+        }
+        return out;
+    }
+
+    /** b123: the isFullPrecisionEncodingRequired replica (javap 26.3 —
+     *  the private method transcribed verbatim INCLUDING the vanilla's
+     *  swapped-axis quirk in the horizontalCollision branch: hasDeltaX
+     *  pairs with loss(pos.z), hasDeltaZ pairs with loss(pos.x)). */
+    private static boolean slFullPrecisionRequired(Entity ent, Vec3 pos,
+            net.minecraft.network.protocol.game.VecDelta d) {
+        if (ent instanceof net.minecraft.world.entity.item.ItemEntity) {
+            if (ent.verticalCollision) {
+                if (d.hasDeltaX()
+                        && net.minecraft.network.protocol.game.VecDeltaCodec.encodingPrecisionLoss(pos.x) != 0) {
+                    return true;
+                }
+                if (d.hasDeltaZ()
+                        && net.minecraft.network.protocol.game.VecDeltaCodec.encodingPrecisionLoss(pos.z) != 0) {
+                    return true;
+                }
+            }
+            if (ent.horizontalCollision) {
+                if (d.hasDeltaX()
+                        && net.minecraft.network.protocol.game.VecDeltaCodec.encodingPrecisionLoss(pos.z) != 0) {
+                    return true;
+                }
+                if (d.hasDeltaZ()
+                        && net.minecraft.network.protocol.game.VecDeltaCodec.encodingPrecisionLoss(pos.x) != 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** b123: the phase-B consume (the tick thread, the drain's sendNow
+     *  site): the pre-built packets through the se's OWN synchronizer —
+     *  the exact vanilla send calls in the exact bc order. The HAS byte
+     *  clears (the single-consumer self-cleaning). */
+    private static void slEmit(int w, int i, Object seSend) {
+        int op = SL_OP[w][i];
+        Object[] pk = SL_PK[w];
+        int b = i * 7;
+        if (op != 0) {
+            Object syn = U.getObject(seSend, O_SE_SYNCH);
+            if (syn instanceof net.minecraft.server.level.ServerEntity.Synchronizer sync) {
+                if ((op & SL_P_PAX) != 0) {
+                    sync.sendToTrackingPlayers(
+                            (net.minecraft.network.protocol.Packet) pk[b]);
+                }
+                if ((op & SL_P_META) != 0) {
+                    if (pk[b + 1] != null) {
+                        sync.sendToTrackingPlayersAndSelf(
+                                (net.minecraft.network.protocol.Packet) pk[b + 1]);
+                    }
+                    if (pk[b + 2] != null) {
+                        sync.sendToTrackingPlayersAndSelf(
+                                (net.minecraft.network.protocol.Packet) pk[b + 2]);
+                    }
+                }
+                if ((op & SL_P_VDELTA) != 0) {
+                    sync.sendToTrackingPlayers(
+                            (net.minecraft.network.protocol.Packet) pk[b + 3]);
+                }
+                if ((op & SL_P_MOVE) != 0) {
+                    sync.sendToTrackingPlayers(
+                            (net.minecraft.network.protocol.Packet) pk[b + 4]);
+                }
+                if ((op & SL_P_META_LATE) != 0) {
+                    if (pk[b + 1] != null) {
+                        sync.sendToTrackingPlayersAndSelf(
+                                (net.minecraft.network.protocol.Packet) pk[b + 1]);
+                    }
+                    if (pk[b + 2] != null) {
+                        sync.sendToTrackingPlayersAndSelf(
+                                (net.minecraft.network.protocol.Packet) pk[b + 2]);
+                    }
+                }
+                if ((op & SL_P_HEAD) != 0) {
+                    sync.sendToTrackingPlayers(
+                            (net.minecraft.network.protocol.Packet) pk[b + 5]);
+                }
+                if ((op & SL_P_VSYNC) != 0) {
+                    sync.sendToTrackingPlayersAndSelf(
+                            (net.minecraft.network.protocol.Packet) pk[b + 6]);
+                }
+                slSent += 1;
+            }
+        }
+        SL_HAS[w][i] = 0;
+    }
+
     private static void rvDrainApply() {
         if (rvEnqCount == 0) return;
         int n = RV_N;
@@ -24548,7 +25314,28 @@ public final class CeHooks {
                         Object seSend = (seSrv != null
                                 ? seSrv : tsCapture(te,
                                         VH_TE_SERVERENT.getObj(te), sid));
-                        if (SFORK_ON && RV_W != null && sfN < SF_CAP) {
+                        // b123: THE SEND LANE CONSUME — the transcribed rows
+                        // send their pre-built packets through the se's OWN
+                        // synchronizer (the exact vanilla send surface — the
+                        // seenBy iteration + the conn.send MPSC enqueue ride
+                        // INSIDE the synchronizer impl, the same calls the
+                        // vanilla body makes, on the same thread vanilla
+                        // uses); the mutations (the stamps, the dirty pack,
+                        // the tickCount advance) rode the WORKER under the
+                        // per-entity disjoint license (the b103 γ shape —
+                        // the b119 ledger's write analysis minus the fork
+                        // envelope: NO second join, NO scatter). The exit-
+                        // shape rows (op 0) consume with ZERO sends — the
+                        // exact L14 observables already ran worker-side.
+                        // The consume clears the HAS byte (the single-
+                        // consumer self-cleaning). The bounce/bail rows
+                        // (HAS 0) ride the exact pre-b123 vanilla call
+                        // below — the rare cohorts keep their full surface.
+                        if (SLANE_ON && SL_HAS != null
+                                && SL_HAS[w][i] != 0) {
+                            slEmit(w, i, seSend);
+                            slConsum++;
+                        } else if (SFORK_ON && RV_W != null && sfN < SF_CAP) {
                             SF_SE[sfN] = seSend;
                             SF_TE[sfN] = te;
                             SF_SID[sfN] = sid;
@@ -24598,6 +25385,12 @@ public final class CeHooks {
             ttlFuse += RV_FUSE_L[w]; RV_FUSE_L[w] = 0;
             ttlExit += RV_EXIT_L[w]; RV_EXIT_L[w] = 0;
             ttlFill += RV_FILL_L[w]; RV_FILL_L[w] = 0;
+            // b123: the lane accumulators merge (the b92 shim discipline —
+            // the workers never touch the shared totals).
+            if (SL_TR_L != null) {
+                slTrans += SL_TR_L[w]; SL_TR_L[w] = 0;
+                slBail += SL_BAIL_L[w]; SL_BAIL_L[w] = 0;
+            }
             RV_CNT[w] = 0;
         }
         // b119: THE SEND FORK FIRE — all the queued send tails burst to the
