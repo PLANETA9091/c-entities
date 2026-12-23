@@ -173,11 +173,12 @@ on:
         shape (the weave does not land; the gate returns false forever).
         Belt sbb=skip/copy + ok/off — armed asserts skip>0 (the movers cohort
         ~7k/tick is census-proven on the goal scale); the opt-out asserts
-        sbb=0/0. false = CE_SBB unset/0 = the exact pre-b125 shape. Default
-        false — the shipped jar default is the exact pre-b125 shape until
-        the verdict (the b91/b107 consultable opt-in precedent)"
+        sbb=0/0. false = CE_SBB=0 = the exact pre-b125 shape (the bisect
+        knob). Default true — the shipped jar default is ARMED (the b112/
+        b114/b123 precedent: the gate PASS + the belt machine + the parity
+        green on the first verdict; the consult 51453097440 read)"
         required: false
-        default: 'false'
+        default: 'true'
       scanset:
         description: "true = the b125 T4 ALLOC RANK-4 SCANSET (the
         forEachBlockIntersectedBetween scan-set pool) arms on BOTH legs:
@@ -199,16 +200,15 @@ on:
         + the ss twarn witness (the census pins the Server thread). The
         offline weave verification: WEAVE-VERIFY-B125 (defineClass + the
         full JVM verifier on the real 26.3 bytes) + ScanSetSim (the
-        clear/add-as-contains semantics). Kill switch CE_SCANSET unset/0 =
-        the exact pre-b125 shape (the weave does not land; the bridge
-        returns a fresh set forever). Belt ss=clears/twarn + ok/off — armed
-        asserts clears>0 (the scan cohort ~600/tick is census-proven); the
-        opt-out asserts ss=0/0. false = CE_SCANSET unset/0 = the exact
-        pre-b125 shape. Default false — the shipped jar default is the
-        exact pre-b125 shape until the verdict (the b91/b107 consultable
-        opt-in precedent)"
+        clear/add-as-contains semantics). Kill switch CE_SCANSET=0 = the
+        exact pre-b125 shape (the bisect knob). Belt ss=clears/twarn + ok/
+        off — armed asserts clears>0 (the scan cohort ~600/tick is
+        census-proven); the opt-out asserts ss=0/0. Default true — the
+        shipped jar default is ARMED (the b112/b114/b123 precedent: the
+        gate PASS + the belt machine + the parity green on the first
+        verdict; the consult 51453097440 read)"
         required: false
-        default: 'false'
+        default: 'true'
       tlanes:
         description: "true = the b108 TRACKER COMMIT ROUTE LANES arm on BOTH legs: CE_TLANE=1 via the EXTRA_ENV slot (doc 68 §1a phase-2 — the R6-native mutation path's first form; the fresh census rank 1, addendum 147: the tracker-commit family ~9.2% = the main serial block of the tick thread, the third census in a row). THE ROUTE PRECOMPUTE: the b92 ring's phase-A worker, per APPLY row, transcribes the moonrise$tick DECISION SURFACE READ-ONLY (doc 34 javap: the clearPlayers route lastChunkUpdate=-1/lastTrackedChunk=null + the seenBy-empty bc 12-24 early-out; the updatePlayer loop = the b78 tskRangeVerdict tail called VERBATIM per player; the removal pass = the cond + the zero-stale identity scan; the send gate = !hasPlayers() && !entity-ticking) and stamps a per-row ROUTE byte: route 0 = the whole vanilla pair reduces to the 2 stamp writes (the workers WRITE them — te-disjoint, the b103 γ license; the tick thread pays ZERO); route 2 = only sendChanges + the L70 recapture (the moonrise$tick frame, the trackerTickNoOp gate, the players read, the updatePlayer loop frames and the removal-pass copy DIE); route 1 = the exact pre-b108 woven pair (any real work: the probe chain, the stale removePlayer — the b81c storm class stays verbatim on the tick thread). THE EXACTNESS LEDGER: every skipped surface is a PROVEN no-op on the pass snapshot (the b78 license + the doc 34 javap + the L59a per-worker players memo, fresh per pass), the worker writes are te-local disjoint, the AsyncCatcher-guarded surfaces NEVER leave the tick thread, the consume order = the ring order (unchanged). Belt tc=fast/tick/send/err + ok/hfail/arm/BAD — the 1:1 invariant fast+tick+send == rvApplied is the FATAL class. false = CE_TLANE=0 = the exact pre-b108 drain (the woven pair per APPLY row, the route never consulted). Default false — the shipped jar default stays OFF until the verdict (the b91/b95/b96/b103/b105/b107 consultable opt-in precedent)"
         required: false
@@ -300,8 +300,8 @@ jobs:
           CE_NIAPLY_INPUT: ${{ github.event.inputs.niapply || 'true' }}
           # b125: the insideFast slot is RECYCLED into sbb (the twelfth
           # b110-fix use) — CE_INSIDE is PINNED 0 in EXTRA_ENV.
-          CE_SBB_INPUT: ${{ github.event.inputs.sbb || 'false' }}
-          CE_SCANSET_INPUT: ${{ github.event.inputs.scanset || 'false' }}
+          CE_SBB_INPUT: ${{ github.event.inputs.sbb || 'true' }}
+          CE_SCANSET_INPUT: ${{ github.event.inputs.scanset || 'true' }}
           CE_TLANES_INPUT: ${{ github.event.inputs.tlanes || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
           GCTAIL_INPUT: ${{ github.event.inputs.gcTail || 'false' }}
@@ -574,8 +574,8 @@ jobs:
             # BOTH legs. The b107 insideFast slot is RECYCLED into sbb (the
             # twelfth b110-fix use) — CE_INSIDE is PINNED 0 in EXTRA_ENV
             # (the b113-vcf precedent; inb= prints passively).
-            if [ "${CE_SBB_INPUT:-false}" = "false" ]; then SBBENV="CE_SBB=0"; else SBBENV="CE_SBB=1"; fi
-            if [ "${CE_SCANSET_INPUT:-false}" = "false" ]; then SCEENV="CE_SCANSET=0"; else SCEENV="CE_SCANSET=1"; fi
+            if [ "${CE_SBB_INPUT:-true}" = "false" ]; then SBBENV="CE_SBB=0"; else SBBENV="CE_SBB=1"; fi
+            if [ "${CE_SCANSET_INPUT:-true}" = "false" ]; then SCEENV="CE_SCANSET=0"; else SCEENV="CE_SCANSET=1"; fi
             # b108 — the TRACKER COMMIT ROUTE LANES ride the SAME EXTRA_ENV
             # slot pattern (the b107 precedent): the input pins BOTH
             # directions on BOTH legs. The route precompute rides the b92
@@ -735,7 +735,7 @@ jobs:
                   # read (a nonfatal witness names the thread split). The
                   # opt-out asserts the clean 0/0 + off (the counters never
                   # move without the arm — CE_SBB/CE_SCANSET=0).
-                  if [ "${CE_SBB_INPUT:-false}" != "false" ]; then
+                  if [ "${CE_SBB_INPUT:-true}" != "false" ]; then
                     SBBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sbb=[0-9]+/[0-9]+/(ok|off)" || true)
                     case "$SBBSNAP" in
                       " sbb=0/"*"off") echo "FATAL: sbb= armed but zero/off — the weave did not land (r$r $SC snap=$SBBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
@@ -746,7 +746,7 @@ jobs:
                     SBBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sbb=[0-9]+/[0-9]+/(ok|off)" || true)
                     [ "$SBBSNAP" = " sbb=0/0/off" ] || { echo "FATAL: sbb= counters dirty with the arm off (r$r $SC snap=$SBBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
-                  if [ "${CE_SCANSET_INPUT:-false}" != "false" ]; then
+                  if [ "${CE_SCANSET_INPUT:-true}" != "false" ]; then
                     SCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " ss=[0-9]+/[0-9]+/(ok|off)" || true)
                     case "$SCSNAP" in
                       " ss=0/"*"off") echo "FATAL: ss= armed but zero/off — the weave did not land (r$r $SC snap=$SCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;

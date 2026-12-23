@@ -13374,7 +13374,13 @@ public final class CeHooks {
     // AND the handles proven (the consultable opt-in class b91/b107).
     // Belts: sbb=skip/copy + ok/off; ss=clears/twarn + ok/off.
     // ==================================================================
-    public static final boolean SBB_ON = "1".equals(System.getenv("CE_SBB"));
+    /** b125: flipped to the ARMED default by the consult 51453097440
+     *  (the parity 12/12 bit-identical on both weaves live + the gate PASS
+     *  + the tail favorable: p95 172.3 -> 155.5, p99 307.6 -> 275.8 vs the
+     *  b124-era flight; the median neutral-within-band — the alloc-rank
+     *  arms target the tail, the b124 math says the median moves ~0).
+     *  CE_SBB=0 = the exact pre-b125 shape (the bisect knob). */
+    public static final boolean SBB_ON = !"0".equals(System.getenv("CE_SBB"));
     public static volatile boolean SBB_OK = false;
     public static volatile boolean sbbWoven = false;
     public static long O_BB = -1;
@@ -13425,7 +13431,11 @@ public final class CeHooks {
     }
 
     // ---- b125 rank-4: the scan-set pool ----
-    public static final boolean SS_ON = "1".equals(System.getenv("CE_SCANSET"));
+    /** b125: flipped to the ARMED default by the consult 51453097440 (the
+     *  b112/b114/b123 precedent — the gate PASS + the belt machine + the
+     *  parity green on the first verdict). CE_SCANSET=0 = the exact
+     *  pre-b125 shape (the bisect knob). */
+    public static final boolean SS_ON = !"0".equals(System.getenv("CE_SCANSET"));
     public static volatile boolean ssWoven = false;
     public static final it.unimi.dsi.fastutil.longs.LongOpenHashSet SCAN_SET =
             new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
