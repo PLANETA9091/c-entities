@@ -945,3 +945,66 @@ identity-гейт честен, parity green), ЧТЕНИЕ ШУМОВОЕ, ОС
 вербатим: штамп строго-лучше механики — слот-сравнение не может быть медленнее RefField-хопа;
 ре-прайс кандидат тихого дня, класс b112/b115). Shipped default = CE_TESEC=0 (точная pre-b120
 форма — VH-хоп на каждой ring-строке).**
+
+### (7) ОЧЕРЕДЬ-166 (по свежим числам)
+
+1. **Движок selfs** (~38.7% окна эры: newTrackerTick$ self 10.40 + trackerDispatch self 10.18 +
+   rvDrainApply self 7.91 + itemTickFlush self 5.18 + tickListForEach self 5.01) — тела
+   per-row цепей; формы = счётчик-driven диеты (суб-разложение: JFR-инлайн непрозрачен,
+   декомпозиция по поясам/аллокациям).
+2. **activation-семья (7.54%)** — ЗАКРЫТА ПЯТЫМ ПОЛЁТОМ (b95 +13.4 / b99 +13.4 / b104 шум /
+   b105 +8.5..+15.0 — ранк не существует на этом ворклоаде при живой ванильной
+   дестабилизации роутера; b104-фикс живёт как код).
+3. **b115 NM_ALIVE re-price** — CONSULTABLE (§1k(8) ниже; shipped default OFF).
+4. **probeBox-семья (2.79% — boundary-пробы nativeMobBoundary)** — setPos-каскад (3.36% окна)
+   = ТРЕБУЕМАЯ поддержка индекса (зеркало позиции не выигрывает: 1:1 mover↔probe, апдейт
+   на пробе = +3 чтения против −3 на строке).
+5. **хвост T1-T4** (p95 153 → ≤50; класс спайков = join-семья + сейв-бёрсты).
+Планка: untaxed p50 86.97 → 50 (20 TPS). Микро-ранги ниже разрешения инструмента закрыты
+цензом; остаток планки живёт за движком selfs и хвостом.
+
+### (8) b121 СЕССИЯ: ЭРА-ЦЕНЗ (jfr=true) + RE-ПРАЙСЫ CONSULTABLE-РАНГОВ — Unsafe-семья СЖАЛАСЬ 18.35→5.28% (зеркала доказаны окном), ДИЕТА ХВОСТА ГВАРДИИ ЗАКРЫТА ПО ЦЕНЗУ (ниже разрешения), b115 ОСТАЁТСЯ CONSULTABLE (амортизация 454:1) (2026-12-23, дерево 7d8ce72e)
+
+**Ценз-полёты**: (a) run 51290454087 (#262, дефолтные инпуты + jfr) — НОГИ ГОТОВЫ, судья FATAL
+qm=0/0/1 (класс 51110312294: дефолтный набор без tbBatch — НЕ кампания; сэмплы валидны как
+UN-ARMED-окно: Unsafe-семья 18.35% окна, гвардия getDouble 6.26% — SM-зеркало мертво без
+батча); (b) run 51299560033 (#263, стек с TLANE=0) — судья FATAL честно "tc counters dirty
+with the route lanes off" (tcTick 24M при route-1 форме — пассивный токен требует эра-стек);
+**КАНОНИЧЕСКИЙ ЭРА-СТЕК ЦЕНЗА = env b120-консульта verbatim** (51142300115): CE_SP_FAST=1
+CE_QSWEEP=1 CE_WLIST=1 CE_TBATCH=1 CE_QMAP=1 CE_STAND_EPOCH=1 CE_SP_MEMO=1 CE_STAND_REG=1
+CE_SMIRROR=1 CE_R6CORE=1 CE_WFORK=1 CE_WLANE=1 CE_RFREEZE=1 CE_SEMIRR=1 CE_TESEC=1 CE_TLANE=1
+CE_NM_ALIVE=0 (+ дефолты); (c) run 51304027480 (#264, эра-стек + jfr=true): **ГЕЙТ PASS
+942.57/129.07/0.137** — честное окно эры (5307 сэмплов Server-thread).
+
+**ЧТЕНИЕ ОКНА ЭРЫ** (против #262 UN-ARMED): Unsafe-семья **18.35% → 5.28%** — гвардия
+updatePlayer getDouble 6.26% → **0.11%** (SM-зеркало b91 несёт), getObject 10.21% → 2.77%
+(b118/b120 зеркала несут), getBoolean 1.36% → 1.39% (b115-поверхность — консультируемый ранг).
+**Зеркала/сервы кампании доказаны окном: UN-ARMED мир платит +13% окна Unsafe-хопов.**
+Движок selfs = 38.7% (перечень в ОЧЕРЕДЬ-166); activation 7.54% = закрытый ранк; itemFlush
+probeBox 2.79% (boundary-пробы); sendChanges 5.50%.
+
+**JAVAP-ПИНЫ сессии** (paper 26.3 локально, scripts/b121_flags_pin2.sh):
+- TrackedEntity.updatePlayer bc 0-401 пинуто целиком: гвард-скрипAsyncCatcher → range-математика
+  (getPlayerViewDistance + getEffectiveRange min) → trackingRangeY-конфиг-цепь (per-row!) →
+  broadcastToPlayer → chunkPosition()×2 (две аллокации на строку) → isChunkTracked →
+  canSee (bukkit-цепь) → seenBy.add (add-false → return = pure no-op). Расширение скипа
+  (in-range && seen) ТРЕБУЕТ доказательства canSee/isChunkTracked/broadcastToPlayer = цепь
+  = цена тела — форма мертва (зеркало платит то же).
+- ServerPlayer.connection: ЕДИНСТВЕННЫЙ писатель = ServerCommonPacketListenerImpl ctor (0
+  putfield в ServerPlayer/SGPLI/PlayerList) — identity-кэш точен за сессию.
+- requestedViewDistance = ctor + updateOptionsNoEvents — НО getSendViewDistance =
+  RegionizedPlayerChunkLoader.getAPISendViewDistance = **PlayerChunkLoaderData.lastSendDistance**
+  (динамическое поле лоадера, второй писатель update() — per-tick путь) — vd-кэш МЁРТВ
+  (стухлость без честного стука; стук на update() = per-tick = амортизации нет).
+- Диета хвоста гвардии (conn 0.18 + seen 0.28 ≈ 0.46 мс) < шум инструмента ±4-6 —
+  **ЗАКРЫТО ПО ЦЕНЗУ БЕЗ ПОЛЁТА** (прецедент serve-россыпи, addendum 129); правки откачены
+  (рабочее дерево чисто, скрипты-инструменты оставлены).
+
+**ПОЛЁТ b115 re-price** (run 51310284601, #265, эра-стек + nmAlive=true, jfr=false):
+ГЕЙТ PASS **844.93/130.07/0.154**; пояс **nma=9,002,550/19,803/0/ok** — 15.3k hits/тик против
+33.7 fills/тик = **амортизация 454:1** (механизм поясом доказан повторно); knocks=0 (стуки
+сходятся: die-когорта на бенче пуста); sem=/tse=/tc= несут эра-стек. Парное чтение: пропорция
+b120-консульта (118.22@784.68) на режиме ног 844.93 = 127.3 → читаем 130.07 = **+2.7 ± шум
+(±4-6)** — шумовой класс. **ВЕРДИКТ: b115 ОСТАЁТСЯ CONSULTABLE (прецедент b115 вербатим:
+механизм поясом 454:1, чтение шумовое, shipped default = CE_NM_ALIVE=0 = точные чтения;
+ре-прайс тихого дня — кандидат, класс b112/b115/b120).**
