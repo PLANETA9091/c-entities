@@ -67,10 +67,6 @@ on:
         description: "true = the b89 quiet-map ships its default armed shape on BOTH legs: CE_QMAP=1 via the EXTRA_ENV slot (the native batch's live/sit block summaries drive the walk-source switch — the Java pass skips the blocks whose every populated slot the batch paid — plus the sit-gate on the flat shape loads; the summary live word is the EXACT complement of the batch flag, over-marking safe, the b89 twin fuzz pins it); false = CE_QMAP=0 = the exact pre-b89 shape (the ARENA_NZ walk, the flat loads ungated, qm=0/0/0). Default true — the shipped jar default is armed"
         required: false
         default: 'true'
-      sepoch:
-        description: "true = the b84 stand-mirror write-epoch memo ships its default armed shape on BOTH legs: CE_STAND_EPOCH=1 via the EXTRA_ENV slot (the woven DataItem.setValue prefix probe bumps ONE global epoch when the written accessor is one of the three boot-pinned stand accessors — DATA_CLIENT_FLAGS/DATA_NO_GRAVITY/DATA_HEALTH_ID — and the L176 stand row with a current epoch stamp rides the packed verdicts instead of the seven Unsafe loads + the unpack chains; javap 26.3: every value write funnels through DataItem.setValue, the boxed Byte/Boolean/Float are immutable so a value change implies a new ref); false = CE_STAND_EPOCH=0 = the exact pre-b84 shape (se=0/0/0). Default true — the shipped jar default is armed"
-        required: false
-        default: 'true'
       spmemo:
         description: "true = the b85 syncPosition pass-memo ships its default armed shape on BOTH legs: CE_SP_MEMO=1 via the EXTRA_ENV slot (the woven Entity.restituteMovementAfterCollisions prefix probe bumps ONE global epoch per call — the javap census: the ONLY true-writer of Entity.syncPosition, bc 270-272 iconst_1; the tracker's sendChanges and the SteppedInterpolationTracker clears ride iconst_0 and cannot break a false verdict — and the SIT branch's per-slot stamp SP_STAMP[m]==SP_KNOCK_EPOCH proves the flag still false, the U.getByte leaves the per-tick path, 69% of the ttlCachedPath site); false = CE_SP_MEMO=0 = the exact pre-b85 shape (sp=0/0/0/1). Default true — the shipped jar default is armed"
         required: false
@@ -142,8 +138,75 @@ on:
         description: "true = the b114 ITEMFLUSH NATIVE APPLIER arms on BOTH legs: CE_NIAPLY=1 via the EXTRA_ENV slot (doc 70 \u00a73 - the fresh census \u00a71e rank: itemFlush 19.52% of the window, bucket self 33.6% + getBoolean 12.5% + putObject/putInt = 5-8 ms untaxed ceiling). THE LOOP-B STATIC ARMS LEAVE THE TICK THREAD INSIDE THE TICK CALL: the Rust side walks the compact list on the rayon pool (the b32 quiet-sweep worker pattern - per-worker attached env, disjoint rows, the join completes BEFORE the flush's loop B merge scans) and writes through JNI - the delta write (fresh Vec3 NewObject on the worker TLAB - the alloc-diet rank (a) leaves the server thread with the arm; the non-finite rows replicate the vanilla skip; the DELTA_SAME rows count dsame; the REST_GEN rows route to the work list - the setDeltaMovement fallback keeps its probe/rest semantics), the AP-FD mirror arm (the B31 bit-26 fd-same skip, the NaN first-apply field read, the store + the stamp), the AP-GROUND mirror arm (the byte mirror, the first-apply read, the net stamp = want?2:1), the HAS_IMPULSE needsSync store. THE ORDER-SENSITIVE CLASS STAYS SERIAL (the b103 license + the pd field-read-order analysis): the counters block (the merge predicate and the despawn check read OTHER rows' age), the verdict tables + the quiet stamps, PICKUPDELAY/PD_DIRTY (the merge absorb's pickupDelay = Math.max(this, other) + isMergableFast read the candidate's LIVE pd field - vanilla's mid-loop view serves pd_pre for the not-yet-visited rows; an upfront native pd write would serve pd_post and shift the survivor's max by one decay step), setPos/MOVED (probeBox + the positional drain), the MERGE scan (flushUpTo + the JNI index + the live stacks), the inactive arm, the DESPAWN/VOID/LAND events, the i0-c tracker-quiet expansion. The applier emits TWO compact-ordered lists (NIA_WORK): the WORK rows (the serial arms walk them) + the I0C rows (the tight tracker-quiet walk). The seen==cn invariant is the FATAL class; rc=-2 = the graceful degrade (the exact pre-b114 serial arms) with the belt err witness. The JNI-WIRE GUARD grew the descriptor row in the same commit (the b87 wire-gap lesson). Belt nia=work/i0c/delta/fd/gd/rest + ok/arm/off/BAD; the opt-out (niapply=false) asserts nia=0/0/0/0/0/0/off - the counters never move without the arm. false = CE_NIAPLY=0 = the exact pre-b114 shape. THE B114 VERDICT: KEPT - the gate PASS era-best ratio 0.120 (882.37/106.04), ON p50 93.34 = the era-best median, the belt machine proven (nia=4.35M/18.79M/23.15M/0.95M/0.14M/0/ok, ds=0/23.15M the census merged 1:1 with the native share), the parity 12/12 GREEN armed (50881701039) - the shipped jar default is ARMED (the b112 precedent: the gate PASS + the belt + the parity on the first verdict); false = the consultable off"
         required: false
         default: 'true'
-      insideFast:
-        description: "true = the b107 INSIDE-BLOCKS AIR SERVE arms on BOTH legs: CE_INSIDE=1 via the EXTRA_ENV slot (the census rank 1 after the b105 closure — the f148 window family flushStep 2.58 + applyEffectsFromBlocks 0.79 + checkInsideBlocks 0.71 + PalettedContainer.get 1.09 + hasFluid 0.72 + getSectionIndex 0.5 = the per-entity per-tick inside-blocks protocol). THE JAVAP 26.3 FACTS: the PRIVATE applyEffectsFromBlocks(List<Movement>) body = the isAffectedByBlocks gate -> (onGround: getOnPosLegacy + getBlockState + Block.stepOn) -> the fire/freezing flag reads -> checkInsideBlocks(List, collector) -> StepBasedCollector.applyAndClear -> isInRain (the b79 serve cuts it) -> the extinguished-sound protocol -> the fire-gained compare -> setRemainingFireTicks(-fireImmuneTicks); the callers ItemEntity.tick x2 + LivingEntity.baseTick ALL route the (List) variant (the no-arg body SYNTHESIZES Movement(oldPosition(), position()) — the list is NEVER empty on the real protocol). THE STATIC COHORT (the resting arena items): the synthesized Movement is ZERO-VECTOR (from == to by value -> the DIRECT from/to path), the scanned cell set = makeBoundingBox(position).deflate(1e-5) (the javap bc 0-8 of the 5-arg body), every cell AIR, and the step-on block's runtime class does NOT override stepOn (the virtual call dispatches to the javap-pinned EMPTY Block.stepOn — the ClassValue per-class proof: grass/stone/dirt/sand floors serve, magma/soul-sand route vanilla) — the whole MIDDLE of the body = a provable no-op, only the TAIL runs (verbatim bc 42-158). THE SERVE (the b79 ReplaceBody class): the per-slot verdict cache (the arena full-id resolve) + the posRef pin (the b83 license: setPosRaw REPLACES the Vec3 object — ref equality => position equality, the pin IS the invalidation, re-read fresh per call) + the zero-vector shape re-proven per call by REF and VALUE reads only (size==1 && to()==pin-ref && from x/y/z == the pin values — the from ref is a FRESH alloc per call: oldPosition() allocates). THE FILL: the byte-exact vanilla port runs the full path anyway — after the tail the probe re-reads fresh and stamps 1 (served) or 2 (permanent vanilla — not-AIR cells / the step-on class miss). THE JUDGE 1/4096 (the b75/b79 class): a verdict-1 serve re-runs the fresh probe FIRST — any miss runs the EXACT vanilla port for THIS call (state-safe: the judge itself computed the real answer) and latches insideLatchBad (the belt FATAL witness, the exact vanilla forever); the <=4096-call stale window = the design-accepted block-edit-under-static-entity class (absent in bench/parity). THE MOVERS route the exact vanilla port every call (vanilla + the bridge dispatch). The handles (checkInsideBlocks private / playEntityOnFireExtinguishedSound protected / makeBoundingBox(Vec3) protected / Movement to/from) resolve once via privateLookupIn (the MH_TARGET_CONDS precedent) — a resolve failure = the honest FATAL at the first bridge call. false = CE_INSIDE=0 = the exact pre-b107 shape (the weave never applies, the vanilla body intact, inb=0/0/0/0/0/0/0/off). Default false — the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103/b105 consultable opt-in precedent)"
+      sbb:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (twelfth use): the 25-input hard
+        # limit — this slot carried the b107 insideFast A/B (the verdict:
+        # REJECTED BY THE NUMBERS — INERT-BY-CONTENT on mixed-200k: the
+        # static cohort NEVER calls the inside protocol — the natively-served
+        # batch items don't tick, the movers change position every tick so
+        # NEITHER ref NOR value pins can hold; CE_INSIDE is PINNED 0 in the
+        # EXTRA_ENV now — the inb= token still prints passively, the arm
+        # stays consultable in code via a manual env — the b113-vcf
+        # precedent). It now carries the b125 SBB rung.
+        description: "true = the b125 T4 ALLOC RANK-2 SBB (setBoundingBox
+        clamp-identity serve) arms on BOTH legs: CE_SBB=1 via the EXTRA_ENV
+        slot (the #264 ON-leg ObjectAllocationSample census: the AABB family
+        = 1214.9 MB sampled of the 8.35 GB Server-thread window; javap 26.3:
+        setPosRaw calls makeBoundingBox (bc 442) THEN setBoundingBox — and
+        setBoundingBox ALWAYS allocates a SECOND clamped copy (bc 150-169:
+        the axis clamps size<0 -> min / size>64.0 -> min+64.0, then new AABB
+        + putfield bb) — the copy is value-identical when NO clamp fires
+        (the identity case = every box on the bench/parity workloads) and
+        AABB is immutable-final (6 public final doubles) — the serve
+        putfield(bb=param) is value-exact; the makeBoundingBox result has NO
+        other consumer at the setPosRaw site). THE WEAVE: op 5
+        (EARLY_RETURN_GUARD2: receiver + the box argument — the L15c travel
+        precedent) on Entity.setBoundingBox(AABB)V, the check =
+        CeHooks.sbbGate(Entity,AABB)Z (the vanilla NaN semantics transcribed:
+        size<0 uses the dcmpg family, size>64 the dcmpl family — NaN routes
+        to the vanilla tail on BOTH paths). ~1 of 2 AABB allocations per
+        setPos dies (the census setBoundingBox-frame chains = 354.8 MB). The
+        offline weave verification: WEAVE-VERIFY-B125 (defineClass + the
+        full JVM verifier on the real 26.3 bytes) + SbbSimB125 (the gate
+        predicate == the vanilla identity on 10 edge cases incl. NaN/±inf,
+        the raw-bits comparison). Kill switch CE_SBB=0 = the exact pre-b125
+        shape (the weave does not land; the gate returns false forever).
+        Belt sbb=skip/copy + ok/off — armed asserts skip>0 (the movers cohort
+        ~7k/tick is census-proven on the goal scale); the opt-out asserts
+        sbb=0/0. false = CE_SBB unset/0 = the exact pre-b125 shape. Default
+        false — the shipped jar default is the exact pre-b125 shape until
+        the verdict (the b91/b107 consultable opt-in precedent)"
+        required: false
+        default: 'false'
+      scanset:
+        description: "true = the b125 T4 ALLOC RANK-4 SCANSET (the
+        forEachBlockIntersectedBetween scan-set pool) arms on BOTH legs:
+        CE_SCANSET=1 via the EXTRA_ENV slot (the census rank-4:
+        LongOpenHashSet 312.3 MB sampled = 3.7% of the Server-thread window
+        — the inside-protocol's clip-scan allocates a fresh hash-set per
+        real-movement call; javap 26.3: the no-arg ctor at bc 75-82, the
+        static-cohort simple path bc 0-20 allocates NOTHING already). THE
+        WEAVE: op 6 ALLOC_SITE_REPLACE (the NEW SDK op — the minimal
+        surgery: ONLY the NEW;DUP;INVOKESPECIAL triple becomes INVOKESTATIC
+        CeHooks.scanSetPooled, the rest of the vanilla body runs UNMODIFIED
+        on the returned ref — zero transcription risk; the pattern must
+        match EXACTLY ONCE, zero/ambiguous = refused). THE POOL: value-exact
+        by construction — the set is a non-escaping local (the JFR callers
+        census = Entity.checkInsideBlocks ONLY; the collector visitor is
+        passive; addCollisionsAlongTravel never re-enters — both javap-pinned)
+        and fastutil clear() = Arrays.fill(key,0) (javap 8.5.18); the
+        thread-guard backstop: a non-owner-thread caller gets a fresh alloc
+        + the ss twarn witness (the census pins the Server thread). The
+        offline weave verification: WEAVE-VERIFY-B125 (defineClass + the
+        full JVM verifier on the real 26.3 bytes) + ScanSetSim (the
+        clear/add-as-contains semantics). Kill switch CE_SCANSET unset/0 =
+        the exact pre-b125 shape (the weave does not land; the bridge
+        returns a fresh set forever). Belt ss=clears/twarn + ok/off — armed
+        asserts clears>0 (the scan cohort ~600/tick is census-proven); the
+        opt-out asserts ss=0/0. false = CE_SCANSET unset/0 = the exact
+        pre-b125 shape. Default false — the shipped jar default is the
+        exact pre-b125 shape until the verdict (the b91/b107 consultable
+        opt-in precedent)"
         required: false
         default: 'false'
       tlanes:
@@ -235,7 +298,10 @@ jobs:
           # (true = armed, the b114 verdict), the explicit niapply=false
           # consults the exact pre-b114 shape.
           CE_NIAPLY_INPUT: ${{ github.event.inputs.niapply || 'true' }}
-          CE_INSIDE_INPUT: ${{ github.event.inputs.insideFast || 'false' }}
+          # b125: the insideFast slot is RECYCLED into sbb (the twelfth
+          # b110-fix use) — CE_INSIDE is PINNED 0 in EXTRA_ENV.
+          CE_SBB_INPUT: ${{ github.event.inputs.sbb || 'false' }}
+          CE_SCANSET_INPUT: ${{ github.event.inputs.scanset || 'false' }}
           CE_TLANES_INPUT: ${{ github.event.inputs.tlanes || 'false' }}
           JFR_INPUT: ${{ github.event.inputs.jfr || 'false' }}
           GCTAIL_INPUT: ${{ github.event.inputs.gcTail || 'false' }}
@@ -404,10 +470,11 @@ jobs:
             # = CE_QMAP=0 = the exact pre-b89 shape (qm=0/0/0).
             if [ "${CE_QMAP_INPUT:-true}" = "false" ]; then QMENV="CE_QMAP=0"; else QMENV="CE_QMAP=1"; fi
             # b84 — the stand-mirror write-epoch memo A/B: the shipped jar
-            # default is ARMED (CE_STAND_EPOCH unset = armed); the input
-            # pins BOTH directions: true = CE_STAND_EPOCH=1 explicit, false
-            # = CE_STAND_EPOCH=0 = the exact pre-b84 shape (se=0/0/0).
-            if [ "${CE_SEPOCH_INPUT:-true}" = "false" ]; then SEENV="CE_STAND_EPOCH=0"; else SEENV="CE_STAND_EPOCH=1"; fi
+            # b125 SLOT RECYCLE (thirteenth use): the sepoch input is
+            # RETIRED (the b84 stand-epoch verdict settled ARMED long ago —
+            # nothing bisects the epoch mechanism anymore) — CE_STAND_EPOCH=1
+            # (the shipped armed default) is PINNED in EXTRA_ENV; the se=
+            # token still prints passively.
             # b85 — the syncPosition pass-memo: the shipped jar default ARMS
             # (CE_SP_MEMO unset = armed); the input pins BOTH directions.
             if [ "${CE_SPMEMO_INPUT:-true}" = "false" ]; then SPMENV="CE_SP_MEMO=0"; else SPMENV="CE_SP_MEMO=1"; fi
@@ -502,7 +569,13 @@ jobs:
             # pattern (the b105 precedent): the input pins BOTH directions on
             # BOTH legs. The weave = the Entity (List) overload replace; the
             # property kill switch centities.insideFast=false stays live.
-            if [ "${CE_INSIDE_INPUT:-false}" = "false" ]; then INENV="CE_INSIDE=0"; else INENV="CE_INSIDE=1"; fi
+            # b125 - the T4 ALLOC RANKS ride the SAME EXTRA_ENV slot pattern
+            # (the b115/b122 precedent): the inputs pin BOTH directions on
+            # BOTH legs. The b107 insideFast slot is RECYCLED into sbb (the
+            # twelfth b110-fix use) — CE_INSIDE is PINNED 0 in EXTRA_ENV
+            # (the b113-vcf precedent; inb= prints passively).
+            if [ "${CE_SBB_INPUT:-false}" = "false" ]; then SBBENV="CE_SBB=0"; else SBBENV="CE_SBB=1"; fi
+            if [ "${CE_SCANSET_INPUT:-false}" = "false" ]; then SCEENV="CE_SCANSET=0"; else SCEENV="CE_SCANSET=1"; fi
             # b108 — the TRACKER COMMIT ROUTE LANES ride the SAME EXTRA_ENV
             # slot pattern (the b107 precedent): the input pins BOTH
             # directions on BOTH legs. The route precompute rides the b92
@@ -597,7 +670,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV $SEENV $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $INENV $TLENV $DRNPENV CE_VC_FIELD=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -636,6 +709,41 @@ jobs:
                   else
                     SPFSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "spf=[0-9]+/[0-9]+" || true)
                     [ "$SPFSNAP" = "spf=0/0" ] || { echo "FATAL: spf= counters dirty with the arm off (r$r $SC snap=$SPFSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  # b125 - the T4 ALLOC RANK belts: sbb=skip/copy + ss=clears/
+                  # twarn (the LEADING-SPACE anchors, the b85 lesson). Armed:
+                  # the state MUST be ok (the weave landed + the handles
+                  # proven — a refused weave = a silent vanilla world is the
+                  # FATAL class) AND the cohorts are census-proven on the
+                  # goal scale (sbb skip>0: the movers cohort ~7k/tick; ss
+                  # clears>0: the scan cohort ~600/tick — hard asserts, the
+                  # b112-drain-cohort caveat does NOT apply: the movers DO
+                  # tick on mixed-200k by the b107 theorem's own motion).
+                  # twarn>0 = the cross-thread caller witness — the VERDICT
+                  # read (a nonfatal witness names the thread split). The
+                  # opt-out asserts the clean 0/0 + off (the counters never
+                  # move without the arm — CE_SBB/CE_SCANSET=0).
+                  if [ "${CE_SBB_INPUT:-false}" != "false" ]; then
+                    SBBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sbb=[0-9]+/[0-9]+/(ok|off)" || true)
+                    case "$SBBSNAP" in
+                      " sbb=0/"*"off") echo "FATAL: sbb= armed but zero/off — the weave did not land (r$r $SC snap=$SBBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      \ sbb=[1-9]*/[0-9]*/ok) : ;;
+                      *) echo "FATAL: sbb= snapshot missing/malformed (r$r $SC snap=$SBBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    SBBSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " sbb=[0-9]+/[0-9]+/(ok|off)" || true)
+                    [ "$SBBSNAP" = " sbb=0/0/off" ] || { echo "FATAL: sbb= counters dirty with the arm off (r$r $SC snap=$SBBSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  fi
+                  if [ "${CE_SCANSET_INPUT:-false}" != "false" ]; then
+                    SCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " ss=[0-9]+/[0-9]+/(ok|off)" || true)
+                    case "$SCSNAP" in
+                      " ss=0/"*"off") echo "FATAL: ss= armed but zero/off — the weave did not land (r$r $SC snap=$SCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                      \ ss=[1-9]*/[0-9]*/ok) : ;;
+                      *) echo "FATAL: ss= snapshot missing/malformed (r$r $SC snap=$SCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                    esac
+                  else
+                    SCSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " ss=[0-9]+/[0-9]+/(ok|off)" || true)
+                    [ "$SCSNAP" = " ss=0/0/off" ] || { echo "FATAL: ss= counters dirty with the arm off (r$r $SC snap=$SCSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                   fi
                   # b24 - the PFC gate asserts MOVED OUT with the recycled
                   # slot (the pp=/ct=/as= precedent): the flight-graded
@@ -842,7 +950,9 @@ jobs:
                   # steady-state; a fill-phase spike is legitimate). The
                   # opt-out (sepoch=false) asserts se=0/0/0 — the counters
                   # never move without the memo.
-                  if [ "${CE_SEPOCH_INPUT:-true}" != "false" ]; then
+                  # b125: the sepoch input is retired (the b84 verdict settled
+                  # armed) — the se= judge runs the armed branch ALWAYS.
+                  if true; then
                     SESNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE "se=[0-9]+/[0-9]+/[01]" || true)
                     case "$SESNAP" in
                       se=*/*/1)

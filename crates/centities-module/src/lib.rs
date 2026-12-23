@@ -47,6 +47,11 @@ const CRAFT_ENTITY_CLASS: &str = "org/bukkit/craftbukkit/entity/CraftEntity";
 const SERVER_LEVEL_CLASS: &str = "net/minecraft/server/level/ServerLevel";
 const LIVING_ENTITY_CLASS: &str = "net/minecraft/world/entity/LivingEntity";
 const SERVER_ENTITY_CLASS: &str = "net/minecraft/server/level/ServerEntity";
+/// b125: the scan-set pool weave target — the BlockGetter interface static
+/// forEachBlockIntersectedBetween (the inside-protocol's clip-scan; the
+/// class loads at boot with the first Level — the stash/precompute/
+/// retransform dance applies).
+const BLOCKGETTER_CLASS: &str = "net/minecraft/world/level/BlockGetter";
 const ENTITY_TICK_LIST_CLASS: &str = "net/minecraft/world/level/entity/EntityTickList";
 const GOAL_SELECTOR_CLASS: &str = "net/minecraft/world/entity/ai/goal/GoalSelector";
 const MOB_CLASS: &str = "net/minecraft/world/entity/Mob";
@@ -552,6 +557,10 @@ pub unsafe extern "C" fn cplugin_init(
     cplug_sdk::hooks::register_bytes(LEVEL_CLASS, |_n, b| patch_level(b));
     cplug_sdk::hooks::register_bytes(CRAFT_ENTITY_CLASS, |_n, b| patch_craft_entity(b));
     cplug_sdk::hooks::register_bytes(ENTITY_CLASS, |_n, b| patch_entity(b));
+    // b125: the BlockGetter scan-set pool hook — stashes the bytes pre-arm
+    // (the interface loads with the first Level), serves the PRECOMPUTED
+    // woven bytes post-arm (the patch_synched shape).
+    cplug_sdk::hooks::register_bytes(BLOCKGETTER_CLASS, |_n, b| patch_blockgetter(b));
     cplug_sdk::hooks::register_bytes(LOOKUP_CLASS, |_n, b| patch_lookup(b));
     // b22 CT: the ServerEntityLookup checkThread pass-through (the boundary
     // window skips the tautology tick-thread check for the module's own
@@ -917,6 +926,10 @@ fn arm_module() {
     precompute_serverentity(loader);
     precompute_entityticklist(loader);
     precompute_entity(loader);
+    // b125: the BlockGetter scan-set pool (the interface loads with the
+    // first Level — usually BEFORE the arm; the byte hook owns the
+    // late-load case).
+    precompute_blockgetter(loader);
     precompute_goalselector(loader);
     precompute_mob(loader);
     precompute_zombie_family(loader, ZOMBIE_CLASS);
@@ -989,6 +1002,11 @@ fn arm_module() {
     for cls in [
         LEVEL_CLASS,
         ENTITY_CLASS,
+        // b125: the BlockGetter scan-set pool rides the arm-time retransform
+        // (the class loads at boot, pre-arm; the byte hook owns the
+        // late-load case — a failed retransform leaves the class vanilla,
+        // the honest no-op).
+        BLOCKGETTER_CLASS,
         LOOKUP_CLASS,
         // b22 CT: the server lookup subclass (the checkThread window) — a
         // not-yet-loaded class retransform failing is benign, the verifier
@@ -4383,6 +4401,50 @@ fn apply_entity_frozen_and_probes(loader: jni::jobject, bytes: &[u8]) -> Option<
         );
         gated
     };
+    // b125 T4 ALLOC RANK-2: the SBB clamp-identity serve — op 5
+    // (EARLY_RETURN_GUARD2: receiver + the box argument) on
+    // Entity.setBoundingBox(Lnet/minecraft/world/phys/AABB;)V. The vanilla
+    // tail clamps each axis (size<0 -> min; size>64.0 -> min+64.0, the
+    // dcmpg/dcmpl NaN semantics transcribed exactly) and allocates a fresh
+    // clamped copy; the identity case (no clamp fires — every box on the
+    // bench/parity workloads) can putfield the param directly: the copy is
+    // value-identical (AABB = 6 public final doubles, javap 26.3) and the
+    // makeBoundingBox result has NO other consumer at the setPosRaw site
+    // (bc 442-445: make -> setBound -> putfield bb). ~1 of 2 AABB
+    // allocations per setPos dies. Kill switch CE_SBB unset/0 = the exact
+    // pre-b125 shape (the weave does not land; the gate returns false
+    // forever). Belt sbb=skip/copy + ok/off.
+    let gated = if read_java_flag("SBB_ON") == Some(true)
+        && prove_handles("initSbbHandles", "SBB_OK") == Some(true)
+    {
+        let sbb_spec = cplug_sdk::asm::EarlyReturnGuard2 {
+            method_name: "setBoundingBox",
+            method_desc: "(Lnet/minecraft/world/phys/AABB;)V",
+            check_class: HOOKS_CLASS,
+            check_name: "sbbGate",
+            check_desc:
+                "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Z",
+        };
+        match cplug_sdk::jni_util::with_attached(|env| {
+            cplug_sdk::asm::insert_early_return_guard2(env, loader, &gated, &sbb_spec)
+        }) {
+            Some(Some(b)) if !b.is_empty() => {
+                let _ = set_java_bool("setSbbWoven", true);
+                cplug_sdk::log::info(
+                    "[c-entities] precomputed setBoundingBox clamp-identity guard (b125)",
+                );
+                b
+            }
+            _ => {
+                cplug_sdk::log::info(
+                    "[c-entities] setBoundingBox guard refused — the vanilla clamped copy kept",
+                );
+                gated
+            }
+        }
+    } else {
+        gated
+    };
     // the existing rust probe prefixes (box/impulse probes), on the gated bytes
     match entity_probes(gated) {
         Ok(b) => Some(b),
@@ -6523,6 +6585,90 @@ fn patch_entity(bytes: &[u8]) -> Option<Vec<u8>> {
     std::panic::catch_unwind(|| patch_entity_inner(bytes))
         .ok()
         .flatten()
+}
+
+/// b125: the BlockGetter byte hook — stash pre-arm, serve PRECOMPUTED
+/// post-arm (the patch_synched shape). A missing PRECOMPUTED entry keeps
+/// the interface vanilla — the honest no-op.
+fn patch_blockgetter(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_blockgetter_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_blockgetter_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        let mut st = STASH.lock().ok()?;
+        st.entry(BLOCKGETTER_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    let pre = PRECOMPUTED.lock().ok()?.get(BLOCKGETTER_CLASS).cloned();
+    match pre {
+        Some(b) if !b.is_empty() => Some(b),
+        _ => None,
+    }
+}
+
+/// b125 T4 ALLOC RANK-4: the BlockGetter scan-set pool — op 6
+/// (ALLOC_SITE_REPLACE) on the interface static
+/// forEachBlockIntersectedBetween(Vec3,Vec3,AABB,BlockStepVisitor): the
+/// vanilla body allocates a fresh LongOpenHashSet per real-movement call
+/// (javap bc 75-82; the static-cohort simple path bc 0-20 allocates
+/// NOTHING already). The op-6 swap = the minimal surgery: ONLY the
+/// NEW;DUP;INVOKESPECIAL triple becomes INVOKESTATIC CeHooks.scanSetPooled
+/// — the rest of the vanilla body runs UNMODIFIED on the returned ref
+/// (zero transcription risk). The pool is value-exact: the set is a
+/// non-escaping local (the only caller family = Entity.checkInsideBlocks
+/// — the JFR callers census; the collector visitor is passive;
+/// addCollisionsAlongTravel never re-enters — javap-pinned) and fastutil
+/// clear() = Arrays.fill (javap 8.5.18). Kill switch CE_SCANSET unset/0 =
+/// the exact pre-b125 shape (the weave does not land; the bridge returns
+/// a fresh set forever). Belt ss=clears/twarn + ok/off.
+fn precompute_blockgetter(loader: jni::jobject) {
+    if read_java_flag("SS_ON") != Some(true) {
+        cplug_sdk::log::info(
+            "[c-entities] scan-set pool disabled (CE_SCANSET unset/0) — vanilla kept",
+        );
+        return;
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|s| s.get(BLOCKGETTER_CLASS).cloned())
+    else {
+        cplug_sdk::log::info(
+            "[c-entities] BlockGetter not stashed yet — scan-set pool deferred",
+        );
+        return;
+    };
+    let spec = cplug_sdk::asm::AllocSiteReplace {
+        method_name: "forEachBlockIntersectedBetween",
+        method_desc: "(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/world/level/BlockGetter$BlockStepVisitor;)Z",
+        alloc_class: "it/unimi/dsi/fastutil/longs/LongOpenHashSet",
+        bridge_class: HOOKS_CLASS,
+        bridge_name: "scanSetPooled",
+        bridge_desc: "()Lit/unimi/dsi/fastutil/longs/LongOpenHashSet;",
+    };
+    let patched = cplug_sdk::jni_util::with_attached(|env| {
+        cplug_sdk::asm::insert_alloc_site_replace(env, loader, &bytes, &spec)
+    });
+    match patched {
+        Some(Some(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(BLOCKGETTER_CLASS, b);
+            }
+            let _ = set_java_bool("setSsWoven", true);
+            cplug_sdk::log::info(
+                "[c-entities] precomputed BlockGetter scan-set pool (b125)",
+            );
+        }
+        _ => {
+            cplug_sdk::log::info(
+                "[c-entities] scan-set pool weave refused — vanilla LongOpenHashSet kept",
+            );
+        }
+    }
 }
 
 /// L2a resting items: the tick guard is precomputed at arm time

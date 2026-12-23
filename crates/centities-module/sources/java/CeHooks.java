@@ -2784,6 +2784,20 @@ public final class CeHooks {
                 // b122: the ring-pack state witness (passive — no counters;
                 // the r6=/tc= invariants hold on both shapes).
                 + " drnp=" + (CE_DRNPACK ? "ok" : "off")
+                // b125: the T4 alloc-rank belts. sbb= skip/copy — skip = the
+                // clamp-identity serves (the copy allocation died), copy =
+                // the clamp-firing boxes routed to the vanilla tail verbatim;
+                // ok = the weave landed + the handles proven (SBB_OK &&
+                // sbbWoven). ss= clears/twarn — clears = the pooled scan-set
+                // recycles, twarn = the non-owner-thread fallback witness
+                // (the census pins the Server thread as the only caller
+                // family; twarn>0 names a cross-thread call — the honest
+                // backstop); ok = the weave landed. The leading-space
+                // anchors (the b85 lesson).
+                + " sbb=" + sbbSkip + "/" + sbbCopy
+                + (SBB_OK && sbbWoven ? "/ok" : "/off")
+                + " ss=" + ssClears + "/" + ssTWarn
+                + (SS_ON && ssWoven ? "/ok" : "/off")
                 // b93: the walk-verdict fork belt — forked/done/desp/belt/
                 // serial + the error class. The armed shape asserts forked>0
                 // on the goal-scale leg (the wvl rows ride the fork); BAD =
@@ -13328,6 +13342,124 @@ public final class CeHooks {
             // its last proven value — the exactness monotonicity above.
         }
     }
+
+    // ==================================================================
+    // b125 THE T4 ALLOC RANKS — the two surgical allocation diets on the
+    // ON-leg census ranks (the #264 ON-leg ObjectAllocationSample
+    // census, 8.35 GB Server-thread sampled / 171s):
+    //   rank-2 AABB setPos chains 1214.9 MB: javap 26.3 — setPosRaw
+    //   allocates the makeBoundingBox box (bc 442) and setBoundingBox
+    //   ALWAYS allocates a SECOND clamped copy (bc 150-169: 6 coord
+    //   reads, the axis clamps size<0 -> min / size>64.0 -> min+64.0
+    //   with the dcmpg/dcmpl NaN semantics, then new AABB + putfield bb)
+    //   — the copy is value-identical when NO clamp fires (the identity
+    //   case = every box on the bench/parity workloads) and AABB is
+    //   immutable-final (javap: 6 public final doubles) — the serve
+    //   putfield(bb=param) is value-exact; the makeBoundingBox result
+    //   has NO other consumer at the setPosRaw site (bc 442-445: the
+    //   make -> setBound -> putfield chain). ~1 of 2 AABBs per setPos
+    //   dies (the census setBoundingBox-frame chains = 354.8 MB).
+    //   rank-4 LongOpenHashSet 312.3 MB: BlockGetter.
+    //   forEachBlockIntersectedBetween allocates a fresh scan-set per
+    //   real-movement call (javap bc 75-82; the simple path bc 0-20
+    //   allocates NOTHING — the static cohort is already free); the set
+    //   is a non-escaping local (the only caller family =
+    //   Entity.checkInsideBlocks, the collector visitor is passive,
+    //   addCollisionsAlongTravel never re-enters — both javap-pinned)
+    //   and fastutil's clear() = Arrays.fill(key, 0) (javap 8.5.18) —
+    //   the pooled set + clear is value-exact by construction.
+    // Kill switches: CE_SBB=0 / CE_SCANSET unset or 0 = the exact
+    // pre-b125 shapes (the weaves do not land; the gates return false /
+    // fresh-alloc forever). The weaves land ONLY with the env set to 1
+    // AND the handles proven (the consultable opt-in class b91/b107).
+    // Belts: sbb=skip/copy + ok/off; ss=clears/twarn + ok/off.
+    // ==================================================================
+    public static final boolean SBB_ON = "1".equals(System.getenv("CE_SBB"));
+    public static volatile boolean SBB_OK = false;
+    public static volatile boolean sbbWoven = false;
+    public static long O_BB = -1;
+    public static long sbbSkip = 0, sbbCopy = 0;
+
+    public static void initSbbHandles() {
+        try {
+            if (!SBB_ON) return;
+            if (U == null) return;
+            O_BB = U.objectFieldOffset(Entity.class.getDeclaredField("bb"));
+            SBB_OK = true;
+        } catch (Throwable t) {
+            lastErrorText = "initSbbHandles: " + t;
+        }
+    }
+
+    public static void setSbbWoven(boolean v) {
+        sbbWoven = v;
+    }
+
+    public static void setSsWoven(boolean v) {
+        ssWoven = v;
+    }
+
+    /** b125: the setBoundingBox clamp-identity gate (the op-5 check —
+     *  receiver + the box argument). Identity = NO axis clamp fires —
+     *  the exact vanilla predicate with the vanilla NaN semantics:
+     *  sizeX < 0.0 is false on NaN (dcmpg+ifge) and sizeX > 64.0 is
+     *  false on NaN (dcmpl+ifle) — a NaN-sized box routes to the
+     *  vanilla tail verbatim. The serve = one Unsafe putfield of the
+     *  param (the clamped copy is value-identical — the AABB final
+     *  fields — and vanilla itself never aliases bb back to any
+     *  retained box). The disarm/refusal path returns false = the
+     *  exact vanilla body (the clamped copy allocates as always). */
+    public static boolean sbbGate(Entity te, AABB box) {
+        if (!SBB_OK || O_BB < 0) return false;
+        double minX = box.minX, minY = box.minY, minZ = box.minZ;
+        double sx = box.maxX - minX, sy = box.maxY - minY, sz = box.maxZ - minZ;
+        if ((sx < 0.0 || sx > 64.0)
+                || (sy < 0.0 || sy > 64.0)
+                || (sz < 0.0 || sz > 64.0)) {
+            sbbCopy++;
+            return false;
+        }
+        sbbSkip++;
+        U.putObject(te, O_BB, box);
+        return true;
+    }
+
+    // ---- b125 rank-4: the scan-set pool ----
+    public static final boolean SS_ON = "1".equals(System.getenv("CE_SCANSET"));
+    public static volatile boolean ssWoven = false;
+    public static final it.unimi.dsi.fastutil.longs.LongOpenHashSet SCAN_SET =
+            new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    public static long ssClears = 0, ssTWarn = 0;
+    /** The pool owner thread id (the first caller pins it; a different
+     *  thread falls back to a fresh alloc + the belt witness — the
+     *  census pins the Server thread as the only caller family, the
+     *  guard is the honest belt-observable backstop). */
+    private static long ssOwnerTid = -1;
+
+    /** b125: the forEachBlockIntersectedBetween scan-set producer (the
+     *  op-6 bridge — the woven call replaces the vanilla
+     *  NEW LongOpenHashSet;DUP;INVOKESPECIAL triple verbatim). The
+     *  pooled set is cleared per call (fastutil clear = Arrays.fill,
+     *  javap-pinned) and returned; the vanilla body runs unmodified on
+     *  the returned ref. The disarm path returns a fresh set = the
+     *  exact vanilla allocation. */
+    public static it.unimi.dsi.fastutil.longs.LongOpenHashSet scanSetPooled() {
+        if (!SS_ON) {
+            return new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        }
+        long tid = Thread.currentThread().getId();
+        if (ssOwnerTid < 0) {
+            ssOwnerTid = tid;
+        }
+        if (tid != ssOwnerTid) {
+            ssTWarn++;
+            return new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        }
+        SCAN_SET.clear();
+        ssClears++;
+        return SCAN_SET;
+    }
+
 
     /** b118: the TrackedEntity.removePlayer prefix probe (the woven knock —
      *  the removal-path of the closed mutation surface). Void, stack-neutral

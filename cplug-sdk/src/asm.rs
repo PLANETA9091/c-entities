@@ -863,3 +863,88 @@ mod tests {
         String::new()
     }
 }
+
+/// b125: the ALLOC_SITE_REPLACE spec (op 6) — the minimal-surgery
+/// allocation diet. The helper finds the EXACT NEW(allocClass); DUP;
+/// INVOKESPECIAL allocClass."<init>" triple inside one method and swaps it
+/// for INVOKESTATIC bridge(bridgeDesc) — the bridge returns a live object
+/// of the SAME type (the pooled instance, or a fresh one when disarmed),
+/// the rest of the vanilla body runs UNMODIFIED on the returned ref.
+/// COMPUTE_FRAMES rebuilds every frame; the pattern must match EXACTLY
+/// ONCE (zero/ambiguous = refused, vanilla ships).
+pub struct AllocSiteReplace<'a> {
+    pub method_name: &'a str,
+    pub method_desc: &'a str,
+    pub alloc_class: &'a str,
+    pub bridge_class: &'a str,
+    pub bridge_name: &'a str,
+    pub bridge_desc: &'a str,
+}
+
+fn serialize_alloc_replace(spec: &AllocSiteReplace) -> Vec<u8> {
+    let mut out = Vec::with_capacity(96);
+    out.push(1); // version
+    out.push(6); // op ALLOC_SITE_REPLACE
+    push_str(&mut out, spec.method_name);
+    push_str(&mut out, spec.method_desc);
+    push_str(&mut out, spec.alloc_class);
+    push_str(&mut out, spec.bridge_class);
+    push_str(&mut out, spec.bridge_name);
+    push_str(&mut out, spec.bridge_desc);
+    out
+}
+
+/// Apply an ALLOC_SITE_REPLACE rewrite through the Java helper. The bridge
+/// descriptor MUST be a no-arg producer returning `L<allocClass>;` (the
+/// helper refuses anything else — the matched ctor consumes only the
+/// uninit-this, so the swap is stack-exact).
+pub fn insert_alloc_site_replace(
+    env: &JniEnv,
+    loader: jni::jobject,
+    class_bytes: &[u8],
+    spec: &AllocSiteReplace,
+) -> Option<Vec<u8>> {
+    let cls = ensure_defined(env, loader)?;
+    let mid = env.get_static_method_id(cls, "rewrite", "([B[B)[B")?;
+    let spec_bytes = serialize_alloc_replace(spec);
+    let src_arr = env.new_byte_array(class_bytes.len() as i32)?;
+    let src_signed: Vec<i8> = class_bytes.iter().map(|&b| b as i8).collect();
+    env.set_byte_array_region(src_arr, 0, class_bytes.len() as i32, &src_signed);
+    let spec_arr = env.new_byte_array(spec_bytes.len() as i32)?;
+    let spec_signed: Vec<i8> = spec_bytes.iter().map(|&b| b as i8).collect();
+    env.set_byte_array_region(spec_arr, 0, spec_bytes.len() as i32, &spec_signed);
+    let res = env.call_static_object_method(
+        cls,
+        mid,
+        &[
+            jni::jvalue { l: src_arr },
+            jni::jvalue { l: spec_arr },
+        ],
+    );
+    let had_exc = clear_exception(env);
+    env.delete_local_ref(spec_arr);
+    env.delete_local_ref(src_arr);
+    if res.is_null() {
+        if !had_exc {
+            let _ = with_attached(|env| {
+                if let Some(e) = env.get_static_method_id(cls, "lastError", "()Ljava/lang/String;") {
+                    let err = env.call_static_object_method(cls, e, &[]);
+                    if !err.is_null() {
+                        if let Some(msg) = env.get_string_utf(err as jni::jstring) {
+                            eprintln!("[cplug-sdk] asm::insert_alloc_site_replace failed: {msg}");
+                        }
+                        env.delete_local_ref(err);
+                    }
+                }
+                Some(())
+            });
+        }
+        return None;
+    }
+    let arr = res as jni::jbyteArray;
+    let len = env.get_array_length(arr as jni::jarray);
+    let mut signed = vec![0i8; len as usize];
+    env.get_byte_array_region(arr, 0, len, &mut signed);
+    env.delete_local_ref(arr);
+    Some(signed.iter().map(|&b| b as u8).collect())
+}

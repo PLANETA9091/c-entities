@@ -70,6 +70,17 @@ import org.objectweb.asm.Opcodes;
  *     TrackedEntity.moonrise$tick(chunk): chunk==null AND the tracker
  *     already cleared). COMPUTE_FRAMES rebuilds every frame, so the
  *     branch merge at the original body start is always valid.
+ *   op 6 ALLOC_SITE_REPLACE (b125: the allocation-site diet — the minimal
+ *     surgery form): find the EXACT sequence NEW(allocClass); DUP;
+ *     INVOKESPECIAL allocClass."<init>" inside one method body and replace
+ *     the three instructions with INVOKESTATIC bridge(bridgeDesc) + an
+ *     ASM-resized body. The bridge returns a live object of the SAME type
+ *     the ctor produced (the pooled instance / a fresh one when disarmed);
+ *     the rest of the vanilla body runs UNMODIFIED on the returned ref.
+ *     Pattern must match EXACTLY ONCE (a zero/ambiguous match is refused —
+ *     the vanilla class ships). COMPUTE_FRAMES rebuilds every frame.
+ *     String methodName, String methodDesc, String allocClass,
+ *     String bridgeClass, String bridgeName, String bridgeDesc
  */
 public final class SdkAsmHelper {
 
@@ -103,6 +114,8 @@ public final class SdkAsmHelper {
                     return insertEarlyReturnGuard(cls, in);
                 case 5:
                     return insertEarlyReturnGuard2(cls, in);
+                case 6:
+                    return replaceAllocSite(cls, in);
                 default:
                     LAST_ERROR = "unknown op " + op;
                     return null;
@@ -625,6 +638,98 @@ public final class SdkAsmHelper {
             default:
                 return 1; // consts, stack ops, arithmetic, returns, xload_n/xstore_n...
         }
+    }
+
+    // ------------------------------------------------------------------
+    // op 6: replace ONE allocation site (NEW allocClass; DUP;
+    // INVOKESPECIAL allocClass."<init>") with INVOKESTATIC bridge. The
+    // bridge returns an object of the SAME type the ctor produced; the
+    // rest of the body runs unmodified on the returned ref. The pattern
+    // must match EXACTLY ONCE — zero matches (wrong class/method) and
+    // ambiguous matches (multiple identical sites) are REFUSED, the
+    // vanilla class ships (the module falls back / logs honestly).
+    // ------------------------------------------------------------------
+    private static byte[] replaceAllocSite(byte[] cls, DataInputStream in) throws IOException {
+        String methodName = in.readUTF();
+        String methodDesc = in.readUTF();
+        String allocClass = in.readUTF();
+        String bridgeClass = in.readUTF();
+        String bridgeName = in.readUTF();
+        String bridgeDesc = in.readUTF();
+
+        org.objectweb.asm.tree.ClassNode cn = new org.objectweb.asm.tree.ClassNode();
+        new ClassReader(cls).accept(cn, 0);
+        boolean done = false;
+        for (Object mo : cn.methods) {
+            org.objectweb.asm.tree.MethodNode mn = (org.objectweb.asm.tree.MethodNode) mo;
+            if (!mn.name.equals(methodName) || !mn.desc.equals(methodDesc)) {
+                continue;
+            }
+            int matches = 0;
+            org.objectweb.asm.tree.AbstractInsnNode hit = null;
+            for (org.objectweb.asm.tree.AbstractInsnNode n = mn.instructions.getFirst();
+                    n != null; n = n.getNext()) {
+                if (!(n instanceof org.objectweb.asm.tree.TypeInsnNode)) {
+                    continue;
+                }
+                org.objectweb.asm.tree.TypeInsnNode ni = (org.objectweb.asm.tree.TypeInsnNode) n;
+                if (ni.getOpcode() != Opcodes.NEW || !ni.desc.equals(allocClass)) {
+                    continue;
+                }
+                org.objectweb.asm.tree.AbstractInsnNode d = ni.getNext();
+                org.objectweb.asm.tree.AbstractInsnNode c = d == null ? null : d.getNext();
+                if (d == null || c == null
+                        || d.getOpcode() != Opcodes.DUP
+                        || !(c instanceof org.objectweb.asm.tree.MethodInsnNode)) {
+                    continue;
+                }
+                org.objectweb.asm.tree.MethodInsnNode ci = (org.objectweb.asm.tree.MethodInsnNode) c;
+                if (ci.getOpcode() != Opcodes.INVOKESPECIAL
+                        || !ci.owner.equals(allocClass)
+                        || !ci.name.equals("<init>")) {
+                    continue;
+                }
+                matches++;
+                hit = ni;
+            }
+            if (matches == 0) {
+                LAST_ERROR = "alloc-site-replace: no NEW;DUP;INVOKESPECIAL(" + allocClass
+                        + ") in " + methodName + methodDesc;
+                return null;
+            }
+            if (matches > 1) {
+                LAST_ERROR = "alloc-site-replace: " + matches + " ambiguous sites in "
+                        + methodName + methodDesc + " — refused";
+                return null;
+            }
+            // The strict three-node adjacency match proves the ctor consumed
+            // ONLY the uninit-this (a ctor with stack arguments would push
+            // them between DUP and INVOKESPECIAL — the MethodInsnNode check
+            // would fail). The bridge must be a no-arg producer returning
+            // the alloc type — verify the return type explicitly.
+            if (!bridgeDesc.substring(bridgeDesc.lastIndexOf(')') + 1)
+                    .equals("L" + allocClass + ";")) {
+                LAST_ERROR = "alloc-site-replace: bridge must return L" + allocClass + "; ("
+                        + bridgeDesc + ")";
+                return null;
+            }
+            org.objectweb.asm.tree.MethodInsnNode bridge =
+                    new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                            bridgeClass, bridgeName, bridgeDesc, false);
+            mn.instructions.insertBefore(hit, bridge); // bridge lands before NEW
+            mn.instructions.remove(hit.getNext());    // DUP
+            mn.instructions.remove(hit.getNext());    // INVOKESPECIAL <init>
+            mn.instructions.remove(hit);              // NEW
+            done = true;
+            break;
+        }
+        if (!done) {
+            LAST_ERROR = "alloc-site-replace: method " + methodName + methodDesc + " not found";
+            return null;
+        }
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cn.accept(cw);
+        return cw.toByteArray();
     }
 
     private static int loadOpcode(char t) {
