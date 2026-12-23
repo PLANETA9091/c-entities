@@ -13155,3 +13155,51 @@ ARMED), conn-баг найден/понят/исправлен по числам
    re-price (b115, 454:1, тихий день); (3) хвост T1-T4 (p95; T4 = diet-ранги 9 ГБ/с).
    Планка: untaxed p50 86.97 → 50. Сессия итого: b122 CONSULTABLE + ценз сам-времени
    запинен + 2 явап-пина.
+
+## 169 — СЕССИЯ b123: SEND LANES (форма вторая поверх фальсифицированного b119-форка) — PARITY 12/12 BIT-IDENTICAL + ГЕЙТ PASS 855.70/113.37/0.132, tc2 1:1 ТОЧНЫЙ НА 24.16М СТРОК, ЧТЕНИЕ −11.38 ЗА БЭНДОМ — KEPT — SHIPPED DEFAULT ARMED (2026-12-23)
+
+1. ВОССТАНОВЛЕНИЕ + НОВАЯ ПЛАТФОРМА: песочница пересобрана (клон с токеном, Rust 1.100.1
+   stable 2026-11-25 — САМЫЙ свежий тулчейн, Temurin 25 в work/jdk, paper-26.3 мапированный в
+   work/paperboot/versions/26.3). CRUSSTY ПЛАТФОРМА ОБНОВИЛАСЬ ПОД НОГАМИ: коммит d0cab9a
+   (17:21:59) — "GC entry-point replacement + java.base dispatch module-access fix + JNI-path
+   event registration" + 4ef7724 "JVM Core — graft Java methods to Rust natives, GC control
+   brick, whole-JVM sweep" + hot_reload.rs — платформа привнесла: переброс java.lang.Runtime.gc()
+   на Rust-хендлер (CRUSSTY_SYSTEM_GC=force|skip), graft-интерфейс (Java-метод → Rust-натив,
+   с AddModuleReads/Exports для java.base), hot-reload, JNI_OnLoad-фикс GLOBAL_AGENT. Первая
+   parity-попытка 51394325890 УМЕРЛА на гонке с платформой (клон 17:27 взял pre-d0cab9a дерево
+   без GcHelper.class — "was missing" в их коммит-сообщении); повтор 17:37 собрал чисто
+   (платформа локально 42s).
+2. ФОРМА (15332912): SEND LANES — doc 70 §1 форма вторая, ИСПРАВЛЕННЫЙ ответ на
+   фальсифицированный b119-форк (тот двигал ЦЕЛЫЙ sendChanges под конверт второго джойна —
+   стена съела перенесённую работу, p50 +9.65). b123 разделяет тело на СИНХРОНИЗАТОРНОЙ
+   ОТПРАВКЕ: фаза-A (дельта-математика + энкод + постройка пакетов + все per-entity мутации)
+   едет на СУЩЕСТВУЮЩЕМ визите строки verdict-воркеров (НИКАКОГО нового джойна), фаза-B
+   (тик-поток) = готовые пакеты через СОБСТВЕННЫЙ synchronizer se в точном bc-порядке. JAVAP
+   26.3 ТРАНСКРИБИРОВАН ВЕРБАТИМ: sendChanges bc 0-1226 + createMovePacket + 
+   isFullPrecisionEncodingRequired (с ванильным swapped-axis квирком!) + sendDirtyEntityData
+   (toSync.clear() БЕЗУСЛОВНЫЙ). Тонкие ловли при ревью: tcGate-дисциплина (nextInterval пишет
+   ДО чтения гейта — bc 344/713), трёхшаговое velocity-условие (lengthSqr==0 fall-through),
+   LATE-мета-группа для tracked-empty move-когорты, teleportDelay++/обнуление, транзакционный
+   коммит (SL_HAS entry-clear → чистое окно ловит честно → коммит ПОСЛЕДНИЙ; пост-решающий
+   бросок = FATAL-класс — catch применил бы мутации дважды). Слот sfork РЕЦИКЛЕН в slane
+   (одиннадцатый b110-fix).
+3. БАТАРЕЯ: cargo build EXIT 0 (rust 1.100.1), ВСЕ тесты GREEN (41 core + 10 natives_parity
+   JNI-WIRE GUARD нетронут — НОЛЬ Rust-правок), YAML 25 инпутов (slane на рецикленном слоте),
+   b123 belt-sim 3+8 ALL GREEN (обе руки + 1:1 + консервированный tcf), регрессии
+   b118/b120/b107/b111-b115/b122 ALL GREEN (b119/b116 симы в отставке со слотами).
+4. ПОЛЁТЫ: parity 12/12 бит-идентично (51397094355, CE_SLANE=1 CE_SFORK=0) — PARITY-A-B-GATE
+   PASS; консульт (51401311046, эра-стек + slane=true, mixed-200k): ГЕЙТ PASS **855.70/113.37/
+   0.132**; пояс **tc2=24,159,091/24,159,091/ok/10804** — 1:1 ТОЧНЫЙ (нуль дрейфа на 24.16M
+   lane-строк), 10804 честных bounce; drnp=ok, r6=/tc=/tse=(454:1)/sem=/nia=/wf=/wl= несут
+   эру; роутер спокоен (fastMs=158, bigbox=0/0). Парное чтение: пропорция b122-консульта
+   (753.77→109.89) на off 855.70 = 124.75 → 113.37 = **−11.38** — благоприятное ЗА ±5-8
+   (дневная инфляция off +13.5% при on +3.5 — зеркала движка поглощают режим).
+5. ВЕРДИКТ: **KEPT — SHIPPED DEFAULT ARMED** (прецедент b112/b114/b118: ГЕЙТ PASS + машина
+   поясом + parity green + чтение за бэндом). Shipped default = CE_SLANE armed; CE_SLANE=0 =
+   точная pre-b123 форма; re-прайс кандидат тихого дня. targets.md §1l(10) записан.
+6. ОЧЕРЕДЬ-169: (1) НОВЫЕ ВОЗМОЖНОСТИ ПЛАТФОРМЫ (директива пользователя "ИЗПОЛЬЗУЕМ ВСЕ
+   НОВЫЕ ВОЗМОЖНОСТИ НА МАКСИМУМ"): CRUSSTY_SYSTEM_GC (переброс System.gc на Rust — полиси
+   force/skip против сейв-бёрстов хвоста T1-T4), JVM Core graft (Java-метод → Rust-натив —
+   живое направление A3/hot-edit), hot_reload; (2) NM_ALIVE re-price (b115, 454:1, тихий день);
+   (3) хвост T1-T4 (p95). Планка: untaxed p50 ~109-114 (день 855-off) → 50. Сессия итого:
+   b123 KEPT-ARMED + платформа обновлена и освоена (гонка задокументирована).

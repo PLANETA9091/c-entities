@@ -24638,8 +24638,20 @@ public final class CeHooks {
     // off/BAD (armed: trans>0 on the goal-scale leg AND trans == consum;
     // the bail counter rides the belt tail as information).
     // ==================================================================
+    // THE B123 VERDICT: KEPT — SHIPPED DEFAULT ARMED (the b112/b114/b118
+    // precedent: ГЕЙТ PASS + the mechanism belt-proven + parity green +
+    // the favorable read). The flights: parity 12/12 bit-identical
+    // (51397094355, CE_SLANE=1 CE_SFORK=0) + the consult ГЕЙТ PASS
+    // 855.70/113.37/0.132 (51401311046, the era stack + slane=true) with
+    // tc2=24,159,091/24,159,091/ok — the 1:1 EXACT over 24.16M lane rows,
+    // 10804 honest bails, the router calm (fastMs=158, bigbox=0/0). The
+    // proportion read (the b122 consult 753.77→109.89 at the off 855.70
+    // = 124.75) = −11.38 — the favorable direction beyond the ±5-8 day
+    // band (the cross-day class; the quiet-day re-price candidate).
+    // CE_SLANE=0 = the exact pre-b123 shape (the bisect/kill switch; the
+    // workflow pins BOTH directions on BOTH legs).
     public static final boolean SLANE_ON =
-            "1".equals(System.getenv("CE_SLANE"));
+            !"0".equals(System.getenv("CE_SLANE"));
     private static byte[][] SL_HAS;         // per worker: the lane-row flag
     private static int[][] SL_OP;           // per worker: the packet op bits
     private static Object[][] SL_PK;        // per worker: stride-7 packet refs
