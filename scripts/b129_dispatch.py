@@ -7,10 +7,10 @@ Single leg dispatch; the run is polled to completion."""
 import json, re, sys, time, urllib.request
 
 REPO = 'PLANETA9091/c-entities'
-ENV = '/home/z/my-project/.git-credentials'
+ENV = '/home/z/my-project/c-entities/.git/config'
 
 def token():
-    m = re.match(r'https://[^:@/]+:([^@]+)@github.com', open(ENV).read())
+    m = re.search(r'https://[^:@/]+:([^@]+)@github.com', open(ENV).read())
     if m:
         return m.group(1)
     raise SystemExit('no token')
