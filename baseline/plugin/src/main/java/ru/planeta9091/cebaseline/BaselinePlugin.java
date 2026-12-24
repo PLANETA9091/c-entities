@@ -100,6 +100,10 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
 
     private final List<double[]> samples = new ArrayList<>();
     private final List<double[]> tickDurations = new ArrayList<>();
+    // b131: the per-tick CPU witness anchor (the previous tick's
+    // getCurrentThreadCpuTime — the delta pair with getTickDuration is the
+    // tick-precise CPU/wall split; -1 = the warmup, dropped by the census).
+    private long lastTickCpuNano = -1L;
 
     // tile fill queue: type,x,y,z
     private final Deque<int[]> placeQueue = new ArrayDeque<>();
@@ -562,7 +566,19 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 }
             }
             case "MEASURE" -> {
-                tickDurations.add(new double[]{tickNo, e.getTickDuration()});
+                // b131: the per-tick CPU witness — the delta pair (wall from
+                // getTickDuration, CPU from getCurrentThreadCpuTime) IS the
+                // CPU/wall split, tick-precise, zero drift (the b130 judge:
+                // the JFR ThreadCPULoad normalization artifact is bypassed
+                // entirely; the OFF leg carries the same series — the vanilla
+                // baseline gets its own CPU/wall read). The first sample is
+                // the warmup (-1 — dropped by the census).
+                long cpuN = java.lang.management.ManagementFactory.getThreadMXBean()
+                        .getCurrentThreadCpuTime();
+                double cpuMs = lastTickCpuNano < 0 ? -1.0
+                        : (cpuN - lastTickCpuNano) / 1_000_000.0;
+                lastTickCpuNano = cpuN;
+                tickDurations.add(new double[]{tickNo, e.getTickDuration(), cpuMs});
                 if (tickNo % 200 == 0) {
                     double heapUsed = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576.0;
                     // L8 parity telemetry: item MASS (sum of stack counts) + live
@@ -716,6 +732,13 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
         for (int i = 0; i < tickDurations.size(); i++) {
             if (i > 0 && i % 20 == 0) j.append("\n   ");
             j.append(String.format(Locale.ROOT, "%.2f", tickDurations.get(i)[1]));
+            if (i + 1 < tickDurations.size()) j.append(',');
+        }
+        j.append("],\n  \"tick_cpu_ms\": [");
+        for (int i = 0; i < tickDurations.size(); i++) {
+            if (i > 0 && i % 20 == 0) j.append("\n   ");
+            j.append(String.format(Locale.ROOT, "%.2f", tickDurations.get(i).length > 2
+                    ? tickDurations.get(i)[2] : -1.0));
             if (i + 1 < tickDurations.size()) j.append(',');
         }
         j.append("]\n}\n");

@@ -1092,6 +1092,29 @@ fn pgf_sampler() {
                 body,
                 zero
             ));
+            // b131 v2: the CPU-RANKED line (the b130 lesson — the PGF body
+            // lists only FAULTING threads, the CPU-busy faultless cohort
+            // (the steady-state tick thread!) was invisible per-thread and
+            // only the totals carried it): the same window aggregate,
+            // ranked by cpu desc, top-6, zero-fault threads INCLUDED.
+            //   [c-entities] PGFC w=N cpuMs=D thr=name:cpu;...; idle=K
+            // (idle = the threads with zero CPU in the window).
+            let mut crows: Vec<(&String, &(u64, u64, u64))> =
+                win.iter().filter(|(_, v)| v.2 > 0).collect();
+            crows.sort_by_key(|(_, v)| std::cmp::Reverse(v.2));
+            let mut cbody = String::new();
+            for (n, v) in crows.iter().take(6) {
+                cbody.push_str(&format!("{}:{};", n, v.2 * 10));
+            }
+            cbody.pop(); // the trailing ';'
+            let idle = win.values().filter(|v| v.2 == 0).count();
+            cplug_sdk::log::info(&format!(
+                "[c-entities] PGFC w={} cpuMs={} thr={} idle={}",
+                samples / WIN_SAMPLES,
+                tc * 10,
+                cbody,
+                idle
+            ));
             win.clear();
         }
     }

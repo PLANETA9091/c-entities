@@ -2550,6 +2550,32 @@ public final class CeHooks {
         }
     }
 
+    // b131: the tick-thread CPU belt witness (the b130 judge — the JFR
+    // ThreadCPULoad 16.5% reading was the normalization artifact; the honest
+    // coarse read pairs getCurrentThreadCpuTime deltas with the belt tick
+    // deltas: cpu=<dms>/<dticks>=<msPerTick>mt). Passive: the reads ride the
+    // existing 100-tick belt print; the parity legs compare world snapshots,
+    // not logs — behavior-neutral. The per-tick precise form lives in the
+    // baseline judge (the plugin's tick_cpu_ms series, BOTH legs).
+    static long cpuBeltLastNano = -1L;
+    static int cpuBeltLastTick = -1;
+
+    static String cpuToken() {
+        long now = java.lang.management.ManagementFactory.getThreadMXBean()
+                .getCurrentThreadCpuTime();
+        int tk = net.minecraft.server.MinecraftServer.currentTick;
+        long last = cpuBeltLastNano;
+        int lt = cpuBeltLastTick;
+        cpuBeltLastNano = now;
+        cpuBeltLastTick = tk;
+        if (now < 0 || last < 0 || lt < 0 || tk < lt) {
+            return "warm";
+        }
+        long dms = (now - last) / 1_000_000L;
+        int dt = Math.max(1, tk - lt);
+        return dms + "/" + dt + "=" + (dms / dt) + "mt";
+    }
+
     public static String stats() {
         gcCensusSnap();
         return "fast=" + queriesFast + " mirror=" + queriesMirror
@@ -3037,7 +3063,11 @@ public final class CeHooks {
                 // (pfc=H/M/1 means the weave armed; the misses are the
                 // distinct chunks touched since boot, bounded by the map)
                 + " pfc=" + pfcHits + "/" + pfcMiss + "/" + (PFC_ON ? 1 : 0)
-                + " active=" + ACTIVE + " lastErr=" + lastErrorText;
+                + " active=" + ACTIVE + " lastErr=" + lastErrorText
+                // b131: the tick-thread CPU belt witness (the coarse 100-tick
+                // read; the per-tick precise series rides the judge's
+                // tick_cpu_ms — BOTH legs).
+                + " cpu=" + cpuToken();
     }
 
     /** L4 gate telemetry: per-bucket (every registered world) EMA/N snapshot
