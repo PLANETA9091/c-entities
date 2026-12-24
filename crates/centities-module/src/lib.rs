@@ -929,12 +929,12 @@ fn precompute_activation(loader: jni::jobject) {
 
 static PGF_ARMED: AtomicBool = AtomicBool::new(false);
 
-/// One thread snapshot: (comm, minflt, majflt, utime+stime jiffies).
-/// proc stat layout after the LAST ')': state ppid pgrp session tty tpgid
-/// flags minflt cminflt majflt cmajflt utime stime ... (the comm may embed
-/// spaces/parens — the rfind anchor is the only safe split).
-fn pgf_thread_snap(tid: u32) -> Option<(String, u64, u64, u64)> {
-    let stat = std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).ok()?;
+/// The stat parser (pure — unit-tested below): after the LAST ')' the
+/// fields are state ppid pgrp session tty tpgid flags minflt cminflt
+/// majflt cmajflt utime stime ... (proc(5) — minflt is the 10th, majflt
+/// the 12th, utime the 14th, stime the 15th column of the full line).
+/// Returns (minflt, majflt, utime+stime jiffies).
+fn pgf_parse_stat(stat: &str) -> Option<(u64, u64, u64)> {
     let rp = stat.rfind(')')?;
     let rest = &stat[stat[..rp].len() + 1..];
     let (mut minf, mut majf, mut cj) = (0u64, 0u64, 0u64);
@@ -949,10 +949,56 @@ fn pgf_thread_snap(tid: u32) -> Option<(String, u64, u64, u64)> {
             break;
         }
     }
+    Some((minf, majf, cj))
+}
+
+/// One thread snapshot: (comm, minflt, majflt, utime+stime jiffies).
+fn pgf_thread_snap(tid: u32) -> Option<(String, u64, u64, u64)> {
+    let stat = std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).ok()?;
+    let (minf, majf, cj) = pgf_parse_stat(&stat)?;
     let name = std::fs::read_to_string(format!("/proc/self/task/{tid}/comm"))
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| format!("tid{tid}"));
     Some((name, minf, majf, cj))
+}
+
+#[cfg(test)]
+mod pgf_tests {
+    use super::*;
+
+    #[test]
+    fn pgf_stat_field_indices_are_proc5_exact() {
+        // comm embeds a space AND a ')'; after it: state(0) ppid(1) pgrp(2)
+        // session(3) tty(4) tpgid(5) flags(6) minflt(7) cminflt(8)
+        // majflt(9) cmajflt(10) utime(11) stime(12) — the synthetic line
+        // carries 111/222/333/444 so a shifted index reads a wrong number.
+        let line = "1234 (Server threa)d #1) S 1 2 3 4 5 6 111 0 222 0 333 444 0 0 extra\n";
+        let (mf, mj, cj) = pgf_parse_stat(line).expect("parse");
+        assert_eq!(mf, 111, "minflt index");
+        assert_eq!(mj, 222, "majflt index");
+        assert_eq!(cj, 333 + 444, "utime+stime index");
+        // a truncated line (the read raced the thread death) still parses
+        let short = "55 (w) R 1 2 3 4 5 6 9\n";
+        let (mf2, mj2, cj2) = pgf_parse_stat(short).expect("parse short");
+        assert_eq!((mf2, mj2, cj2), (9, 0, 0), "missing fields default 0");
+    }
+
+    #[test]
+    fn pgf_thread_snap_parses_a_live_thread() {
+        let ent = std::fs::read_dir("/proc/self/task")
+            .expect("procfs")
+            .next()
+            .expect("a live thread")
+            .expect("readdir");
+        let tid: u32 = ent.file_name().to_string_lossy().parse().expect("tid");
+        let (name, _minf, _majf, cj) = pgf_thread_snap(tid).expect("stat");
+        assert!(!name.is_empty(), "comm empty");
+        assert!(
+            name.len() <= 15,
+            "comm longer than the kernel 15-char bound: {name}"
+        );
+        assert!(cj < 100_000_000, "jiffies implausible: {cj}");
+    }
 }
 
 /// The census loop: fixed-rate 500ms samples, 2s window aggregates, ONE log
