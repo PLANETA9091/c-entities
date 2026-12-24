@@ -828,29 +828,22 @@ jobs:
                   # slot (the pp=/ct=/as= precedent): the flight-graded
                   # verdict closed the rung; the pfc= token prints passively
                   # (the shipped policy = the cache OFF).
-                  # b115 - the NM-ALIVE stamp belt: the nma= snapshot
-                  # (hits/fills/knocks + the state). The token carries the
-                  # LEADING-SPACE anchor (the b85 lesson) and shadows no
-                  # neighbor. Armed (nmAlive=true): the state MUST NOT be
-                  # off; the workload asserts (hits>0 on the mob-bearing
-                  # legs) ride the VERDICT read, not the gate (the b85-fix2
-                  # lesson). The mixed-200k legs MUST show the stamp live
-                  # (ok) on the mob-bearing shape - a dead stamp names a
-                  # dead cohort. Off asserts the clean 0/0/0/off (the
-                  # counters never move without the arm).
-                  NMANAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " nma=[0-9]+/[0-9]+/[0-9]+/(ok|arm|off)" || true)
-                  case "$NMANAP" in
-                    *"nma="*)
-                      if [ "${CE_NMALIVE_INPUT:-false}" != "false" ]; then
-                        echo "$NMANAP" | grep -q "/off" && { echo "FATAL: nma state off while nmAlive=true (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        if [ "$SC" = "mixed-200k" ]; then
-                          echo "$NMANAP" | grep -q "/ok" && echo "$NMANAP" | grep -qE "nma=[1-9][0-9]*/" || { echo "FATAL: the b115 alive stamp empty on mixed-200k (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        fi
-                      else
-                        [ "$NMANAP" = " nma=0/0/0/off" ] || { echo "FATAL: nma counters dirty with the stamp off (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      fi ;;
-                    *) echo "FATAL: nma= snapshot missing (r$r $SC snap=$NMANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
-                  esac
+                  # b115 - the NM-ALIVE STAMP belt RETIRED with the slot
+                  # recycle (the b132 vrDiet rung, the eighteenth b110-fix
+                  # use): the nma=0/0/0/off token stays a passive witness on
+                  # the tail (CE_NM_ALIVE=0 pinned in EXTRA_ENV verbatim —
+                  # the pp=/ct=/as=/ia=/aq= precedent); nobody dispatches
+                  # the old A/B anymore. The b132 vrDiet WITNESS rides the
+                  # verifier's own log instead: with vrDiet=true the
+                  # 'deferred idle guard applied' lines are the ONE-SHOT
+                  # count (<=6 = the 3 idle-control classes + the failed-rc
+                  # retries; the pre-b132 storm printed 213 — the b131
+                  # census); the storm shape (vrDiet=false) asserts nothing
+                  # (the old shape is legal — the shipped default).
+                  if [ "${CE_NMALIVE_INPUT:-false}" = "true" ]; then
+                    VRAPPLIED=$(grep -c "deferred idle guard applied" "$LOG" || true)
+                    [ "$VRAPPLIED" -le 6 ] || { echo "FATAL: the verifier storm NOT dieted (r$r $SC applied=$VRAPPLIED — the one-shot expects <=6)"; grep "deferred idle guard applied" "$LOG" | tail -3; exit 1; }
+                  fi
                   # b116 - the SIT-TICKS MIRROR: MOVED OUT with the recycled slot (the
                   # pp=/ct=/as=/ia=/aq= precedent): the verdict KEPT-INERT-
                   # BY-CONTENT (the clear()-churn), the stn=0/0/0/off token
