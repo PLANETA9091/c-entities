@@ -197,13 +197,6 @@ for kv in ${EXTRA_ENV:-}; do export "$kv"; done
 # the console reader outright (org.bukkit.craftbukkit.Main: ldc "noconsole").
 # The module's System.out diagnostics still land in server.log (stdout is
 # redirected); no bench path reads the console. Both legs share it — paired.
-java -Xms"${XMS:-2G}" -Xmx"$XMX" -XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:+ExitOnOutOfMemoryError \
-  -XX:NativeMemoryTracking=summary \
-  ${MERGE_PROP} \
-  ${MOBAI_PROP} \
-  ${AIFLOOR_PROP} \
-  ${EXTRA_JVM:-} \
-  "${AGENT_ARGS[@]}" \
 JFR_SETTINGS="filename=$R/rec.jfr,settings=profile,dumponexit=true,maxsize=256m,stackdepth=64"
 # b129 REVEAL: the invisible-class reveal — the extended recording shape (the
 # inline event settings, the JDK-25 syntax pinned in the local battery: the
@@ -212,7 +205,13 @@ JFR_SETTINGS="filename=$R/rec.jfr,settings=profile,dumponexit=true,maxsize=256m,
 # on BOTH legs (the identical argv pairing rule). The sub-20ms parks, the
 # monitor enters/waits and the 10ms native samples expose the b128 rank-5
 # rest owner (the monitors invisible in profile.jfc, the parks swallowed by
-# the 20ms threshold).
+# the 20ms threshold). The argv rides a bash ARRAY (JFR_ARG) — the
+# ${RUN_JFR:+...="..."} quote-removal trap fed java the literal
+# JFR_SETTINGS=... word as the MAIN CLASS (the run 51612388718 witness: the
+# block landed INSIDE the argv continuation and the word-splitting broke the
+# launch — the b129 battery lesson).
+JFR_ARG=()
+if [ -n "${RUN_JFR:-}" ]; then JFR_ARG=(-XX:StartFlightRecording="$JFR_SETTINGS"); fi
 if [ "${RUN_JFR_REVEAL:-0}" = "1" ]; then
   JFR_SETTINGS="$JFR_SETTINGS,jdk.ThreadPark#threshold=1ms"
   JFR_SETTINGS="$JFR_SETTINGS,jdk.JavaMonitorEnter#enabled=true"
@@ -222,11 +221,18 @@ if [ "${RUN_JFR_REVEAL:-0}" = "1" ]; then
   JFR_SETTINGS="$JFR_SETTINGS,jdk.ThreadSleep#enabled=true"
   JFR_SETTINGS="$JFR_SETTINGS,jdk.ThreadSleep#threshold=1ms"
   JFR_SETTINGS="$JFR_SETTINGS,jdk.NativeMethodSample#period=10ms"
+  # re-derive AFTER the reveal append (the reveal extends ONLY the settings
+  # string — the rest of the argv is the pre-b129 verbatim)
+  JFR_ARG=(-XX:StartFlightRecording="$JFR_SETTINGS")
 fi
-  ${RUN_JFR:+-XX:StartFlightRecording="$JFR_SETTINGS"} \
-  # (the argv line above was the pre-b129 verbatim: filename=$R/rec.jfr,
-  # settings=profile,dumponexit=true,maxsize=256m,stackdepth=64 — the reveal
-  # extends ONLY the settings string, the rest of the argv is untouched)
+java -Xms"${XMS:-2G}" -Xmx"$XMX" -XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:+ExitOnOutOfMemoryError \
+  -XX:NativeMemoryTracking=summary \
+  ${MERGE_PROP} \
+  ${MOBAI_PROP} \
+  ${AIFLOOR_PROP} \
+  ${EXTRA_JVM:-} \
+  "${AGENT_ARGS[@]}" \
+  "${JFR_ARG[@]}" \
   -jar paper.jar nogui --noconsole < /dev/null > "$R/server.log" 2>&1 &
 JPID=$!
 
