@@ -6,31 +6,31 @@ Server: `26.3-278-3ea487e (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 25053 -> 25043) |
+| entities spawned | 25000 (items 0 / stands 0 / zombies 25000) (merge shrink: 25060 -> 25037) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 39.726 / 73.225 / 144.408 / 255.546 |
-| MSPT mean, ms | 50.771 |
+| MSPT p50 / p90 / p99 / max, ms | 35.476 / 52.317 / 134.975 / 188.696 |
+| MSPT mean, ms | 43.598 |
 | TPS estimate (1000/p50) | 20.0 |
-| heap used / max, MB | 1763.3 / 4096.0 |
+| heap used / max, MB | 1926.0 / 4096.0 |
 | measured ticks | 600 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 10.22% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
-| 2 | 5.80% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
-| 3 | 3.91% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23770` |
-| 4 | 3.86% | `dev.planeta9091.centities.CeHooks.slMetaGroup(Entity, ServerEntity) line: 25231` |
-| 5 | 3.24% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 6 | 2.06% | `net.minecraft.world.level.ChunkPos.z() line: 20` |
-| 7 | 2.03% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26066` |
-| 8 | 1.65% | `it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet.contains(Object) line: 446` |
-| 9 | 1.57% | `sun.misc.Unsafe.getDouble(Object, long) line: 409` |
-| 10 | 1.52% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23882` |
-| 11 | 1.19% | `net.minecraft.world.entity.ai.attributes.AttributeMap.getAttributesToSync() line: 34` |
-| 12 | 1.14% | `net.minecraft.world.entity.LivingEntity.getBukkitEntity() line: 4989` |
-| 13 | 1.01% | `sun.misc.Unsafe.getByte(Object, long) line: 279` |
-| 14 | 0.99% | `dev.planeta9091.centities.CeHooks.slTranscribe(int, int, Entity, Object, int, int, int) line: 24864` |
-| 15 | 0.97% | `net.minecraft.world.entity.Entity.getEntityData() line: 692` |
+| 1 | 9.79% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
+| 2 | 8.28% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
+| 3 | 6.34% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23839` |
+| 4 | 3.83% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
+| 5 | 3.50% | `dev.planeta9091.centities.CeHooks.slMetaGroup(Entity, ServerEntity) line: 25300` |
+| 6 | 2.38% | `net.minecraft.world.level.ChunkPos.z() line: 20` |
+| 7 | 2.17% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26135` |
+| 8 | 1.33% | `sun.misc.Unsafe.getDouble(Object, long) line: 409` |
+| 9 | 1.24% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14610` |
+| 10 | 1.16% | `net.minecraft.world.entity.LivingEntity.getBukkitEntity() line: 4989` |
+| 11 | 1.12% | `dev.planeta9091.centities.CeHooks.spServeEntity$(ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean, boolean, PotentialCalculator, Object2IntOpenHashMap, Entity) line: 21287` |
+| 12 | 1.10% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23951` |
+| 13 | 0.97% | `net.minecraft.world.entity.ai.attributes.AttributeMap.getAttributesToSync() line: 34` |
+| 14 | 0.95% | `net.minecraft.world.entity.Entity.getEntityData() line: 692` |
+| 15 | 0.95% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() line: 122` |
 
