@@ -14,6 +14,12 @@ def token():
         m = re.match(r'GITHUB_TOKEN=(\S+)', line)
         if m:
             return m.group(1)
+    # the .env fallback (the b130 era): the git-config embedded token —
+    # the same source the dispatchers read (b129/b130 dispatch form).
+    m = re.search(r'https://[^:@/]+:([^@]+)@github.com',
+                  open('/home/z/my-project/c-entities/.git/config').read())
+    if m:
+        return m.group(1)
     raise SystemExit('no GITHUB_TOKEN')
 
 
