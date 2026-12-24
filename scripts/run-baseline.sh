@@ -204,7 +204,29 @@ java -Xms"${XMS:-2G}" -Xmx"$XMX" -XX:+UseG1GC -XX:MaxGCPauseMillis=50 -XX:+ExitO
   ${AIFLOOR_PROP} \
   ${EXTRA_JVM:-} \
   "${AGENT_ARGS[@]}" \
-  ${RUN_JFR:+-XX:StartFlightRecording="filename=$R/rec.jfr,settings=profile,dumponexit=true,maxsize=256m,stackdepth=64"} \
+JFR_SETTINGS="filename=$R/rec.jfr,settings=profile,dumponexit=true,maxsize=256m,stackdepth=64"
+# b129 REVEAL: the invisible-class reveal — the extended recording shape (the
+# inline event settings, the JDK-25 syntax pinned in the local battery: the
+# standalone params FIRST, the event#setting overrides after; the
+# JavaMonitorEnter has no stacktrace option). Behavior-neutral: the tax lands
+# on BOTH legs (the identical argv pairing rule). The sub-20ms parks, the
+# monitor enters/waits and the 10ms native samples expose the b128 rank-5
+# rest owner (the monitors invisible in profile.jfc, the parks swallowed by
+# the 20ms threshold).
+if [ "${RUN_JFR_REVEAL:-0}" = "1" ]; then
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.ThreadPark#threshold=1ms"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.JavaMonitorEnter#enabled=true"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.JavaMonitorEnter#threshold=1ms"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.JavaMonitorWait#enabled=true"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.JavaMonitorWait#threshold=1ms"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.ThreadSleep#enabled=true"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.ThreadSleep#threshold=1ms"
+  JFR_SETTINGS="$JFR_SETTINGS,jdk.NativeMethodSample#period=10ms"
+fi
+  ${RUN_JFR:+-XX:StartFlightRecording="$JFR_SETTINGS"} \
+  # (the argv line above was the pre-b129 verbatim: filename=$R/rec.jfr,
+  # settings=profile,dumponexit=true,maxsize=256m,stackdepth=64 — the reveal
+  # extends ONLY the settings string, the rest of the argv is untouched)
   -jar paper.jar nogui --noconsole < /dev/null > "$R/server.log" 2>&1 &
 JPID=$!
 
