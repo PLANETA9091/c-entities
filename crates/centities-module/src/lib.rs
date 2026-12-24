@@ -1456,11 +1456,13 @@ fn arm_module() {
     // hook the ORIGINAL bytes on every pass, so byte-level markers cannot
     // detect "already applied" — only live execution can.
     std::thread::spawn(|| {
-        // b132 THE VERIFIER STORM DIET (CE_VRDIET=1): the deferred-weave
-        // re-apply becomes ONE-SHOT per class. The pre-b132 shape re-applied
-        // the idle-control (L36) and activation (N2-M1.8b) classes on EVERY
-        // verifier check while the static woven flag stood — the b131 record
-        // census: 55 RedefineClasses ops in the 44s measure band
+        // b132 THE VERIFIER STORM DIET: the deferred-weave re-apply is
+        // ONE-SHOT per class (the b132 verdict: KEPT — SHIPPED DEFAULT
+        // ARMED — unset = the diet; CE_VRDIET=0 = the exact pre-b132 storm
+        // shape as the opt-out). The pre-b132 shape re-applied the
+        // idle-control (L36) and activation (N2-M1.8b) classes on EVERY
+        // verifier check while the static woven flag stood — the b131
+        // record census: 55 RedefineClasses ops in the 44s measure band
         // (LookControl x19 / PathNavigation x18 / MoveControl x18), p50
         // 76.4ms STW each (max 100.5), 4252ms = 9.7% of the band, the burst
         // ticks (2-3 ops back-to-back per 2s check) = THE TAIL OWNER (the
@@ -1470,13 +1472,14 @@ fn arm_module() {
         // idempotent (the same original bytes -> the same woven result),
         // the weave is already live. The deferred duty (the late class
         // load) needs ONE apply — the one-shot state below restores it; a
-        // failed rc (<0) stays unmarked and retries on the next check (the
-        // pre-b132 protocol). unset/0 = the exact pre-b132 shape (the
-        // b115/b120/b122/b130 opt-in precedent; the parity flights never
-        // set it).
+        // failed rc (<0) stays unmarked and retries on the next check. The
+        // reloaded-class edge (the first rc=0 closes the re-apply; a
+        // mid-run reload stays vanilla until the next boot) was not
+        // observed on the workload and the pre-b132 repeats were blind
+        // anyway (the deferred block never had a counter gate).
         let vr_diet = std::env::var("CE_VRDIET")
-            .map(|v| v == "1" || v == "true")
-            .unwrap_or(false);
+            .map(|v| !(v == "0" || v == "false"))
+            .unwrap_or(true);
         let mut idle_applied: std::collections::HashSet<&'static str> =
             std::collections::HashSet::new();
         let mut act_applied: std::collections::HashSet<&'static str> =

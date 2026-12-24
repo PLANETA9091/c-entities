@@ -84,9 +84,13 @@ def dur_s(d):
 
 
 def jfr_events(jfr, types, tag):
-    cp = os.path.join(CACHE, tag + ".pkl")
+    # the cache tag carries the RECORD's identity (the basename + size) —
+    # the b132 census bug: two records sharing the default cache dir and the
+    # same tag ("on_gc") swapped their cached event sets silently
+    import pickle
+    ident = f"{os.path.basename(jfr)}_{os.path.getsize(jfr)}"
+    cp = os.path.join(CACHE, ident.replace('.', '_') + "_" + tag + ".pkl")
     if os.path.exists(cp):
-        import pickle
         with open(cp, "rb") as f:
             return pickle.load(f)
     out = subprocess.run(
@@ -276,7 +280,7 @@ def main():
         print(f"  {site:<34} n={len(evs):>5}  sum={tot * 1000:>8.0f}ms  "
               f"p50={pct(durs, 50) * 1000:>6.1f}  p95={pct(durs, 95) * 1000:>6.1f}"
               f"  max={durs[-1] * 1000:>7.1f}ms"
-              f"  ({tot / max(1e-9, w_hi - w_lo) * 1000:.2f} ms/tick)")
+              f"  ({tot / max(1e-9, w_hi - w_lo) * 1000:.2f} ms/s of the band wall)")
 
     # ---------------- the duration bands ----------------
     print("\n== DURATION BANDS (tick thread parks, count / sum ms) ==")
