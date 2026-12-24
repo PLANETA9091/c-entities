@@ -93,9 +93,9 @@ on:
         required: false
         default: 'true'
       wfork:
-        description: "true = the b93 PHASE-3 WALK-VERDICT FORK arms on BOTH legs: CE_WFORK=1 via the EXTRA_ENV slot (doc 68 §1a phase B — THE FORK IS REUSED: the SAME RV pool serves TWO bursts per tick — burst 1 the b92 tracker ring, burst 2 the WALK verdict segments; the wvl dense list partitions into contiguous segments — each worker stamps the per-entry verdict byte and runs the PURE row bodies (the quiet fused bumps, the wire/stand checks) inline; the tick thread applies the effectful rows IN WALK ORDER (the despawn tails, the belt clears, the dispatch chains, the mob sight rows, the accepts); the workers read ONLY pass-stable inputs — the quiet route decision IS the prep verdict (no async bit read — the drift class empty); zero shared-counter bumps under the fork (the b92 ping-pong class structurally absent); the worker throw = the FATAL belt class). false = CE_WFORK=0 = the exact pre-b93 walk (wf=0/0/0/0/0/0/off). Default true — the shipped jar default is armed; requires the RV pool (r6core=true) — the reuse story"
+        description: "true = the b133 TRACKER-ROUTE CENSUS arms on BOTH legs: CE_TRC=1 via the EXTRA_ENV slot (the NINETEENTH b110-fix: the b93 walk-verdict fork's input slot is recycled - the wf= counters keep moving, CE_WFORK=1 rides the static EXTRA_ENV pin verbatim, the control stays reachable via a manual EXTRA_ENV edit, the CE_QMAP=1 form; the b93 verdict settled KEPT-ARMED, nobody dispatches the old A/B). THE b133 CENSUS CONTEXT: the selfs CPU census on the clean run-281 record named the tracker family rank 1 (~63.5 ms/tick: ST newTrackerTick$/rvDrainApply 25.3 + the ce-r6 tcWorkerRoute 37.2 + slTranscribe ~35) but the C2 inlining folds the route's branch verdicts into ONE leaf frame (route-leaf 1036/1599 = tcWorkerRoute ITSELF) and the RV window silences the shared counters (RV_CNT_MODE - the boot-only ttlDecl numbers are the warmup phase) - the NUL-vs-near split of the 21M route-2 rows and the fuse decline gates are UNNAMEABLE from the artifact. THE INSTRUMENT (behavior-neutral, the b131 instruments precedent): per-worker flat counters sampled 1/16 (the deterministic cohort, the exact proportions survive), merged at the join (the b92 shim discipline - the workers never touch the shared totals), printed as the passive trc= token: trc=NUL2/NUL0/SEND/LANES/ZERO/R1/R1rem/R1unc/R1nul (the route verdict split - the route-2 NUL-vs-near question the diet form reads) + dChunk/dSeen/dSe/dTrk/dInterp/dHard/dSync/dFuse (WHY the rows reach the apply branch at all: the ttlFastPath decline gates + the fuse-true) + tExit/tP2 (the transcribe shapes: the exit-shape vs the phase-2 mutations). Cost: one predictable branch + one flat-array store per sampled row per site (~15 sites) = <0.5 ms/tick at 16.8k rows/tick - the opt-in price. unset/0 = the exact pre-b133 shape (zero counters, zero token work, the b85 passive-token contract: the counters never move without the arm; the parity flights never set it - bit-identical). Default false - the census is a consultable instrument, no shipped flip"
         required: false
-        default: 'true'
+        default: 'false'
       slane:
         # THE B110-FIX SLOT RECYCLE PRECEDENT (eleventh use): the 25-input
         # hard limit — this slot carried the b95 ACTIVATION QUERY SERVE
@@ -535,7 +535,13 @@ jobs:
             # directions on BOTH legs; the fork requires the RV pool, so
             # wfork=true with r6core=false keeps the exact serial walk (the
             # pool absent — rvWalkFork returns null, the wf= shape off).
-            if [ "${CE_WFORK_INPUT:-true}" = "false" ]; then WENV="CE_WFORK=0"; else WENV="CE_WFORK=1"; fi
+            # b133 - THE TRACKER-ROUTE CENSUS rides the wfork slot (the
+            # NINETEENTH b110-fix): CE_WFORK=1 rides the static EXTRA_ENV
+            # pin verbatim (the b93 verdict armed, the wf= counters keep
+            # moving), the input pins the census BOTH directions on BOTH
+            # legs (the pairing rule). Behavior-neutral: the sampled
+            # counters are per-worker flat arrays merged at the join.
+            if [ "${CE_WFORK_INPUT:-false}" = "false" ]; then WENV="CE_TRC=0"; else WENV="CE_TRC=1"; fi
             # b94 R5-deep — THE PUSH-GATE RE-CALIBRATION: the input pins the
             # gate VALUE on BOTH legs (true = 16, the rung's armed shape;
             # false = 96 = the shipped pre-b94 addendum-18 constant). The
@@ -731,14 +737,14 @@ jobs:
             # by the b126 verdict — p95 +80/p99 +41; the slot is recycled into the
             # reveal recording-shape input above). The reveal rides
             # RUN_JFR_REVEAL into run-baseline.sh — see the RJFR block.
-                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} vrDiet=${CE_NMALIVE_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
+                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} vrDiet=${CE_NMALIVE_INPUT:-false} trc=${CE_WFORK_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" RUN_JFR_REVEAL="$RREVEAL" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV CE_NM_ALIVE=0 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV CE_NM_ALIVE=0 CE_WFORK=1 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then

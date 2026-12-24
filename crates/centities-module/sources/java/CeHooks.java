@@ -2925,6 +2925,21 @@ public final class CeHooks {
                                         : (slBail > 0 ? "/ok" : "/arm")))
                         : "/off")
                 + "/" + slBail
+                // b133: the tracker-route census token — passive (the
+                // counters never move without CE_TRC=1, the b85
+                // passive-token contract). off = the exact pre-b133 shape.
+                // trc=NUL2/NUL0/SEND/LANES/ZERO/R1/R1rem/R1unc/R1nul/
+                //      dChunk/dSeen/dSe/dTrk/dInterp/dHard/dSync/dFuse/
+                //      tExit/tP2 — the 1/16 sampled cohorts, whole-run.
+                + " trc=" + (CE_TRC
+                        ? (trcNUL2 + "/" + trcNUL0 + "/" + trcSEND
+                           + "/" + trcLANES + "/" + trcZERO + "/"
+                           + trcR1 + "/" + trcR1rem + "/" + trcR1unc
+                           + "/" + trcR1nul + "/" + trdChunk + "/"
+                           + trdSeen + "/" + trdSe + "/" + trdTrk + "/"
+                           + trdInterp + "/" + trdHard + "/" + trdSync
+                           + "/" + trdFuse + "/" + trsExit + "/" + trsP2)
+                        : "off")
                 // b96 A3-α: the region census belt — the per-region cohorts
                 // at the shipped RG_SHIFT / the edge cohort / the twin
                 // errors + the state. ok = the census live + twin clean;
@@ -22263,7 +22278,8 @@ public final class CeHooks {
      *  classic two-effect tail is the L61 syncVelocity consumption (below)
      *  — it runs only after every read has proven the empty-tracking shape,
      *  so the reads' relative order is still free. */
-    private static boolean ttlFastPath(Entity ent, Object te, Object chunk, int sid) {
+    private static boolean ttlFastPath(Entity ent, Object te, Object chunk,
+            int sid, int cw) {
         if (!RV_CNT_MODE) ttlFuseChecks++;
         if (!TTL_ON || !TTL_HANDLES_OK || U == null) return false;
         if (O_TE_SEEN <= 0 || O_TE_SE <= 0 || O_SE_TRACKED_PLAYERS <= 0
@@ -22294,6 +22310,7 @@ public final class CeHooks {
             }
             if (!ttlMemoEmpty) {
                 if (!RV_CNT_MODE) ttlDeclChunk++;
+                if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8]++;
                 return false;
             }
             // 2. seenBy empty — no removals could fire, updatePlayer loop
@@ -22301,6 +22318,7 @@ public final class CeHooks {
             Object seen = U.getObject(te, O_TE_SEEN);
             if (!(seen instanceof java.util.Set<?> ss) || !ss.isEmpty()) {
                 if (!RV_CNT_MODE) ttlDeclSeen++;
+                if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 1]++;
                 return false;
             }
             // 3. the ServerEntity side: the sendChanges fast-exit shape
@@ -22308,11 +22326,13 @@ public final class CeHooks {
             Object se = U.getObject(te, O_TE_SE);
             if (!(se instanceof net.minecraft.server.level.ServerEntity serverEntity)) {
                 if (!RV_CNT_MODE) ttlDeclSe++;
+                if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 2]++;
                 return false;
             }
             Object trk = U.getObject(serverEntity, O_SE_TRACKED_PLAYERS);
             if (!(trk instanceof java.util.Set<?> ts) || !ts.isEmpty()) {
                 if (!RV_CNT_MODE) ttlDeclTrk++;
+                if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 3]++;
                 return false;
             }
             if (O_SE_INTERP > 0
@@ -22340,12 +22360,14 @@ public final class CeHooks {
                                 instanceof net.minecraft.world.entity
                                         .SteppedInterpolationTracker)) {
                     if (!RV_CNT_MODE) ttlDeclInterp++;
+                    if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 4]++;
                     return false;
                 }
                 Object sitObj = U.getObject(serverEntity, O_SE_INTERP);
                 Object steps = U.getObject(sitObj, O_SIT_STEPS);
                 if (!(steps instanceof java.util.List<?> sl) || !sl.isEmpty()) {
                     if (!RV_CNT_MODE) ttlDeclInterp++; // a later replaceAll/addStep would mutate
+                    if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 4]++;
                     return false;
                 }
                 // b112: the DRAIN-SIDE mirror of the b85 syncPosition stamp —
@@ -22368,6 +22390,7 @@ public final class CeHooks {
                         spFastHits++; // the stamped false — the byte read skipped
                     } else if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
                         if (!RV_CNT_MODE) ttlDeclInterp++; // the syncPosition branch is live: addStep
+                        if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 4]++;
                         return false;
                     } else {
                         spFastFills++; // the real false read — stamp the slot
@@ -22375,6 +22398,7 @@ public final class CeHooks {
                     }
                 } else if (U.getByte(ent, O_ENT_SYNC_POS) != 0) {
                     if (!RV_CNT_MODE) ttlDeclInterp++; // the syncPosition branch is live: addStep
+                    if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 4]++;
                     return false;
                 }
                 RefField rfSD1 = VH_SIT_DELTA;
@@ -22417,6 +22441,7 @@ public final class CeHooks {
             }
             if (ent.moonrise$isHardColliding()) {
                 if (!RV_CNT_MODE) ttlDeclHard++;
+                if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 5]++;
                 return false;
             }
             if (ent.syncVelocity) {
@@ -22433,12 +22458,14 @@ public final class CeHooks {
                 // the z-return) and route vanilla.
                 if (ent instanceof net.minecraft.server.level.ServerPlayer) {
                     if (!RV_CNT_MODE) ttlDeclSync++;
+                    if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 6]++;
                     return false;
                 }
                 ent.syncVelocity = false;
             }
             // ALL conditions passed: this entity's tracker tick emits
             // nothing. Reproduce the unconditional effects:
+            if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8 + 7]++;
             ent.updateDataBeforeSync();                       // sendChanges bc 19-23 (javap: an EMPTY stub — the call itself is the whole effect)
             VarHandle vhSE2 = PP_SE_TICKCOUNT;
             if (vhSE2 != null) {
@@ -23622,6 +23649,46 @@ public final class CeHooks {
         RV_N = CE_R6CORE ? n : 0;
     }
 
+    // ==================================================================
+    // b133 - THE TRACKER-ROUTE CENSUS (behavior-neutral, opt-in CE_TRC=1;
+    // unset/0 = the exact pre-b133 shape: zero counters, zero token work —
+    // the b85 passive-token license; the parity flights never set it).
+    // The b133 selfs CPU census (the clean run-281 record, zero new
+    // flights) named the tracker family rank 1 (~63.5 ms/tick: ST
+    // newTrackerTick$/rvDrainApply 25.3 + the ce-r6 tcWorkerRoute 37.2)
+    // but the C2 inlining folds the route's branch verdicts into ONE leaf
+    // frame (the route-leaf cohort 1036/1599 = tcWorkerRoute ITSELF) and
+    // the RV window silences the shared counters (RV_CNT_MODE — the
+    // boot-only ttlDecl numbers are the warmup phase) — the NUL-vs-near
+    // split of the 21M route-2 rows and the fuse decline gates are
+    // UNNAMEABLE from the artifact. THE INSTRUMENT: per-worker flat
+    // counters sampled 1/16 (the deterministic cohort, the exact
+    // proportions survive), merged at the join (the b92 shim discipline:
+    // the workers never touch the shared totals), printed as the passive
+    // trc= token:
+    //   trc=NUL2/NUL0/SEND/LANES/ZERO/R1/R1rem/R1unc/R1nul — the route
+    //        verdict split (the route-2 NUL-vs-near question the diet
+    //        form reads);
+    //   dChunk/dSeen/dSe/dTrk/dInterp/dHard/dSync/dFuse — WHY the rows
+    //        reach the apply branch at all (the ttlFastPath decline
+    //        gates + the fuse-true);
+    //   tExit/tP2 — the transcribe shapes (the exit-shape vs the
+    //        phase-2 mutations; the builds ride the phase-2 share).
+    // The cost: one predictable branch + one flat-array store per
+    // sampled row per site (~15 sites) ≈ <0.5 ms/tick at 16.8k rows/tick
+    // — the opt-in price (the b131 instruments precedent).
+    // ==================================================================
+    public static final boolean CE_TRC =
+            "1".equals(System.getenv("CE_TRC"));
+    public static long[] TRD_ACC;   // per worker x 8: the fuse decline gates
+    public static long[] TRC_ACC;   // per worker x 16: the route verdicts
+    public static long[] TRS_ACC;   // per worker x 2: the transcribe shapes
+    public static long trcNUL2 = 0, trcNUL0 = 0, trcSEND = 0, trcLANES = 0,
+            trcZERO = 0, trcR1 = 0, trcR1rem = 0, trcR1unc = 0, trcR1nul = 0;
+    public static long trdChunk = 0, trdSeen = 0, trdSe = 0, trdTrk = 0,
+            trdInterp = 0, trdHard = 0, trdSync = 0, trdFuse = 0;
+    public static long trsExit = 0, trsP2 = 0;
+
     private static void rvEnsure() {
         if (RV_SID != null) return;
         synchronized (RV_LOCK) {
@@ -23678,6 +23745,13 @@ public final class CeHooks {
             }
             RV_CNT = cnts;
             RV_FUSE_L = fus; RV_EXIT_L = exs; RV_FILL_L = fis;
+            // b133: the census accumulators (the opt-in price — the
+            // arrays exist only under CE_TRC=1)
+            if (CE_TRC) {
+                TRD_ACC = new long[n * 8];
+                TRC_ACC = new long[n * 16];
+                TRS_ACC = new long[n * 2];
+            }
             WF_ACC = wfa;
             // b97: the dispatch-lane per-worker tables (the inner buffers
             // grow per fork in rvWalkFork — the WF_VERD pattern).
@@ -23905,7 +23979,7 @@ public final class CeHooks {
                     Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                             .moonrise$getChunkData().nearbyPlayers;
                     // the fast path (21549 verbatim).
-                    if (ttlFastPath(ent, te, chunk, sid)) {
+                    if (ttlFastPath(ent, te, chunk, sid, w)) {
                         RV_FUSE_L[w]++;
                         // the warm skip or the fill (21564-21646 verbatim).
                         Object[] rff0 = TT_REF;
@@ -25062,10 +25136,12 @@ public final class CeHooks {
             SL_HAS[w][i] = 1;                          // the consumed-empty row
             SL_OP[w][i] = 0;
             SL_TR_L[w]++;
+            if (CE_TRC && (i & 15) == 0) TRS_ACC[w * 2]++;
             return;
         }
         // ===== phase 2: the mutations + the lane build (the vanilla
         // order; a throw from here propagates = the FATAL class) =====
+        if (CE_TRC && (i & 15) == 0) TRS_ACC[w * 2 + 1]++;
         Object pktPax = null, pktMeta = null, pktAttr = null,
                 pktMove = null, pktHead = null, pktVelDelta = null,
                 pktVelSync = null;
@@ -25638,6 +25714,47 @@ public final class CeHooks {
             ttlFuse += RV_FUSE_L[w]; RV_FUSE_L[w] = 0;
             ttlExit += RV_EXIT_L[w]; RV_EXIT_L[w] = 0;
             ttlFill += RV_FILL_L[w]; RV_FILL_L[w] = 0;
+            // b133: the census accumulators merge + reset (the sampled
+            // cohorts, the exact proportions; the b92 shim discipline —
+            // the workers never touch the shared totals)
+            if (CE_TRC && TRD_ACC != null) {
+                for (int g = 0; g < 8; g++) {
+                    long v = TRD_ACC[w * 8 + g];
+                    if (v != 0) {
+                        if (g == 0) trdChunk += v;
+                        else if (g == 1) trdSeen += v;
+                        else if (g == 2) trdSe += v;
+                        else if (g == 3) trdTrk += v;
+                        else if (g == 4) trdInterp += v;
+                        else if (g == 5) trdHard += v;
+                        else if (g == 6) trdSync += v;
+                        else trdFuse += v;
+                        TRD_ACC[w * 8 + g] = 0;
+                    }
+                }
+                for (int g = 0; g < 16; g++) {
+                    long v = TRC_ACC[w * 16 + g];
+                    if (v != 0) {
+                        if (g == 0) trcNUL2 += v;
+                        else if (g == 1) trcNUL0 += v;
+                        else if (g == 2) trcR1unc += v;
+                        else if (g == 3) trcR1rem += v;
+                        else if (g == 4) trcLANES += v;
+                        else if (g == 5) trcSEND += v;
+                        else if (g == 6) trcZERO += v;
+                        else if (g == 7) trcR1 += v;
+                        else if (g == 15) trcR1nul += v;
+                        TRC_ACC[w * 16 + g] = 0;
+                    }
+                }
+                for (int g = 0; g < 2; g++) {
+                    long v = TRS_ACC[w * 2 + g];
+                    if (v != 0) {
+                        if (g == 0) trsExit += v; else trsP2 += v;
+                        TRS_ACC[w * 2 + g] = 0;
+                    }
+                }
+            }
             // b123: the lane accumulators merge (the b92 shim discipline —
             // the workers never touch the shared totals).
             if (SL_TR_L != null) {
@@ -26187,10 +26304,17 @@ public final class CeHooks {
                 // calls — the tick thread).
                 U.putLong(te, O_TE_LCU, -1L);
                 U.putObject(te, O_TE_LTC, null);
-                if (!seenEmpty) return 1;
+                if (!seenEmpty) {
+                    // b133: the NUL+!seenEmpty row = the removal pair (route 1)
+                    if (CE_TRC && (i & 15) == 0) TRC_ACC[w * 16 + 15]++;
+                    return 1;
+                }
                 boolean et0 = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                         .moonrise$getChunkStatus()
                         .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
+                if (CE_TRC && (i & 15) == 0) {
+                    TRC_ACC[w * 16 + (et0 ? 0 : 1)]++; // NUL2 / NUL0
+                }
                 return et0 ? 2 : 0;
             }
             final int pn = players.size();
@@ -26291,7 +26415,10 @@ public final class CeHooks {
                     packed |= v << (k * 2);
                 }
             }
-            if (anyUncertain) return 1;
+            if (anyUncertain) {
+                if (CE_TRC && (i & 15) == 0) TRC_ACC[w * 16 + 2]++;
+                return 1;
+            }
             // the removal-pass verdict: cond && any stale conn → route 1
             // (the woven pair runs the real removal loop — vanilla order;
             // the invariance ledger: the loop's set mutations cannot change
@@ -26306,7 +26433,10 @@ public final class CeHooks {
                             if (praw[k] == cplayer) { found = true; break; }
                         }
                     }
-                    if (!found) { return 1; }
+                    if (!found) {
+                        if (CE_TRC && (i & 15) == 0) TRC_ACC[w * 16 + 3]++;
+                        return 1;
+                    }
                 }
             }
             // the exact vanilla stamps (te-disjoint — the b103 γ license).
@@ -26319,10 +26449,17 @@ public final class CeHooks {
             packed |= pn << 26;
             if (sendGate) packed |= (1 << 30);
             TC_PVER[w][i] = packed;
-            if (anyReal) return 3;
+            if (anyReal) {
+                if (CE_TRC && (i & 15) == 0) TRC_ACC[w * 16 + 4]++;
+                return 3;
+            }
+            if (CE_TRC && (i & 15) == 0) {
+                TRC_ACC[w * 16 + (sendGate ? 5 : 6)]++;
+            }
             return sendGate ? 2 : 0;
         } catch (Throwable tcr) {
             tcErr++; // informational: the row routes the exact vanilla pair
+            if (CE_TRC && (i & 15) == 0) TRC_ACC[w * 16 + 7]++;
             return 1;
         }
     }
@@ -27308,7 +27445,7 @@ public final class CeHooks {
                 }
                 Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                         .moonrise$getChunkData().nearbyPlayers;
-                if (ttlFastPath(ent, te, chunk, sid)) {
+                if (ttlFastPath(ent, te, chunk, sid, -1)) {
                     ttlFuse++;
                     // L190c: the WARM slot skips the structural fill —
                     // the refs and the shape stamps are lifetime-stable
@@ -27684,7 +27821,7 @@ public final class CeHooks {
                         }
                         Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                 .moonrise$getChunkData().nearbyPlayers;
-                        if (ttlFastPath(ent, te, chunk, sid)) {
+                        if (ttlFastPath(ent, te, chunk, sid, -1)) {
                             ttlFuse++;
                             // L190c: the WARM slot skips the structural fill —
                             // the refs and the shape stamps are lifetime-stable
@@ -28002,7 +28139,7 @@ public final class CeHooks {
                     }
                     Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                             .moonrise$getChunkData().nearbyPlayers;
-                    if (ttlFastPath(ent, te, chunk, m)) { // the slot already paid — the mirror rides free
+                    if (ttlFastPath(ent, te, chunk, m, -1)) { // the slot already paid — the mirror rides free
                         ttlFuse++;
                         // L190c: the warm-slot gate — the raw-loop twin of the
                         // sweep's gate above; same license, the slot rides m.
@@ -28108,7 +28245,7 @@ public final class CeHooks {
                 }
                 Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                         .moonrise$getChunkData().nearbyPlayers;
-                if (ttlFastPath(ent, te, chunk, -1)) { // b112: no slot in scope here — the exact raw read (fail-closed)
+                if (ttlFastPath(ent, te, chunk, -1, -1)) { // b112: no slot in scope here — the exact raw read (fail-closed)
                     ttlFuse++;
                     continue;
                 }
