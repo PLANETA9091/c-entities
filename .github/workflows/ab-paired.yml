@@ -35,8 +35,11 @@ on:
         # flight-graded verdict closed it: the cache taxed the mob-heavy ON
         # legs, the opt-out flight 46920711901 read the best rows of the
         # campaign; the pfc= belt token still prints passively - the shipped
-        # policy = the cache OFF). It now carries the b115 nmAlive rung.
-        description: "true = the b115 NM-ALIVE PER-SLOT STAMP arms on BOTH legs: CE_NM_ALIVE=1 via the EXTRA_ENV slot (the fresh census rank: nativeMobBoundary getBoolean 126 samples of the itemFlush bucket = 12.5% of the bucket ~ 1.2 ms untaxed - the boundary's M1.7 liveness read: the volatile Entity.dead chain + the isRemoved() virtual per mob per boundary, ~20k mobs/tick at mixed-200k). THE B85-CLASS PER-SLOT PROTOCOL: a dense slot byte - 1 = the last observation FALSE + no knock since (the byte read leaves the volatile chain and the virtual call); 0 = unknown/knocked = the exact read + the fill. THE KNOCKS: probeDie (die() = the ONLY dead=true writer - the L7 registration license the probe already rides) covers the dead side; the isRemoved side rides the RM_BIT twin (the L115b license: the remove probe at EntityLookup's choke point fires for EVERY removal path - the same mirror the item guards ride; the ids are monotonic per run, no slot reuse mid-run). The boundary applier reads NM_ALIVE[eid & AMASK]==1 && RM_BIT[eid & AMASK]!=1 = the fast path; the slow path re-reads the exact predicate and fills. Belt nma=hits/fills/knocks + ok/arm/off (the counters never move without the arm); the opt-out (nmAlive=false) asserts nma=0/0/0/off. false = CE_NM_ALIVE=0 = the exact reads serve. Default false - the shipped jar default is inert-by-content until the verdict (the b91/b95/b96/b103/b105/b107/b114 consultable opt-in precedent)"
+        # policy = the cache OFF). The nmAlive rung is RECYCLED (the
+        # eighteenth b110-fix use): the b115 consultable rank stays in code
+        # with the CE_NM_ALIVE=0 passive pin in EXTRA_ENV (the astamp/ct/
+        # tpar token form); the slot now carries the b132 vrDiet rung.
+        description: "true = the b132 VERIFIER STORM DIET arms on BOTH legs: CE_VRDIET=1 via the EXTRA_ENV slot (the b131 record census: the patch verifier's deferred-weave re-apply loop re-applied the L36 idle-control classes on EVERY 2s check while the static woven flag stood - 55 RedefineClasses ops in the 44s measure band (LookControl x19 / PathNavigation x18 / MoveControl x18), p50 76.4ms STW each (max 100.5), 4252ms = 9.7% of the band, the burst ticks (2-3 ops back-to-back per check) = THE TAIL OWNER (the b128/b129 monster parks of the join family = the storm seen through the drain joins; the log witness: 213 deferred-idle-guard lines). THE BRICK: the re-apply becomes ONE-SHOT per class (marked on rc=0, a failed rc retries on the next check - the pre-b132 protocol) for the L36 idle block AND the N2-M1.8b activation block (the same latent shape, dormant while the arm declines). The repeat was PURE WASTE: the re-patch is idempotent (the same original bytes -> the same woven result), the weave is already live; the deferred duty (the late class load) needs ONE apply. unset/0 = the exact pre-b132 shape (the verifier re-applies every check; the b115/b120/b122/b130 opt-in precedent). The CE_NM_ALIVE=0 passive pin stays in EXTRA_ENV verbatim (the b115 arm code ships, the nma= token prints, nobody dispatches the old A/B). false = CE_VRDIET=0 = the exact pre-b132 storm shape. Default false - the shipped jar default flips only on the verdict"
         required: false
         default: 'false'
       qSweep:
@@ -473,11 +476,11 @@ jobs:
             # old A/B anymore). TTENV stays in the EXTRA_ENV list as an
             # empty token (the shape unchanged).
             TTENV=""
-            # b115 - the NM-ALIVE PER-SLOT STAMP rides the SAME EXTRA_ENV slot
-            # pattern (the b114 precedent): the input pins BOTH directions
-            # on BOTH legs. The stamp covers the boundary's M1.7
-            # liveness read; the knocks ride probeDie + the RM_BIT twin.
-            if [ "${CE_NMALIVE_INPUT:-false}" = "false" ]; then NMAENV="CE_NM_ALIVE=0"; else NMAENV="CE_NM_ALIVE=1"; fi
+            # b115 slot RECYCLED (the b132 vrDiet rung, the eighteenth
+            # b110-fix use — see the full note at the second assignment
+            # below): the first assignment here is dead (overwritten),
+            # kept only for the history of the slot.
+            NMAENV=""
             # b116 - the SIT-TICKS MIRROR rides the SAME EXTRA_ENV slot
             # pattern (the b115 precedent): the input pins BOTH directions
             # on BOTH legs. The mirror covers the SIT-arm putInt RMW rank;
@@ -672,11 +675,19 @@ jobs:
             # shipped policy = CE_PFC_CACHE unset = the cache OFF, the pfc=
             # token passive like ct=/tpar=/as=).
             PFCENV=""
-            # b115 - the NM-ALIVE PER-SLOT STAMP rides the SAME EXTRA_ENV
-            # slot pattern (the b114 precedent): the input pins BOTH
-            # directions on BOTH legs. The stamp covers the boundary's M1.7
-            # liveness read; the knocks ride probeDie + the RM_BIT twin.
-            if [ "${CE_NMALIVE_INPUT:-false}" = "false" ]; then NMAENV="CE_NM_ALIVE=0"; else NMAENV="CE_NM_ALIVE=1"; fi
+            # b115 slot RECYCLED into the b132 vrDiet rung (the eighteenth
+            # b110-fix precedent); the CE_NM_ALIVE=0 line stays PASSIVE in
+            # EXTRA_ENV (the arm code ships, the token as= prints, nobody
+            # dispatches the old A/B).
+            NMAENV=""
+            # b132 - THE VERIFIER STORM DIET rides the SAME EXTRA_ENV slot
+            # pattern (the b114 precedent): the input pins BOTH directions
+            # on BOTH legs. The verifier's deferred-weave re-apply becomes
+            # ONE-SHOT per class (the b131 record census: 55 RedefineClasses
+            # ops per 44s band, p50 76.4ms STW each = 9.7% of the band, the
+            # burst ticks = the tail owner). unset/0 = the exact pre-b132
+            # shape (the storm). Mutually independent of every other env.
+            if [ "${CE_NMALIVE_INPUT:-false}" = "false" ]; then VRDIETENV="CE_VRDIET=0"; else VRDIETENV="CE_VRDIET=1"; fi
             # b116 - the SIT-TICKS MIRROR rides the SAME EXTRA_ENV slot
             # pattern (the b115 precedent): the input pins BOTH directions
             # on BOTH legs. The mirror covers the SIT-arm putInt RMW rank;
@@ -720,14 +731,14 @@ jobs:
             # by the b126 verdict — p95 +80/p99 +41; the slot is recycled into the
             # reveal recording-shape input above). The reveal rides
             # RUN_JFR_REVEAL into run-baseline.sh — see the RJFR block.
-                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
+                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} vrDiet=${CE_NMALIVE_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" RUN_JFR_REVEAL="$RREVEAL" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV CE_NM_ALIVE=0 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then

@@ -1456,6 +1456,31 @@ fn arm_module() {
     // hook the ORIGINAL bytes on every pass, so byte-level markers cannot
     // detect "already applied" — only live execution can.
     std::thread::spawn(|| {
+        // b132 THE VERIFIER STORM DIET (CE_VRDIET=1): the deferred-weave
+        // re-apply becomes ONE-SHOT per class. The pre-b132 shape re-applied
+        // the idle-control (L36) and activation (N2-M1.8b) classes on EVERY
+        // verifier check while the static woven flag stood — the b131 record
+        // census: 55 RedefineClasses ops in the 44s measure band
+        // (LookControl x19 / PathNavigation x18 / MoveControl x18), p50
+        // 76.4ms STW each (max 100.5), 4252ms = 9.7% of the band, the burst
+        // ticks (2-3 ops back-to-back per 2s check) = THE TAIL OWNER (the
+        // b128/b129 monster parks of the "join family" = the storm seen
+        // through the drain joins; the log witness: 213 "deferred idle
+        // guard applied" lines). The repeat is PURE WASTE: the re-patch is
+        // idempotent (the same original bytes -> the same woven result),
+        // the weave is already live. The deferred duty (the late class
+        // load) needs ONE apply — the one-shot state below restores it; a
+        // failed rc (<0) stays unmarked and retries on the next check (the
+        // pre-b132 protocol). unset/0 = the exact pre-b132 shape (the
+        // b115/b120/b122/b130 opt-in precedent; the parity flights never
+        // set it).
+        let vr_diet = std::env::var("CE_VRDIET")
+            .map(|v| v == "1" || v == "true")
+            .unwrap_or(false);
+        let mut idle_applied: std::collections::HashSet<&'static str> =
+            std::collections::HashSet::new();
+        let mut act_applied: std::collections::HashSet<&'static str> =
+            std::collections::HashSet::new();
         let targets = [
             (LEVEL_CLASS, Counter::Queries),
             (ENTITY_CLASS, Counter::Boxes),
@@ -1932,25 +1957,43 @@ fn arm_module() {
                 // L36 deferred weave: the AI-control classes load with the
                 // first mobs (same wave as Sensing) — same stash/retry
                 // protocol. Each guard is independent; retransform only the
-                // classes whose weave actually landed.
+                // classes whose weave actually landed. b132: with CE_VRDIET
+                // the re-apply is ONE-SHOT per class (marked on rc=0; a
+                // failed rc retries on the next check) — the pre-b132 shape
+                // re-applied every check while the woven flag stood (the
+                // storm the b131 census pinned).
                 precompute_idle_controls(loader as jni::jobject);
                 for (cls, woven) in [
                     (NAVIGATION_CLASS, &NAV_WOVEN),
                     (MOVE_CONTROL_CLASS, &MOVE_WOVEN),
                     (LOOK_CONTROL_CLASS, &LOOK_WOVEN),
                 ] {
-                    if woven.load(Ordering::Acquire) {
-                        let rc = cplug_sdk::retransform_class(cls);
-                        cplug_sdk::log::info(&format!(
-                            "[c-entities] verifier: deferred idle guard applied to {cls}, rc={rc}"
-                        ));
+                    if !woven.load(Ordering::Acquire) {
+                        continue;
                     }
+                    if vr_diet && idle_applied.contains(cls) {
+                        continue;
+                    }
+                    let rc = cplug_sdk::retransform_class(cls);
+                    if vr_diet && rc == 0 {
+                        idle_applied.insert(cls);
+                    }
+                    cplug_sdk::log::info(&format!(
+                        "[c-entities] verifier: deferred idle guard applied to {cls}, rc={rc}"
+                    ));
                 }
                 // N2-M1.8b deferred weave: ActivationRange loads with the
                 // first level entity tick on most boots (post-arm).
+                // b132: the same one-shot diet (the block is dormant while
+                // the arm declines, but the shape was the same latent storm).
                 precompute_activation(loader as jni::jobject);
-                if ACT_WOVEN.load(Ordering::Acquire) {
+                if ACT_WOVEN.load(Ordering::Acquire)
+                    && !(vr_diet && act_applied.contains(ACTIVATION_CLASS))
+                {
                     let rc = cplug_sdk::retransform_class(ACTIVATION_CLASS);
+                    if vr_diet && rc == 0 {
+                        act_applied.insert(ACTIVATION_CLASS);
+                    }
                     cplug_sdk::log::info(&format!(
                         "[c-entities] verifier: deferred activation gate applied, rc={rc}"
                     ));
