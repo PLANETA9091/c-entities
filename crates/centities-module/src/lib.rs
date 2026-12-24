@@ -906,6 +906,151 @@ fn precompute_activation(loader: jni::jobject) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// b130 THE PAGE-FAULT CENSUS (queue-172 rank 1 — the invisible-class diet):
+// the per-thread fault counters ride procfs (/proc/self/task/<tid>/stat —
+// getrusage(RUSAGE_THREAD) sees ONLY the calling thread; the census needs
+// the tick thread, every worker, the GC and IO threads) sampled at the
+// FIXED 500ms cadence (Instant-anchored — no drift accumulation; the
+// b128 cadence method: the console prints drift ±0.5s against the judge
+// cumsum, so the w-index × 2s window IS the census axis and the fault
+// cadence CO-RANKS with the tick (40 ticks/window), GC (2.56s ≈ 1.28w)
+// and join (2.19s ≈ 1.1w) cadences instead of any tick-precise binding).
+// The deltas are per-tid (minflt/majflt/utime+stime jiffies), the window
+// aggregate merges tids by comm (top-6 by majf*8+minf on the line, the
+// faultless cohort counted in zero=). The sampler meters ITSELF (its tid
+// rides the census as "ce-pgf") — the read tax stays visible. The line:
+//   [c-entities] PGF w=N n=<threads> minf=D majf=D cpuMs=D thr=name:mf/Mf/cpu;...; zero=K
+// CE_PGF=1 opt-in (the b115/b120/b122 consultable precedent); unset/0 =
+// the exact pre-b130 shape — no thread, no reads, no lines; parity
+// bit-identical (the parity flights never set CE_PGF). Zero JNI additions
+// (the JNI-WIRE GUARD untouched) — pure procfs, behavior-neutral.
+// ---------------------------------------------------------------------------
+
+static PGF_ARMED: AtomicBool = AtomicBool::new(false);
+
+/// One thread snapshot: (comm, minflt, majflt, utime+stime jiffies).
+/// proc stat layout after the LAST ')': state ppid pgrp session tty tpgid
+/// flags minflt cminflt majflt cmajflt utime stime ... (the comm may embed
+/// spaces/parens — the rfind anchor is the only safe split).
+fn pgf_thread_snap(tid: u32) -> Option<(String, u64, u64, u64)> {
+    let stat = std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).ok()?;
+    let rp = stat.rfind(')')?;
+    let rest = &stat[stat[..rp].len() + 1..];
+    let (mut minf, mut majf, mut cj) = (0u64, 0u64, 0u64);
+    for (i, f) in rest.split_ascii_whitespace().enumerate() {
+        match i {
+            7 => minf = f.parse::<u64>().unwrap_or(0),
+            9 => majf = f.parse::<u64>().unwrap_or(0),
+            11 | 12 => cj += f.parse::<u64>().unwrap_or(0),
+            _ => {}
+        }
+        if i >= 12 {
+            break;
+        }
+    }
+    let name = std::fs::read_to_string(format!("/proc/self/task/{tid}/comm"))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|_| format!("tid{tid}"));
+    Some((name, minf, majf, cj))
+}
+
+/// The census loop: fixed-rate 500ms samples, 2s window aggregates, ONE log
+/// line per window through the kernel logger. Exits on a procfs read
+/// failure (the honest dead census beats a spinning one) — the series just
+/// stops in the log. Counter-wrap/replace guards: a tid whose counters
+/// went backwards is skipped for that sample (never negative deltas).
+fn pgf_sampler() {
+    const SAMPLE_MS: u64 = 500;
+    const WIN_SAMPLES: u64 = 4;
+    use std::collections::HashMap;
+    let mut prev: HashMap<u32, (u64, u64, u64)> = HashMap::new();
+    let mut win: HashMap<String, (u64, u64, u64)> = HashMap::new();
+    let mut samples = 0u64;
+    let t0 = std::time::Instant::now();
+    loop {
+        samples += 1;
+        let target = t0 + std::time::Duration::from_millis(samples * SAMPLE_MS);
+        let now = std::time::Instant::now();
+        if target > now {
+            std::thread::sleep(target - now);
+        }
+        // fell behind: no spin-catch-up — the next target already slid
+        // (the axis degrades to a coarser cadence, it never skips ahead).
+        let mut cur: HashMap<u32, (String, u64, u64, u64)> = HashMap::new();
+        let dir = match std::fs::read_dir("/proc/self/task") {
+            Ok(d) => d,
+            Err(e) => {
+                cplug_sdk::log::info(&format!(
+                    "[c-entities] PGF procfs read failed ({e}) — census stops at w={}",
+                    samples / WIN_SAMPLES
+                ));
+                return;
+            }
+        };
+        for ent in dir.flatten() {
+            let tid: u32 = match ent.file_name().to_string_lossy().parse() {
+                Ok(t) => t,
+                Err(_) => continue,
+            };
+            if let Some((name, mf, mj, cj)) = pgf_thread_snap(tid) {
+                cur.insert(tid, (name, mf, mj, cj));
+            }
+        }
+        if samples == 1 {
+            prev = cur.into_iter().map(|(k, (_, a, b, c))| (k, (a, b, c))).collect();
+            continue; // the baseline sample — deltas start at w=1
+        }
+        for (tid, (name, mf, mj, cj)) in &cur {
+            let (pmf, pmj, pcj) = prev.get(tid).copied().unwrap_or((0, 0, 0));
+            if *mf < pmf || *mj < pmj || *cj < pcj {
+                continue; // wrap/replace — skip the sample
+            }
+            let e = win
+                .entry(name.replace(';', "_").replace(':', "_"))
+                .or_insert((0, 0, 0));
+            e.0 += mf - pmf;
+            e.1 += mj - pmj;
+            e.2 += cj - pcj;
+        }
+        prev = cur.into_iter().map(|(k, (_, a, b, c))| (k, (a, b, c))).collect();
+        if samples % WIN_SAMPLES == 0 {
+            let (mut tm, mut tmj, mut tc) = (0u64, 0u64, 0u64);
+            for v in win.values() {
+                tm += v.0;
+                tmj += v.1;
+                tc += v.2;
+            }
+            let mut rows: Vec<(&String, &(u64, u64, u64))> =
+                win.iter().filter(|(_, v)| v.0 + v.1 > 0).collect();
+            rows.sort_by_key(|(_, v)| std::cmp::Reverse((v.1 * 8 + v.0, v.2)));
+            let mut body = String::new();
+            for (n, v) in rows.iter().take(6) {
+                body.push_str(&format!(
+                    "{}:{}/{}/{};",
+                    n,
+                    v.0,
+                    v.1,
+                    v.2 * 10 // jiffies (100Hz) -> ms
+                ));
+            }
+            body.pop(); // the trailing ';'
+            let zero = win.values().filter(|v| v.0 == 0 && v.1 == 0).count();
+            cplug_sdk::log::info(&format!(
+                "[c-entities] PGF w={} n={} minf={} majf={} cpuMs={} thr={} zero={}",
+                samples / WIN_SAMPLES,
+                win.len(),
+                tm,
+                tmj,
+                tc * 10,
+                body,
+                zero
+            ));
+            win.clear();
+        }
+    }
+}
+
 fn arm_module() {
     // define_bridge returns (GLOBAL ref of the Level class loader, GLOBAL ref
     // of the defined CeHooks class). Arming MUST go through the exact class
@@ -1108,6 +1253,29 @@ fn arm_module() {
         cplug_sdk::log::info(
             "[c-entities] b127 QGC_ON raised (arm — the save-gate compaction is live)",
         );
+    }
+
+    // b130: the page-fault census arm (CE_PGF=1 opt-in — the b115/b120/b122
+    // consultable precedent). The procfs sampler rides its own thread;
+    // unset/0 = the exact pre-b130 shape (no thread, no reads, no lines).
+    if std::env::var("CE_PGF")
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(false)
+    {
+        match std::thread::Builder::new()
+            .name("ce-pgf".into())
+            .spawn(pgf_sampler)
+        {
+            Ok(_) => {
+                PGF_ARMED.store(true, Ordering::Release);
+                cplug_sdk::log::info(
+                    "[c-entities] PGF_ON raised (the b130 per-thread fault census: cadence 500ms, window 2000ms)",
+                );
+            }
+            Err(e) => cplug_sdk::log::info(&format!(
+                "[c-entities] PGF sampler spawn failed ({e}) — census stays off"
+            )),
+        }
     }
 
     // B23/T1: the syncVelocity census classes' retransform pass. Classes

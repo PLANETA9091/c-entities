@@ -63,10 +63,16 @@ on:
         description: "true = the b120 TE-SE SLOT CAPTURE arms on BOTH legs: CE_TESEC=1 via the EXTRA_ENV slot (the fresh deep callers census rank: RefField.getObj <- rvDrainApply = 147 samples = 3.53% of the window - the drain's per-row VH_TE_SERVERENT.getObj(te) hop for the RING cohort's send rows: the b113 (A) serve covers ONLY the TT_REF-filled cohort (ts=0/24M - the serve cohort ZERO on the ring rows), every ring send row pays the RefField hop). THE PIN (the b113 ledger stands): TrackedEntity.serverEntity is PRIVATE FINAL (javap 26.3) - the ref NEVER changes per te; the te object is ONE per entity lifetime (created at ChunkMap.addEntity, removed at removeEntity). THE CACHE: two slot arrays keyed entId&AMASK (the SP_STAMP lifecycle, the LAZY alloc - the AMASK clinit-order lesson, the b118 precedent): TE_SE0[sid] = the te ref (the identity), TE_SE1[sid] = the captured se. THE FILL: at the drain's miss path (the VH hop already paid - free), the single-producer tick thread stores BOTH. THE SERVE: tsServeSe extended - the b113 TT_REF serve first (gated, the falsified arm stays consultable), then the b120 slot cache under the identity gate (TE_SE0[sid] == te - one load+compare); the L70 recapture rides the same serve (the drain's per-row second hop dies). THE KNOCK: probeRemove wipes both slots (the slot lifecycle - the b118 wipe verbatim; a re-tracked slot starts empty - a stale capture can never serve a new tenant). Kill switch CE_TESEC=0 = the exact pre-b120 shape (the VH hop on every ring row). Belt tse=capHit/capFill + ok/off (armed: the state MUST NOT be off and the mixed-200k legs MUST show capFill>0; the capHit grows from the second tick). Default false - the shipped jar default is inert-by-content until the verdict (the b115/b118 consultable opt-in precedent)"
         required: false
         default: 'false'
-      qmap:
-        description: "true = the b89 quiet-map ships its default armed shape on BOTH legs: CE_QMAP=1 via the EXTRA_ENV slot (the native batch's live/sit block summaries drive the walk-source switch — the Java pass skips the blocks whose every populated slot the batch paid — plus the sit-gate on the flat shape loads; the summary live word is the EXACT complement of the batch flag, over-marking safe, the b89 twin fuzz pins it); false = CE_QMAP=0 = the exact pre-b89 shape (the ARENA_NZ walk, the flat loads ungated, qm=0/0/0). Default true — the shipped jar default is armed"
+      pgf:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (seventeenth use): the 25-input
+        # hard limit — this slot carried the b89 quiet-map (the verdict KEPT
+        # armed long ago — CE_QMAP=1 is PINNED in EXTRA_ENV now, the qm= token
+        # prints passively; the CE_QMAP=0 control stays reachable via a manual
+        # EXTRA_ENV edit, the CE_VC_FIELD/CE_STAND_EPOCH form). It now carries
+        # the b130 page-fault census.
+        description: "true = the b130 PAGE-FAULT CENSUS arms on the ON leg: CE_PGF=1 via the EXTRA_ENV slot (queue-172 rank 1 — the invisible-class diet: the b129 reveal flight left rest 50-58% owned by RUNNABLE-without-CPU — page-I/O of the arenas/regions + the safepoint-sampler bias). THE BRICK: a module-side Rust sampler thread (pure procfs — /proc/self/task/<tid>/stat minflt/majflt/utime+stime + comm; getrusage(RUSAGE_THREAD) sees only the CALLING thread, the census needs every tick/worker/GC/IO thread; zero JNI additions — the JNI-WIRE GUARD untouched) reading at the FIXED 500ms cadence (Instant-anchored, no drift accumulation), 2s window aggregates, ONE log line per window: [c-entities] PGF w=N n=<threads> minf=D majf=D cpuMs=D thr=name:mf/Mf/cpu;...; zero=K (top-6 by majf*8+minf, the sampler meters itself as ce-pgf — the read tax stays visible). THE B128 CADENCE METHOD: the console prints drift ±0.5s against the judge cumsum (the b128 anchor-drift lesson), so the w-index × 2s window IS the census axis and the fault cadence CO-RANKS with the tick (40 ticks/window), GC (2.56s ≈ 1.28w) and join (2.19s ≈ 1.1w) cadences instead of any tick-precise binding. The census script scripts/b130_pgf_census.py reads the PGF series from the server.log artifact: the per-thread fault rank, the majf/minf burst cadences, the tick-thread cpu share — the attribution the I/O-diet form needs. CE_PGF unset/0 = the exact pre-b130 shape (no thread, no reads, no lines; the parity flights never set it — bit-identical). Default false — the census is a consultable instrument, no shipped flip" 
         required: false
-        default: 'true'
+        default: 'false'
       spmemo:
         description: "true = the b85 syncPosition pass-memo ships its default armed shape on BOTH legs: CE_SP_MEMO=1 via the EXTRA_ENV slot (the woven Entity.restituteMovementAfterCollisions prefix probe bumps ONE global epoch per call — the javap census: the ONLY true-writer of Entity.syncPosition, bc 270-272 iconst_1; the tracker's sendChanges and the SteppedInterpolationTracker clears ride iconst_0 and cannot break a false verdict — and the SIT branch's per-slot stamp SP_STAMP[m]==SP_KNOCK_EPOCH proves the flag still false, the U.getByte leaves the per-tick path, 69% of the ttlCachedPath site); false = CE_SP_MEMO=0 = the exact pre-b85 shape (sp=0/0/0/1). Default true — the shipped jar default is armed"
         required: false
@@ -316,6 +322,10 @@ jobs:
           # RUN_JFR_REVEAL (the env dump on the gate step is the leg-class witness,
           # the b127 dispatcher lesson).
           REVEAL_INPUT: ${{ github.event.inputs.reveal || 'false' }}
+          # b130: the slot is recycled from qmap (the seventeenth b110-fix;
+          # CE_QMAP=1 is PINNED in EXTRA_ENV verbatim) — the census rides
+          # CE_PGF_INPUT -> QMENV (the leg-class witness carries pgf=).
+          CE_PGF_INPUT: ${{ github.event.inputs.pgf || 'false' }}
         run: |
           # items-100k runs 3 paired reps (the contested gate after 4b.2a's
           # single-sample 1.057 vs margin 1.05 — profiles proved the module
@@ -481,11 +491,15 @@ jobs:
             # b120 - the TE-SE SLOT CAPTURE rides the SAME EXTRA_ENV slot
             # pattern (the b105/b107/b114/b118/b119 precedent).
             if [ "${CE_TESEC_INPUT:-false}" = "false" ]; then TESECENV="CE_TESEC=0"; else TESECENV="CE_TESEC=1"; fi
-            # b89 — the quiet-map A/B: the shipped jar default is ARMED
-            # (CE_QMAP unset = armed, the twin + the belt carry it); the
-            # input pins BOTH directions: true = CE_QMAP=1 explicit, false
-            # = CE_QMAP=0 = the exact pre-b89 shape (qm=0/0/0).
-            if [ "${CE_QMAP_INPUT:-true}" = "false" ]; then QMENV="CE_QMAP=0"; else QMENV="CE_QMAP=1"; fi
+            # b130 — the PAGE-FAULT CENSUS rides the SAME slot (the seventeenth
+            # b110-fix recycle): the b89 quiet-map verdict settled ARMED long
+            # ago — CE_QMAP=1 (the shipped armed default) is PINNED in
+            # EXTRA_ENV verbatim (the qm= token prints passively; the
+            # CE_QMAP=0 control stays reachable via a manual EXTRA_ENV edit,
+            # the CE_STAND_EPOCH form). The census input pins BOTH directions:
+            # true = CE_PGF=1 (the procfs sampler), false = CE_PGF=0 = the
+            # exact pre-b130 shape (no thread, no lines).
+            if [ "${CE_PGF_INPUT:-false}" = "true" ]; then QMENV="CE_PGF=1"; else QMENV="CE_PGF=0"; fi
             # b84 — the stand-mirror write-epoch memo A/B: the shipped jar
             # b125 SLOT RECYCLE (thirteenth use): the sepoch input is
             # RETIRED (the b84 stand-epoch verdict settled ARMED long ago —
@@ -706,14 +720,14 @@ jobs:
             # by the b126 verdict — p95 +80/p99 +41; the slot is recycled into the
             # reveal recording-shape input above). The reveal rides
             # RUN_JFR_REVEAL into run-baseline.sh — see the RJFR block.
-                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pfcCache=${CE_PFC_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
+                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" RUN_JFR_REVEAL="$RREVEAL" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
