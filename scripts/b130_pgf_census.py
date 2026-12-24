@@ -65,25 +65,20 @@ def parse(path):
 
 
 def band_slice(pgf, hooks, open_at):
-    """PGF windows whose file position falls inside the measure band."""
-    if open_at is None or not hooks:
+    """PGF windows whose file position falls inside the measure band.
+
+    The b128 console anchors (hooks@ t=N) live ONLY in the filtered
+    console stream — the server.log carries the 'measure window open'
+    print and the flight ENDS right after the judge, so the band is
+    measure-open .. the last PGF line (±0 windows — the whole tail of
+    the file IS the measure window; the drift note: the judge adds the
+    shutdown save AFTER the last window, the last 1-2 windows may carry
+    the stop-save burst)."""
+    del hooks  # unused here — kept for the console-log form
+    if open_at is None or not pgf:
         return None, None
-    after = [t for (ln, t) in hooks if ln > open_at]
-    if not after:
-        return None, None
-    open_tick = after[0]
-    end_tick = open_tick + MEASURE_TICKS
-    end_ln = None
-    for (ln, t) in hooks:
-        if t >= end_tick:
-            end_ln = ln
-            break
-    if end_ln is None:
-        end_ln = pgf[-1][0] + 1 if pgf else None
-    if end_ln is None:
-        return None, None
-    band = [p for p in pgf if open_at < p[0] < end_ln]
-    return band, (open_tick, end_tick)
+    band = [p for p in pgf if p[0] > open_at]
+    return band, ("measure-open", "end-of-log")
 
 
 def totals(rows):
