@@ -39,9 +39,12 @@ def main():
     n = 0
     for i in zf.infolist():
         base = os.path.basename(i.filename)
-        if base == 'server.log' or base.endswith('.jfr'):
+        if (base == 'server.log' or base.endswith('.jfr')
+                or (base == 'baseline.json' and '/results/' in i.filename)):
             leg = i.filename.split('/')[0]
-            dest = os.path.join(DEST, f"{leg}_{base}")
+            dest = os.path.join(DEST,
+                                f"{leg}_results_{base}" if base == 'baseline.json'
+                                else f"{leg}_{base}")
             with open(dest, 'wb') as f:
                 f.write(zf.open(i).read())
             n += 1
