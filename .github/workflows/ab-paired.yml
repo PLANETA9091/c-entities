@@ -99,8 +99,15 @@ on:
         description: "true = the b123 SEND LANES arms on BOTH legs: CE_SLANE=1 via the EXTRA_ENV slot (doc 70 §1 forma-2 — the corrected answer to the falsified b119 fork: NO second join, NO scatter — the sendChanges body splits at the SYNCHRONIZER SEND and the phase-A work rides the EXISTING verdict-fork row visit). THE JAVAP GROUND TRUTH (paper 26.3, work/art/javap/ServerEntity.txt): sendChanges bc 0-1226 = [hardColliding] [updateDataBeforeSync — the LivingEntity override adds updateDirtyEffects] [passengers compare → SetPassengersPacket (plain)] [tracked non-empty → sendDirtyEntityData: packDirty (the dirty-clear) → SetEntityDataPacket (AndSelf) + trackedDataValues write + the LivingEntity attributes block (getAttributesToSync → UpdateAttributesPacket (AndSelf) → toSync.clear() — UNCONDITIONAL)] [pos = trackingPosition() + interp.updateTracking] [syncPosition → tickCount = nextInterval + the flag clear — the move gate reads the UPDATED count] [the move gate: forceResync || needsSync || interval.test(tcGate) || isDirty] [the move block: packDegrees x2 + rotChanged |Δ|>=1; teleportDelay++ + interp.getPositionPath + clear; the delta math from codec.base (moved = Σd² >= 7.62939453125E-6, resync60 = moved || tcGate%60==0); createMovePacket (the sync branch / tryEncode / full-precision ItemEntity quirk verbatim); the velocity-delta block (needsSync || trackDelta || fall-flying; the EXACT three-step d2 condition incl. the lengthSqr==0 fall-through); the move send + setBase/lastSent stamps; the head rotation; needsSync/forceStateResync clears; tickCount++; the velocity block (the ServerPlayer event path)] . THE FORM: the route-2/3 send rows' transcription rides the RV worker visit — phase A = the pure bounce checks (hardColliding/ServerPlayer/ItemFrame/Minecart/Arrow/Projectile/isPassenger/missing-interval) + the reads + the exit-shape verdict (the FULL gate conjunction — stricter than the b118 mirror arm) + the mutations in vanilla order + the packet BUILDS; phase B (the tick thread, the drain's sendNow) = the pre-built packets through the se's OWN synchronizer (sendToTrackingPlayers/AndSelf — the exact vanilla send surface) in the exact bc order (pax, meta-early, velDelta, move, meta-late, head, velSync) + the exit-shape rows consume with ZERO sends. THE TRANSACTION: SL_HAS=0 at the entry, the pure window catches honestly (nothing mutated — the vanilla re-run), the commit is the LAST statement; every post-decision throw PROPAGATES = the FATAL class (the b92 precedent — a catch would double-apply the mutations). THE LEDGER: the per-entity disjoint writes (the b103 γ-license — the se privates, the entity flags, the dirty bits, the attribute set, the interp state); the tickCount advance = ONE folded write (nextInterval + ++); the L70 recapture unchanged (the worker's write orders via the join); the packet values pass-stable, the send targets (seenBy) read at the consume (post route-3 MH lanes — the exact vanilla timing). CE_SFORK=0 pinned on BOTH legs forever (the b119 conserved token — tcf= stays 0/0/0/0/off). Kill switch CE_SLANE=0 = the exact pre-b123 shape (the vanilla call at every send site, the lane tables never allocate). Belt tc2=trans/consum/(ok|arm|off|BAD)/bail — the 1:1 trans==consum (the b97 wl= plumbing-drift class); armed: trans>0 on the goal-scale leg. Default false — the shipped jar default is inert until the verdict (the b115/b120/b122 consultable opt-in precedent)"
         required: false
         default: 'false'
-      regionCen:
-        description: "true = the b96 A3-α REGION CENSUS arms on BOTH legs: CE_REGION=1 via the EXTRA_ENV slot (doc 69 §2 A3-α — the behavior-neutral census rides the walk-verdict fork: each phase-A worker reads its own segment rows' LIVE positions, stamps the slot-keyed position mirror RG_PX/RG_PZ (the assignment basis the β/γ/δ rungs read — \"новый регион на следующий тик\", the doc 69 ledger-class), counts the cohorts per region for shifts 2..5 (rgA= the balance table — the shift choice reads it), counts the EDGE cohort (the rows whose region at px±16 differs — the cross-region commit volume A3-δ pays) and twins every 64th row through the independent f64 route (the power-of-two multiply is rounding-free; a mismatch = the plumbing drift = the FATAL class); the workers write only disjoint per-slot words + per-worker accumulators merged at the join — the b93 accumulator shape). false = CE_REGION=0 = the exact pre-b96 shape (rg=0/0/0/0/0/0/off, the census work never runs — the b47/b85 passive-counter license). Default false — the census is opt-in only (the doc 69 harness-first discipline: the census rides the consult flights)"
+      qgc:
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (fifteenth use): this slot
+        # carried the b96 A3-α REGION CENSUS A/B (the verdict closed the
+        # A3-δ rank BY CENSUS — "ре-цензия закрывает ранг без полёта
+        # конвейера"; the sampled form stays consultable via a manual env,
+        # CE_REGION is PINNED 0 in the EXTRA_ENV now — the rg= token still
+        # prints passively, the vc=/inb= precedent). It now carries the
+        # b127 QUIET-GC COMPACTOR.
+        description: "true = the b127 QUIET-GC COMPACTOR (form (c) b124) arms on BOTH legs: CE_QGC=1 + CRUSSTY_SYSTEM_GC=force via the EXTRA_ENV slot. The platform rebind (the d0cab9a GC brick) routes System.gc() -> Runtime.gc() -> the Rust handler (JVMTI ForceGarbageCollection — THE PLATFORM FORCE_GC); the module weaves CeHooks.qgcSaveGate at the HEAD of the save funnel MinecraftServer.saveAllChunks(ZZZZ) (javap 26.3 pinned: the 3-arg overload delegates bc 0-8, stopServer calls the 4-arg body directly at bc 302, autoSave -> saveEverything -> the 3-arg chain — ONE chokepoint owns every burst) — the compaction lands BETWEEN TICKS (the pre-burst slot of the save entry) so the burst's chunk-serialization allocations run on the COMPACTED heap (the b124 census: the burst otherwise evacuates old-gen mid-tick; the honest A/B — the compaction pays its own pause). Kill switch CE_QGC=0 = the exact pre-b127 shape (the weave does not land, the gate never fires, vanilla saves forever). Belt qgc=execs/skips/lastPauseMs + the arm bit; the gate SELF-PRINTS the exec line (the plugins are disabled BEFORE saveAllChunks — stopServer bc 141 vs bc 302 — so the periodic print cannot carry the exec) and the platform's own rebind line is the second witness. Default false"
         required: false
         default: 'false'
       wlanes:
@@ -284,7 +291,7 @@ jobs:
           CE_R6CORE_INPUT: ${{ github.event.inputs.r6core || 'true' }}
           CE_WFORK_INPUT: ${{ github.event.inputs.wfork || 'true' }}
           CE_SLANE_INPUT: ${{ github.event.inputs.slane || 'false' }}
-          CE_REGION_INPUT: ${{ github.event.inputs.regionCen || 'false' }}
+          CE_QGC_INPUT: ${{ github.event.inputs.qgc || 'false' }}
           CE_WLANES_INPUT: ${{ github.event.inputs.wlanes || 'true' }}
           CE_RFREEZE_INPUT: ${{ github.event.inputs.rfreeze || 'false' }}
           CE_SEMIRR_INPUT: ${{ github.event.inputs.semirr || 'false' }}
@@ -527,13 +534,25 @@ jobs:
             # (the arm code ships, the aq= token prints, nobody dispatches
             # the old A/B).
             AQENV="CE_ACTQ=0"
-            # b96 A3-α — THE REGION CENSUS rides the SAME EXTRA_ENV slot
-            # pattern (the b95 precedent): the input pins BOTH directions
-            # on BOTH legs. The census is behavior-neutral (the b47/b85
-            # passive-counter license) — the work never runs without the
-            # arm (CE_REGION unset/0 = the exact pre-b96 shape; the belt
-            # prints rg=.../off with zero counters).
-            if [ "${CE_REGION_INPUT:-false}" = "false" ]; then RGENV="CE_REGION=0"; else RGENV="CE_REGION=1"; fi
+            # b96 A3-α — the region census input slot is RECYCLED into the
+            # b127 qgc slot (the fifteenth b110-fix use). CE_REGION is
+            # PINNED 0 in the EXTRA_ENV permanently (the b122 vc= precedent
+            # — the sampled census arm stays consultable via a manual env;
+            # the rg= token still prints passively with zero counters — the
+            # exact pre-b96 shape on every flight).
+            RGENV="CE_REGION=0"
+            # b127 — THE QUIET-GC COMPACTOR rides the recycled slot: the
+            # form (c) leg arms CE_QGC=1 (the module's save-funnel gate)
+            # AND CRUSSTY_SYSTEM_GC=force (the platform's Runtime.gc()
+            # rebind — the d0cab9a GC brick, the EXECUTOR of the platform
+            # force_gc: System.gc() -> Runtime.gc() -> the Rust handler ->
+            # JVMTI ForceGarbageCollection). Both strings ride BOTH legs
+            # (the pairing rule; the OFF leg has no module and no runtime —
+            # inert there, the b124 grep proved the bench classpath has
+            # ZERO other System.gc() callers). false = CE_QGC=0 pin (the
+            # exact pre-b127 shape; no rebind — the install() reads the
+            # env only when set).
+            if [ "${CE_QGC_INPUT:-false}" = "false" ]; then QGCENV="CE_QGC=0"; else QGCENV="CE_QGC=1 CRUSSTY_SYSTEM_GC=force"; fi
             # b97 — THE PHASE-B DISPATCH LANES rides the SAME EXTRA_ENV slot
             # pattern (the b96 precedent): the input pins BOTH directions on
             # BOTH legs. The lanes ride the walk fork's phase-A workers; the
@@ -682,7 +701,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV $NMAENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -695,6 +714,17 @@ jobs:
                   if grep -q "NOT armed" "$LOG"; then echo "FATAL: NOT armed (r$r $SC)"; exit 1; fi
                   if grep -q "FAILED to patch" "$LOG"; then echo "FATAL: patch failed (r$r $SC)"; exit 1; fi
                   grep -q "desync=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: desync (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                  # b127 — the quiet-GC compactor witnesses. The compaction
+                  # is a SAVE-ENTRY event (the shutdown save burst): the
+                  # gate SELF-PRINTS the exec line and the platform's own
+                  # rebind print is the second witness. Both must exist on
+                  # every qgc=true ON leg; a missing line is the honest
+                  # FATAL (the weave/refuse direction is logged — never
+                  # silent).
+                  if [ "${CE_QGC_INPUT:-false}" != "false" ]; then
+                    grep -q "qgc: compaction #1" "$LOG" || { echo "FATAL: qgc gate did not fire at the save entry (r$r $SC)"; grep -E "quiet-GC|save-gate|QGC_ON" "$LOG" | tail -3; exit 1; }
+                    grep -q "executed as CRUSSTY Rust code (policy: force" "$LOG" || { echo "FATAL: CRUSSTY_SYSTEM_GC rebind missing (r$r $SC)"; exit 1; }
+                  fi
                   # the pp= belt token STILL PRINTS (the module reads the
                   # property unset = pp=0 = the shipped b21 policy) but the
                   # ppPorts A/B input is RECYCLED (the b110-fix 25-input
@@ -1367,30 +1397,36 @@ jobs:
                       fi ;;
                     *) echo "FATAL: tc2= snapshot missing (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
-                  # b96 — the region census belt: the rg= snapshot (the
-                  # cohorts at the shipped shift / edges / twin + the
-                  # state). The token carries the LEADING-SPACE anchor (the
-                  # b85 lesson). Armed (regionCen=true): the state MUST be
-                  # ok on the module leg AND the mixed-200k leg MUST show
-                  # the cohorts populated (the fork rides the census — a
-                  # zero total names a dead fork ride) and the twin MUST be
-                  # zero (the FATAL class — /BAD fails the flight via the
-                  # state check). regionCen=false asserts the clean shape
-                  # 0/0/0/0/0/0/off (the exact pre-b96 shape — the counters
-                  # never move without the arm).
+                  # b96 — the region census belt, the b127 pin: CE_REGION=0
+                  # rides the EXTRA_ENV permanently (the b122 vc= precedent
+                  # — the sampled census arm stays consultable via a manual
+                  # env; the rg= token prints passively). The assert holds
+                  # the exact pre-b96 shape on EVERY ON leg:
+                  # 0/0/0/0/0/0/off.
                   RGNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " rg=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|arm|off|BAD)" || true)
                   case "$RGNAP" in
                     *"rg="*)
-                      echo "$RGNAP" | grep -q "/BAD" && { echo "FATAL: rg BAD (twin mismatch) (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      if [ "${CE_REGION_INPUT:-false}" != "false" ]; then
-                        echo "$RGNAP" | grep -q "/ok" || { echo "FATAL: rg state not ok while regionCen=true (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        if [ "$SC" = "mixed-200k" ]; then
-                          echo "$RGNAP" | grep -qE " rg=0/0/0/0/" && { echo "FATAL: the region census empty on mixed-200k (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        fi
-                      else
-                        [ "$RGNAP" = " rg=0/0/0/0/0/0/off" ] || { echo "FATAL: rg counters dirty with the census off (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      fi ;;
+                      [ "$RGNAP" = " rg=0/0/0/0/0/0/off" ] || { echo "FATAL: rg counters dirty with the census pinned off (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; } ;;
                     *) echo "FATAL: rg= snapshot missing (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b127 — THE QUIET-GC COMPACTOR belt: qgc=execs/skips/
+                  # lastPauseMs + the arm bit. Armed (qgc=true): the arm bit
+                  # MUST be 1 on the module leg (the exec lands at the
+                  # shutdown save — AFTER the last periodic print, so the
+                  # token's exec count stays 0 in the periodic snapshot; the
+                  # gate self-print + the platform rebind line are the exec
+                  # witnesses, asserted in the early block). Off: the token
+                  # must read the clean 0/0/0/0 shape (the exact pre-b127
+                  # form).
+                  QGCNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " qgc=[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                  case "$QGCNAP" in
+                    *"qgc="*)
+                      if [ "${CE_QGC_INPUT:-false}" != "false" ]; then
+                        echo "$QGCNAP" | grep -qE " qgc=[0-9]+/[0-9]+/[0-9]+/1" || { echo "FATAL: qgc arm bit off while qgc=true (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      else
+                        echo "$QGCNAP" | grep -qE " qgc=0/0/0/0" || { echo "FATAL: qgc counters dirty with the compactor off (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: qgc= snapshot missing (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
                   # (fired/total/arenaOff/quietOff/sizeMin/arnMismatch) must

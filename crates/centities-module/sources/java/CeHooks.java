@@ -2984,6 +2984,13 @@ public final class CeHooks {
                 // stays parseable — the belt tolerates it).
                 + " h=" + gcPauseMsDelta + "/" + gcCountDelta + "/"
                 + gcLastHeapUsed + "M/" + gcLastHeapMax + "M"
+                // b127: the quiet-GC compactor — execs/skips/lastPauseMs +
+                // the arm bit (the kill switch CE_QGC). The execs land at
+                // the shutdown/autosave save-gate — AFTER the last periodic
+                // print; the gate self-prints its own line (the loud
+                // witness), this token stays the passive arm-bit witness.
+                + " qgc=" + qgcExecs + "/" + qgcSkips + "/" + qgcLastPauseMs
+                + "/" + (QGC_ON ? 1 : 0)
                 // b89b: the quiet-map belt — list slots walked
                 // (cumulative) / the invariant violations (MUST be zero: a
                 // sit-bearing armed pass with an empty walk is a broken
@@ -13318,6 +13325,68 @@ public final class CeHooks {
     }
     public static long semTpHits = 0, semNoopHits = 0, semFills = 0,
             semKnocks = 0;
+
+    // ==================================================================
+    // b127 THE QUIET-GC COMPACTOR (form (c) b124) — платформенный
+    // force_gc-компакция перед сейв-бёрстами. The CRUSSTY rebind
+    // (CRUSSTY_SYSTEM_GC=force, the d0cab9a GC brick) routes System.gc()
+    // -> Runtime.gc() -> the Rust handler (JVMTI ForceGarbageCollection).
+    // This gate is woven at the HEAD of the save funnel
+    // (MinecraftServer.saveAllChunks(ZZZZ) — javap 26.3 pinned: the 3-arg
+    // overload delegates bc 0-8; autoSave -> saveEverything -> the 3-arg
+    // chain; stopServer calls the 4-arg body directly at bc 302) — the
+    // compaction lands BEFORE the burst's first chunk-serialization
+    // allocation, in the between-ticks slot of the save entry (the burst
+    // otherwise evacuates old-gen mid-tick — the b124 census: G1
+    // Evacuation 64 / Metadata GC Threshold 11 / G1 Humongous 8 per
+    // window). Kill switch CE_QGC unset/0 = the exact pre-b127 shape (the
+    // weave does not land, the gate never fires, vanilla saves forever).
+    // Belt: qgc=execs/skips/lastPauseMs + the arm bit; the exec line
+    // SELF-PRINTS (the loud witness — the plugins are disabled BEFORE
+    // saveAllChunks (stopServer bc 141 vs bc 302), so the periodic stats
+    // print cannot carry the exec).
+    // ==================================================================
+    public static volatile boolean QGC_ON = false;
+    public static long qgcExecs = 0, qgcSkips = 0, qgcLastPauseMs = 0;
+    private static volatile long qgcLastNanos = 0L;
+    /** The min gap between compactions (nanos) — the double-save guard:
+     *  the shutdown family may reach the funnel twice within one stop
+     *  (halt -> stopServer); a request inside the gap is absorbed (the
+     *  burst after the FIRST compaction is already running on the
+     *  compacted heap). centities.qgcGapMs overrides (0 = always). */
+    private static volatile long qgcGapNanos =
+            Integer.getInteger("centities.qgcGapMs", 120_000) * 1_000_000L;
+
+    /** b127: the native arm's raise (the set_java_bool contract: the
+     *  static setter (Z)V) — flips only when the save-gate weave landed
+     *  (QGC_WOVEN gates the raise Rust-side). */
+    public static void setQgcOn(boolean v) {
+        QGC_ON = v;
+    }
+
+    /** b127: the save-funnel gate (woven at the head of saveAllChunks(ZZZZ)
+     *  — the receiver rides slot 0 as Object, the patch helper's static-
+     *  call shape). The compaction pauses the save entry tick BEFORE any
+     *  burst work — the honest pre-burst slot. Any throwable escapes =
+     *  the save dies loud (FATAL class — never silently mis-serve a
+     *  save). */
+    public static void qgcSaveGate(Object server) {
+        if (!QGC_ON) return;
+        long now = System.nanoTime();
+        if (now - qgcLastNanos < qgcGapNanos) {
+            qgcSkips++;
+            return;
+        }
+        qgcLastNanos = now;
+        long t0 = System.nanoTime();
+        System.gc(); // -> Runtime.gc() -> CRUSSTY Rust handler (policy: force)
+        long took = System.nanoTime() - t0;
+        qgcLastPauseMs = took / 1_000_000L;
+        qgcExecs++;
+        System.out.println("[c-entities] qgc: compaction #" + qgcExecs
+                + " executed, lastPause=" + qgcLastPauseMs + "ms, skips="
+                + qgcSkips + " (the pre-burst heap compacted)");
+    }
 
     /** b118: the shared knock body — the te's entity resolves the sid (the
      *  id field read + the ARENA identity gate); the slot drops to unknown

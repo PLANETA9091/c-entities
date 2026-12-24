@@ -52,6 +52,13 @@ const SERVER_ENTITY_CLASS: &str = "net/minecraft/server/level/ServerEntity";
 /// class loads at boot with the first Level — the stash/precompute/
 /// retransform dance applies).
 const BLOCKGETTER_CLASS: &str = "net/minecraft/world/level/BlockGetter";
+// b127: the save-funnel host — the quiet-GC compactor's gate rides the HEAD
+// of saveAllChunks(ZZZZ) (javap 26.3 pinned: the 3-arg overload delegates
+// bc 0-8, stopServer calls the 4-arg body directly at bc 302, autoSave ->
+// saveEverything -> the 3-arg chain — ONE chokepoint owns every burst). The
+// class loads at boot — BEFORE the arm; the stash/precompute/retransform
+// dance applies the weave at arm.
+const MINECRAFT_SERVER_CLASS: &str = "net/minecraft/server/MinecraftServer";
 const ENTITY_TICK_LIST_CLASS: &str = "net/minecraft/world/level/entity/EntityTickList";
 const GOAL_SELECTOR_CLASS: &str = "net/minecraft/world/entity/ai/goal/GoalSelector";
 const MOB_CLASS: &str = "net/minecraft/world/entity/Mob";
@@ -561,6 +568,13 @@ pub unsafe extern "C" fn cplugin_init(
     // (the interface loads with the first Level), serves the PRECOMPUTED
     // woven bytes post-arm (the patch_synched shape).
     cplug_sdk::hooks::register_bytes(BLOCKGETTER_CLASS, |_n, b| patch_blockgetter(b));
+    // b127: the MinecraftServer save-funnel gate — the class loads at boot
+    // (pre-arm on every boot), the stash/precompute/retransform dance
+    // applies the head-insert at arm (the byte hook owns the late-load
+    // case defensively).
+    cplug_sdk::hooks::register_bytes(MINECRAFT_SERVER_CLASS, |_n, b| {
+        patch_minecraft_server(b)
+    });
     cplug_sdk::hooks::register_bytes(LOOKUP_CLASS, |_n, b| patch_lookup(b));
     // b22 CT: the ServerEntityLookup checkThread pass-through (the boundary
     // window skips the tautology tick-thread check for the module's own
@@ -930,6 +944,10 @@ fn arm_module() {
     // first Level — usually BEFORE the arm; the byte hook owns the
     // late-load case).
     precompute_blockgetter(loader);
+    // b127: the MinecraftServer save-gate (the class loads at boot —
+    // pre-arm; the stash/precompute/retransform dance; the byte hook owns
+    // the late-load case defensively).
+    precompute_minecraft_server(loader);
     precompute_goalselector(loader);
     precompute_mob(loader);
     precompute_zombie_family(loader, ZOMBIE_CLASS);
@@ -1007,6 +1025,12 @@ fn arm_module() {
         // late-load case — a failed retransform leaves the class vanilla,
         // the honest no-op).
         BLOCKGETTER_CLASS,
+        // b127: the MinecraftServer save-funnel gate rides the arm-time
+        // retransform (the class loads at boot, pre-arm; the byte hook
+        // owns the late-load case — a failed retransform leaves the class
+        // vanilla, the honest no-op; the consult gate asserts the exec
+        // line, a missing line is the honest FATAL).
+        MINECRAFT_SERVER_CLASS,
         LOOKUP_CLASS,
         // b22 CT: the server lookup subclass (the checkThread window) — a
         // not-yet-loaded class retransform failing is benign, the verifier
@@ -1073,6 +1097,17 @@ fn arm_module() {
     ] {
         let rc = cplug_sdk::retransform_class(cls);
         cplug_sdk::log::info(&format!("[c-entities] retransform {cls}: rc={rc}"));
+    }
+
+    // b127: the arm flip — the save-gate weave is PRECOMPUTED (the
+    // retransform above served it). The platform rebind (CRUSSTY_SYSTEM_GC
+    // =force, the d0cab9a GC brick) is the EXECUTOR — the platform's own
+    // log line ("executed as CRUSSTY Rust code (policy: force)") is the
+    // second witness; the gate self-print is the first.
+    if QGC_WOVEN.load(Ordering::Acquire) && set_java_bool("setQgcOn", true) {
+        cplug_sdk::log::info(
+            "[c-entities] b127 QGC_ON raised (arm — the save-gate compaction is live)",
+        );
     }
 
     // B23/T1: the syncVelocity census classes' retransform pass. Classes
@@ -6308,6 +6343,11 @@ static BL_DECLINED: AtomicBool = AtomicBool::new(false);
 // verifier).
 static BG_WOVEN: AtomicBool = AtomicBool::new(false);
 static BG_DECLINED: AtomicBool = AtomicBool::new(false);
+// b127: the quiet-GC compactor weave state (the blockgetter shape — the
+// class loads at boot pre-arm; the byte hook stashes, the arm-time
+// precompute weaves, the retransform serves).
+static QGC_WOVEN: AtomicBool = AtomicBool::new(false);
+static QGC_DECLINED: AtomicBool = AtomicBool::new(false);
 
 fn basic_list_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
     cplug_sdk::asm::ReplaceBody {
@@ -6615,6 +6655,110 @@ fn patch_entity(bytes: &[u8]) -> Option<Vec<u8>> {
 /// b125: the BlockGetter byte hook — stash pre-arm, serve PRECOMPUTED
 /// post-arm (the patch_synched shape). A missing PRECOMPUTED entry keeps
 /// the interface vanilla — the honest no-op.
+// ---------------------------------------------------------------------------
+// b127 THE QUIET-GC COMPACTOR (form (c) b124): the save-funnel gate.
+// MinecraftServer loads at boot (pre-arm on every boot); the byte hook
+// stashes the vanilla bytes, the arm-time precompute weaves the head-insert,
+// the retransform serves. CE_QGC unset/0 = the exact pre-b127 shape (no
+// weave, no flip — vanilla saves forever; the consultable arm rides the
+// CE_QGC=1 opt-in, the b115/b120/b122 precedent).
+// ---------------------------------------------------------------------------
+
+fn patch_minecraft_server(bytes: &[u8]) -> Option<Vec<u8>> {
+    std::panic::catch_unwind(|| patch_minecraft_server_inner(bytes))
+        .ok()
+        .flatten()
+}
+
+fn patch_minecraft_server_inner(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !BRIDGE_READY.load(Ordering::Acquire) {
+        let mut st = STASH.lock().ok()?;
+        st.entry(MINECRAFT_SERVER_CLASS)
+            .or_insert_with(|| bytes.to_vec());
+        return None;
+    }
+    let pre = PRECOMPUTED
+        .lock()
+        .ok()?
+        .get(MINECRAFT_SERVER_CLASS)
+        .cloned();
+    match pre {
+        Some(b) if !b.is_empty() => Some(b),
+        _ if !QGC_WOVEN.load(Ordering::Acquire) && !QGC_DECLINED.load(Ordering::Acquire) => {
+            // A post-arm class load (defensive — MinecraftServer always
+            // loads at boot, pre-arm): the class stays vanilla for now;
+            // the stashed bytes let the verifier complete (or reject) the
+            // weave outside any ClassFileLoadHook callback (the
+            // EntityTickList shape).
+            let mut st = STASH.lock().ok()?;
+            st.entry(MINECRAFT_SERVER_CLASS)
+                .or_insert_with(|| bytes.to_vec());
+            cplug_sdk::log::info(
+                "[c-entities] MinecraftServer bytes stashed post-arm — verifier will decide",
+            );
+            None
+        }
+        _ => None,
+    }
+}
+
+/// b127: the arm-time precompute — the HEAD-INSERT probe on
+/// saveAllChunks(ZZZZ): the receiver rides slot 0 (the aload_0 prefix) into
+/// CeHooks.qgcSaveGate(Object)V — the compaction runs BEFORE the burst's
+/// first chunk-serialization allocation. The funnel (javap 26.3 pinned):
+/// autoSave -> saveEverything(ZZZ) -> saveAllChunks(ZZZ) -> saveAllChunks(ZZZZ)
+/// (bc 0-8 delegate), stopServer -> saveAllChunks(ZZZZ) directly (bc 302) —
+/// ONE probe owns every burst. The refusal direction is the safe one (the
+/// module falls back to vanilla saves).
+fn precompute_minecraft_server(_loader: jni::jobject) {
+    let qgc_env = std::env::var("CE_QGC")
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(false);
+    if !qgc_env {
+        QGC_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] quiet-GC compactor disabled (CE_QGC unset/0) — vanilla saves kept",
+        );
+        return;
+    }
+    let Some(bytes) = STASH
+        .lock()
+        .ok()
+        .and_then(|s| s.get(MINECRAFT_SERVER_CLASS).cloned())
+    else {
+        QGC_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] MinecraftServer not stashed — quiet-GC compactor declined",
+        );
+        return;
+    };
+    match patch::insert_static_call_at_start(
+        bytes,
+        "saveAllChunks",
+        "(ZZZZ)Z",
+        HOOKS_CLASS,
+        "qgcSaveGate",
+        "(Ljava/lang/Object;)V",
+        &[(0, b'L')],
+    ) {
+        Ok(woven) => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(MINECRAFT_SERVER_CLASS, woven);
+            }
+            QGC_WOVEN.store(true, Ordering::Release);
+            cplug_sdk::log::info(
+                "[c-entities] precomputed MinecraftServer.saveAllChunks save-gate probe",
+            );
+        }
+        Err(e) => {
+            QGC_DECLINED.store(true, Ordering::Release);
+            cplug_sdk::log::info(&format!(
+                "[c-entities] save-gate probe refused ({e}) — vanilla saves kept"
+            ));
+        }
+    }
+}
+
 fn patch_blockgetter(bytes: &[u8]) -> Option<Vec<u8>> {
     std::panic::catch_unwind(|| patch_blockgetter_inner(bytes))
         .ok()
