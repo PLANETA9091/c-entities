@@ -2935,6 +2935,13 @@ public final class CeHooks {
                 + " cad=" + cadRun + "/" + cadMove + "/"
                 + (cadRun - cadMove) + "/" + cadSync + "/" + cadExit
                 + (CAD_RUN_L == null ? "/off" : "/ok")
+                // b135: the LATCH-JOIN belt — joins/parks + the shape.
+                // latch = ONE park per join (the last worker's unpark
+                // wakes the ST; parks > joins = the timeout/spurious
+                // class, must stay rare); poll = the 200us cycles (the
+                // pre-b135 shape, parks >> joins — the churn witness).
+                + " lj=" + ljJoins + "/" + ljParks
+                + (CE_LATCH ? "/latch" : "/poll")
                 // b133: the tracker-route census token — passive (the
                 // counters never move without CE_TRC=1, the b85
                 // passive-token contract). off = the exact pre-b133 shape.
@@ -3488,10 +3495,7 @@ public final class CeHooks {
         for (Thread w : RV_W) {
             java.util.concurrent.locks.LockSupport.unpark(w);
         }
-        while (RV_DONE.get() < RV_W.length) {
-            java.util.concurrent.locks.LockSupport.parkNanos(
-                    Thread.currentThread(), 200_000L);
-        }
+        rvJoinWait(RV_W.length); // b135: the latch join (the poll form under CE_LATCH=0)
         RV_BURST = 0;
         long stamped = 0, miss = 0;
         for (int w = 0; w < RV_W.length; w++) {
@@ -24172,10 +24176,7 @@ public final class CeHooks {
         for (int w = 0; w < RV_N; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
-        while (RV_DONE.get() < RV_N) {
-            java.util.concurrent.locks.LockSupport.parkNanos(
-                    Thread.currentThread(), 200_000L);
-        }
+        rvJoinWait(RV_N); // b135: the latch join
         RV_BURST = 0;
         iaBursts++;
         long planned = 0;
@@ -24775,10 +24776,7 @@ public final class CeHooks {
         for (int w = 0; w < wn; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
-        while (RV_DONE.get() < wn) {
-            java.util.concurrent.locks.LockSupport.parkNanos(
-                    Thread.currentThread(), 200_000L);
-        }
+        rvJoinWait(wn); // b135: the latch join
         RV_BURST = 0;
         long sent = 0, bounced = 0;
         for (int w = 0; w < Math.min(wn, SF_ACC.length); w++) {
@@ -25018,6 +25016,48 @@ public final class CeHooks {
     private static long[] CAD_SYNC_L;       // per worker: full-position sync
     private static long[] CAD_EXIT_L;       // per worker: the exit shape
     public static long cadRun = 0, cadMove = 0, cadSync = 0, cadExit = 0;
+
+    // b135: THE LATCH JOIN (CE_LATCH, the wlanes-slot recycle — the
+    // twenty-first b110-fix; the CE_WLANE brick shipped default-armed so
+    // the slot re-pinned the default every flight = dead). The park-poll
+    // join becomes the parked-until protocol: the workers ALREADY unpark
+    // the tick thread on the last completion (the
+    // RV_DONE.incrementAndGet()==N guard at all four completion sites) —
+    // the poll form only ADDS churn: the 200us parkNanos cycles re-wake
+    // the ST every 200us for the join's whole duration (a 40ms join =
+    // ~200 wake/check/park cycles of ST churn + the scheduler load on
+    // every busy tick) and each cycle boundary adds detection jitter to
+    // the send burst that follows the join (the client-view stutter
+    // front — the b135 cad= census). The latch form parks with a 5s
+    // HANG BELT (a broken unpark chain degrades to a 5s poll instead of
+    // a dead ST; the real wake rides the permit — the LockSupport permit
+    // semantics make the pre-park unpark impossible to lose: a permit
+    // survives until the next park consumes it; the timeout/spurious
+    // path re-checks the count). The wait mass (the slowest worker's
+    // work) is UNCHANGED — the brick kills the churn + the detection
+    // jitter, not the wait. CE_LATCH=0 = the exact pre-b135 poll shape
+    // (the same rvJoinWait site, the 200us form, the JIT folds the
+    // clinit-final flag — the SP_MEMO_SCHEME precedent).
+    public static final boolean CE_LATCH =
+            "1".equals(System.getenv("CE_LATCH"));
+    public static volatile long ljJoins = 0, ljParks = 0;
+
+    private static void rvJoinWait(int n) {
+        ljJoins++;
+        while (RV_DONE.get() < n) {
+            ljParks++;
+            if (CE_LATCH) {
+                // the latch form: ONE park per join (the 5s belt is the
+                // hang insurance, the permit returns instantly)
+                java.util.concurrent.locks.LockSupport.parkNanos(
+                        Thread.currentThread(), 5_000_000_000L);
+            } else {
+                // the pre-b135 poll form (the exact shape)
+                java.util.concurrent.locks.LockSupport.parkNanos(
+                        Thread.currentThread(), 200_000L);
+            }
+        }
+    }
 
     // the op bits (the vanilla send order):
     //   1 = passengers (plain, bc 47)
@@ -25580,10 +25620,7 @@ public final class CeHooks {
         for (int w = 0; w < n; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
-        while (RV_DONE.get() < n) {
-            java.util.concurrent.locks.LockSupport.parkNanos(
-                    Thread.currentThread(), 200_000L);
-        }
+        rvJoinWait(n); // b135: the latch join (THE MAIN DRAIN — the join wall's churn half)
         long skipDelta = 0, applyDelta = 0;
         for (int w = 0; w < n; w++) {
             Object[] tes = CE_DRNPACK ? null : RV_TE[w];
@@ -26684,10 +26721,7 @@ public final class CeHooks {
         for (int w = 0; w < RV_N; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
-        while (RV_DONE.get() < RV_N) {
-            java.util.concurrent.locks.LockSupport.parkNanos(
-                    Thread.currentThread(), 200_000L);
-        }
+        rvJoinWait(RV_N); // b135: the latch join
         RV_BURST = 0;
         long qsk = 0, qf = 0, nms = 0, wmn = 0, srw = 0, dh = 0, df = 0;
         for (int w = 0; w < RV_N; w++) {

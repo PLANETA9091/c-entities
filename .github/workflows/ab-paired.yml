@@ -608,7 +608,14 @@ jobs:
             # pattern (the b96 precedent): the input pins BOTH directions on
             # BOTH legs. The lanes ride the walk fork's phase-A workers; the
             # consume lands the rows at the exact serial counter positions.
-            if [ "${CE_WLANES_INPUT:-true}" = "false" ]; then WLENV="CE_WLANE=0"; else WLENV="CE_WLANE=1"; fi
+            # b135 - the wlanes-slot RECYCLE (the twenty-first b110-fix —
+            # the CE_WLANE brick shipped default-armed so the slot
+            # re-pinned the default every flight = dead): the input now
+            # drives the LATCH JOIN rung (CE_LATCH=1 = the parked-until
+            # join form; CE_LATCH=0 = the exact pre-b135 200us poll form).
+            # The wl= token itself stays alive independent of this input
+            # (the lanes' own invariants are asserted shape-only below).
+            if [ "${CE_WLANES_INPUT:-true}" = "false" ]; then WLENV="CE_LATCH=0"; else WLENV="CE_LATCH=1"; fi
             # b98 — THE ROUTER FREEZE rides the SAME EXTRA_ENV slot pattern
             # (the b97 precedent): the input pins BOTH directions on BOTH
             # legs. The freeze-after-fill hardens the per-cell routes; the
@@ -1231,18 +1238,19 @@ jobs:
                   # LEADING-SPACE anchor (the b85 lesson). The 1:1 invariant:
                   # laned == consumed (the phase-B pops exactly one lane row
                   # per VF_FLANE verdict; a mismatch = the plumbing drift =
-                  # the FATAL class). Armed (wlanes=true): the state MUST be
-                  # ok and the mixed-200k legs MUST show laned>0 (the fast
-                  # rows ride the lanes — a zero names a dead lane). Off
-                  # asserts the clean shape 0/0/off (the exact pre-b97 shape;
-                  # wlanes=true with wfork=false rides the off shape too —
-                  # the lanes live inside the fork).
+                  # the FATAL class). b135 RECYCLE NOTE: the wlanes input no
+                  # longer drives CE_WLANE (the brick shipped default-armed —
+                  # the slot drives CE_LATCH now), so the wl= asserts are
+                  # SHAPE-ONLY: the lanes are armed whenever the fork is
+                  # (the wfork input), the 1:1 invariant + the mixed-200k
+                  # liveness hold unconditionally, and the clean 0/0/off
+                  # shape is legal ONLY with the fork off.
                   WLNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " wl=[0-9]+/[0-9]+/(ok|off|arm|BAD)" || true)
                   case "$WLNAP" in
                     *"wl="*)
                       echo "$WLNAP" | grep -q "/BAD" && { echo "FATAL: wl 1:1 broken - the lane plumbing drifted (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      if [ "${CE_WLANES_INPUT:-false}" != "false" ] && [ "${CE_WFORK_INPUT:-true}" != "false" ]; then
-                        echo "$WLNAP" | grep -q "/ok" || { echo "FATAL: wl state not ok while wlanes=true (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "${CE_WFORK_INPUT:-true}" != "false" ]; then
+                        echo "$WLNAP" | grep -q "/ok" || { echo "FATAL: wl state not ok while the fork is live (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
                           echo "$WLNAP" | grep -qE "wl=[1-9][0-9]*/[1-9][0-9]*/" || { echo "FATAL: the dispatch lanes empty on mixed-200k (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         fi
@@ -1250,6 +1258,32 @@ jobs:
                         [ "$WLNAP" = " wl=0/0/off" ] || { echo "FATAL: wl counters dirty with the lanes off (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: wl= snapshot missing (r$r $SC snap=$WLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b135 - THE LATCH JOIN belt: the lj= snapshot
+                  # (joins/parks + the shape). The wlanes input drives
+                  # CE_LATCH (the recycled slot — the twenty-first b110-fix).
+                  # Armed (CE_LATCH=1): the state MUST be latch and the
+                  # parks must stay near the joins (ONE park per join —
+                  # parks > 1.5x joins names a broken unpark chain or the
+                  # spurious class; the 5s hang belt would show as parks ==
+                  # joins with a dead wall — the FATAL class either way).
+                  # Off (CE_LATCH=0): the exact pre-b135 poll shape — parks
+                  # >> joins (the 200us cycles; a clean run shows parks
+                  # >= 4x joins on the mixed-200k joins, the churn witness
+                  # the brick exists to kill).
+                  LJNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " lj=[0-9]+/[0-9]+/(latch|poll)" || true)
+                  case "$LJNAP" in
+                    *"lj="*)
+                      LJ_JOINS=$(echo "$LJNAP" | sed -E 's/ lj=([0-9]+)\/.*/\1/')
+                      LJ_PARKS=$(echo "$LJNAP" | sed -E 's/ lj=[0-9]+\/([0-9]+)\/.*/\1/')
+                      if [ "${CE_WLANES_INPUT:-true}" != "false" ]; then
+                        echo "$LJNAP" | grep -q "/latch" || { echo "FATAL: lj state not latch while CE_LATCH=1 (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        [ "$LJ_JOINS" -gt 0 ] 2>/dev/null || { echo "FATAL: no latch joins flowed (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        [ "$LJ_PARKS" -le $((LJ_JOINS * 3 / 2 + 8)) ] || { echo "FATAL: latch parks churn joins=$LJ_JOINS parks=$LJ_PARKS (the unpark chain or the belt broke) (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      else
+                        echo "$LJNAP" | grep -q "/poll" || { echo "FATAL: lj state not poll while CE_LATCH=0 (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: lj= snapshot missing (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b98 - the ROUTER FREEZE belt: the rf= snapshot
                   # (freezes/thaws/fastQ/mirQ + the state). The token carries
