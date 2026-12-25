@@ -459,7 +459,16 @@ fn pos_of_nat(bytes: &[u8], cp: &CpInfo, idx: u16) -> usize {
 /// b139 VLSN: the MID-BODY needle — insert `aload_0; invokestatic hook`
 /// (4 bytes, stack-neutral) immediately BEFORE every invocation of
 /// (needle_owner, needle_name, needle_desc) inside method(name, desc)'s
-/// code. This is the base-stamp probe form: the hook observes the vanilla
+/// code.
+///
+/// RETIRED-BY-VERDICT for the ServerEntity serving census (b139-fix4):
+/// ANY raw mid-body splice into a class that lands through JVMTI
+/// RetransformClasses is refused with INVALID_CLASS by HotSpot (the local
+/// paper+CRUSSTY reproduction chain — the ASM rewrites and the offset-0
+/// prefix splices land rc=0 on the SAME boot; the exact composed bytes
+/// verify clean through the ASM data-flow verifier AND the boundary
+/// audit). The machine stays (verified by patch_vlsn) for the defineClass
+/// paths (the load-time weaves), not for the retransform paths. This is the base-stamp probe form: the hook observes the vanilla
 /// body at the exact program point (e.g. ServerEntity.sendChanges right
 /// before the VecDeltaCodec.setBase invokevirtual — javap 26.3 bc 503/983).
 ///

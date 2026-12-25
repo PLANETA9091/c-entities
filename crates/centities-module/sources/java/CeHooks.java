@@ -23546,10 +23546,15 @@ public final class CeHooks {
                                   Object chunk, int sid, boolean et) {
         ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                 .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
-        if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
-                .moonrise$hasPlayers() || et) {
+        boolean serve = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
+                .moonrise$hasPlayers() || et;
+        Object vBase0 = serve ? vlsnBasePre(te) : null; // b139-fix4: the pre-read
+        if (serve) {
             ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                     .sendChanges();
+        }
+        if (vBase0 != null) {
+            vlsnBasePost(te, vBase0, sid, ent); // b139-fix4: the post-compare stamp
         }
         if (sid >= 0) {
             long[] flc = TT_FLAT;
@@ -25311,7 +25316,8 @@ public final class CeHooks {
     private static long[] CADK_VBASE, CADK_VGATE, CADK_VGAP;
     private static volatile RefField VH_V_SE_ENT, VH_V_TE_SE, VH_V_SE_TRK;
     private static volatile long O_V_SE_ENT = -1, O_V_TE_SE = -1,
-            O_V_ENT_TRACKED = -1, O_V_SE_TRK = -1;
+            O_V_ENT_TRACKED = -1, O_V_SE_TRK = -1,
+            O_V_SE_CODEC = -1, O_V_CODEC_BASE = -1;
     private static volatile boolean VLSN_VH_FAILED = false;
     public static volatile int VLSN_SCHEME = -1;
     public static volatile long vBad = 0;
@@ -25349,14 +25355,19 @@ public final class CeHooks {
             RefField ts = new RefField(te, "serverEntity");
             RefField tp = new RefField(se, "trackedPlayers");
             long oet = offOf(Entity.class, "trackedEntity");
-            VH_V_SE_ENT = en;
+            long ovc = offOfNoOpen(
+                    net.minecraft.network.protocol.game.VecDeltaCodec.class,
+                    "base");            VH_V_SE_ENT = en;
             VH_V_TE_SE = ts;
             VH_V_SE_TRK = tp;
             O_V_SE_ENT = en.off;
             O_V_TE_SE = ts.off;
             O_V_SE_TRK = tp.off;
             O_V_ENT_TRACKED = oet;
-            return true;
+            O_V_SE_CODEC = offOfNoOpen(
+                    net.minecraft.server.level.ServerEntity.class,
+                    "positionCodec");
+            O_V_CODEC_BASE = ovc;            return true;
         } catch (Throwable t) {
             VLSN_VH_FAILED = true;
             lastError = System.nanoTime();
@@ -25379,36 +25390,60 @@ public final class CeHooks {
         return true;
     }
 
-    /** b139: the vanilla body's BASE-STAMP probe — woven inside
-     *  ServerEntity.sendChanges immediately before the VecDeltaCodec.setBase
-     *  invokevirtual (TWO sites, javap 26.3 bc 503/983). Pure side effect:
-     *  the per-slot ledger write + the per-slot gap cell. The vanilla
-     *  body's execution threads are per-entity disjoint (the cohort
-     *  theorem), so the per-slot writes never race. The diagnostic swallow
-     *  keeps the vanilla body exact — this hook MUST never throw out. */
-    public static void censusVBase(net.minecraft.server.level.ServerEntity se) {
-        if (!VLSN_ON) return;
-        if (CADK_VBASE == null && !initVlsnCensus()) return;
-        try {
-            Entity e = (Entity) U.getObject(se, O_V_SE_ENT);
-            if (e == null) return;
-            int slot = e.getId() & AMASK;
-            if (ARENA[slot] != e) { vSlotMiss++; return; } // the identity gate
-            vBaseStamps++;
-            long t = cadkTick;
-            long prev = CADK_VBASE[slot];
-            CADK_VBASE[slot] = t;
-            if (prev != 0 && t > prev) CADK_VGAP[slot] = t - prev;
-        } catch (Throwable vbFail) {
-            vBad++; // racy undercount acceptable — the swallow is the alarm
-        }
-    }
 
     /** b139: the vanilla body's MOVE-GATE probe — the createMovePacket
      *  prefix (the gate conjunction passed; the build begins). Companion
      *  witness: VBUILD fresh while VBASE stale = the gate fires but the
      *  base never advances for the mover (the client-invisible serving
      *  class at the vanilla body). Same swallow discipline. */
+    /** b139-fix4: the ring-side BASE pre-read (the vanilla-call rows). The
+     *  pre-call read of the codec.base ref; null disables the post compare
+     *  (the census off / the handles unresolved / the ledger absent). The
+     *  mid-body censusVBase needle is RETIRED (the retransform
+     *  INVALID_CLASS verdict — see compose_vlsn_needles). */
+    private static Object vlsnBasePre(Object te) {
+        if (!VLSN_ON || CADK_VBASE == null) return null;
+        try {
+            if (O_V_SE_CODEC < 0 && !initVlsnVh()) return null;
+            Object se = VH_TE_SERVERENT.getObj(te);
+            if (!(se instanceof net.minecraft.server.level.ServerEntity)) return null;
+            Object codec = U.getObject(se, O_V_SE_CODEC);
+            if (codec == null) return null;
+            return U.getObject(codec, O_V_CODEC_BASE);
+        } catch (Throwable vbp0) {
+            vBad++; // the swallow keeps the ring row exact
+            return null;
+        }
+    }
+
+    /** b139-fix4: the ring-side BASE post-compare — the vanilla body
+     *  advanced the base (setBase stored the FRESH trackingPosition Vec3
+     *  ref — javap 26.3: `putfield base`) = the client-visible position
+     *  send: the VBASE LSN stamp (the W6 analog's ledger, captured OUTSIDE
+     *  the body; the mid-body needle retired by the retransform
+     *  INVALID_CLASS verdict). The identity gate keys the ARENA slot. */
+    private static void vlsnBasePost(Object te, Object base0, int sid,
+            net.minecraft.world.entity.Entity ent) {
+        if (!VLSN_ON || CADK_VBASE == null) return;
+        try {
+            Object se = VH_TE_SERVERENT.getObj(te);
+            if (!(se instanceof net.minecraft.server.level.ServerEntity)) return;
+            Object codec = U.getObject(se, O_V_SE_CODEC);
+            if (codec == null) return;
+            Object base1 = U.getObject(codec, O_V_CODEC_BASE);
+            if (base1 == base0) return; // no base advance = no position send
+            vBaseStamps++;
+            if (sid < 0 || ent == null) return;
+            if (ARENA[sid] != ent) return; // the identity gate
+            long t = cadkTick;
+            long prev = CADK_VBASE[sid];
+            CADK_VBASE[sid] = t;
+            if (prev != 0 && t > prev) CADK_VGAP[sid] = t - prev;
+        } catch (Throwable vbp1) {
+            vBad++; // the swallow keeps the ring row exact
+        }
+    }
+
     public static void censusVGate(net.minecraft.server.level.ServerEntity se) {
         if (!VLSN_ON) return;
         if (CADK_VGATE == null && !initVlsnCensus()) return;

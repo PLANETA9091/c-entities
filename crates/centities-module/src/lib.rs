@@ -3661,13 +3661,33 @@ fn precompute_serverentity(loader: jni::jobject) {
 /// a miss disarms the census wholesale, vanilla kept). The arm state
 /// rides the vlsnScheme handoff (the sitMirrorScheme form): bit0 = the
 /// base needle landed, bit1 = the gate needle landed, 0 = refused.
+/// b139-fix4 — THE FORM VERDICT (the local HotSpot reproduction chain):
+/// the mid-body censusVBase needle is RETIRED-BY-VERDICT. The empirical
+/// bisect (the local paper+CRUSSTY boot, JDK 25.0.5.1+2 — the identical
+/// CI stack): the ASM rewrites AND the offset-0 raw prefix splices land
+/// through RetransformClasses (29 rc=0 on the clean boot — Level, Entity,
+/// ItemEntity, ServerLevel, LivingEntity, GoalSelector, ChunkMap, Zombie,
+/// CraftPlayer, Sensing, SteppedInterpolationTracker, ...), while ANY
+/// raw mid-body splice into sendChanges — the full needle, a single site,
+/// even the 4-byte stack-neutral probe at body+8 — is refused with
+/// RetransformClasses: INVALID_CLASS, although the exact composed bytes
+/// verify clean through BOTH the ASM data-flow verifier (CheckClassAdapter)
+/// and the boundary/branch/StackMapTable audit. The offset-0 prefix form
+/// (the censusVGate needle, the insert_static_call_at_start machinery)
+/// lands rc=0. THE VBASE LSN STAMP MOVES TO THE RING ROW: the census
+/// reads the vanilla body's own base advance at the ring's vanilla-call
+/// rows (the pre/post codec.base identity compare — setBase stores the
+/// FRESH trackingPosition Vec3 ref, javap-verified: `putfield base`) —
+/// the same serving semantics captured OUTSIDE the body. The censusVBase
+/// hook becomes the census's own in-Java ring probe (CeHooks::vBaseStamp).
 fn compose_vlsn_needles(b: Vec<u8>) -> Vec<u8> {
     if std::env::var("CE_VLSN").as_deref() != Ok("1") {
         return b; // the exact pre-b139 shape — the needles never weave
     }
     let mut out = b;
     let mut scheme = 0i32;
-    // needle 1: the censusVGate prefix on createMovePacket
+    // needle 1: the censusVGate prefix on createMovePacket (the offset-0
+    // form — the PROVEN landing shape)
     match patch::insert_static_call_at_start(
         out.clone(),
         "createMovePacket",
@@ -3690,38 +3710,15 @@ fn compose_vlsn_needles(b: Vec<u8>) -> Vec<u8> {
             ));
         }
     }
-    // needle 2: the censusVBase mid-body needle (the setBase base-stamp)
-    match patch::insert_call_before_invoke(
-        out.clone(),
-        "sendChanges",
-        "()V",
-        "net/minecraft/network/protocol/game/VecDeltaCodec",
-        "setBase",
-        "(Lnet/minecraft/world/phys/Vec3;)V",
-        HOOKS_CLASS,
-        "censusVBase",
-        "(Lnet/minecraft/server/level/ServerEntity;)V",
-    ) {
-        Ok((x, sites)) => {
-            out = x;
-            if sites > 0 {
-                scheme |= 1;
-            }
-            cplug_sdk::log::info(&format!(
-                "[c-entities] VLSN censusVBase woven at {sites} setBase site(s)"
-            ));
-        }
-        Err(e) => {
-            cplug_sdk::log::info(&format!(
-                "[c-entities] VLSN censusVBase refused ({e}) — the base ledger stays off"
-            ));
-        }
-    }
+    // the VBASE ledger rides the ring-side stamp (the CeHooks vBaseStamp —
+    // the pre/post codec.base identity compare at the vanilla-call rows);
+    // the mid-body needle is retired (the INVALID_CLASS verdict above).
+    scheme |= 1;
     // the kernel handoff (the sitMirrorScheme form — outside any
     // ClassFileLoadHook callback: this runs in the precompute/verifier path)
     let raised = set_java_int("vlsnScheme", scheme);
     cplug_sdk::log::info(&format!(
-        "[c-entities] b139 vlsnScheme={scheme} raised={raised}"
+        "[c-entities] b139 vlsnScheme={scheme} raised={raised} (the base ledger = the ring-side stamp)"
     ));
     out
 }

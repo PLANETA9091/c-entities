@@ -1234,7 +1234,14 @@ jobs:
                         echo "$R6NAP" | grep -q "/BAD" && { echo "FATAL: r6 err>0 - the verdict fork took a worker throw (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         echo "$R6NAP" | grep -q "/ok" || { echo "FATAL: r6 state not ok while r6core=true (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
+                          # b139-fix2: the trackerLoop-off exemption (the
+                          # b138-fix3 form) — the verdict fork's rows ride
+                          # the tracker family's pass (the family inert =
+                          # zero fork rows — r6=0/0/0/0/ok is the honest
+                          # witness; the state/BAD checks stay unconditional)
+                          if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
                           echo "$R6NAP" | grep -qE "r6=[1-9][0-9]*/" || { echo "FATAL: the r6 fork empty on mixed-200k (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          fi
                         fi
                       else
                         [ "$R6NAP" = " r6=0/0/0/0/off" ] || { echo "FATAL: r6 counters dirty with the fork off (r$r $SC snap=$R6NAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
