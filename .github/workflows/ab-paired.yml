@@ -880,7 +880,7 @@ jobs:
                       if [ "${CE_TESEC_INPUT:-false}" != "false" ]; then
                         echo "$TSNAP" | grep -q "/off" && { echo "FATAL: tse state off while teSec=true (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
-                          echo "$TSNAP" | grep -qE "tse=[0-9]+/[1-9][0-9]*/" || { echo "FATAL: the b120 te-se capture empty on mixed-200k (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          echo "$TSNAP" | grep -qE "tse=[0-9]+/[1-9][0-9]*/" || { echo "FATAL: the b120 te-se capture empty on mixed-200k (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; echo "--- BOT/CONSOLE WITNESS (the playerless-diag: the near cohort = the bot's packets; an empty capture names the absent/idle bot class, the b134 lesson) ---"; grep -E "joined the game|lost connection|logged in with|Failed|Disconnect|Done \(" "$LOG" | tail -8; exit 1; }
                         fi
                       else
                         [ "$TSNAP" = " tse=0/0/off" ] || { echo "FATAL: tse counters dirty with the capture off (r$r $SC snap=$TSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
