@@ -301,8 +301,20 @@ def main(flight_dir):
                       f'dz={dz / tot * 100:.1f}% moved={mv / tot * 100:.1f}% '
                       f'tiny={tn / tot * 100:.1f}%')
                 if mv > 0 and r_on['vBase'] <= 0:
-                    print('DV6 FATAL-CLASS: moved>0 with vBase=0 — the moved '
-                          'packets never stamped the base (the plumbing drift)')
+                    # b139 v6 VERDICT: NOT the plumbing drift — the STRUCTURAL
+                    # 26.3 alias truth (javap-proven): the ctor's setBase(
+                    # trackingPosition()) aliases the codec.base to the
+                    # entity's position Vec3 holder, and setPosRaw mutates the
+                    # holder IN PLACE (getfield position; getfield Vec3.x;
+                    # dcmpl ...) — the base ref NEVER changes after the ctor,
+                    # so the ring-side identity compare can never fire. The
+                    # vanilla serving counter = vGateMoved (moved ⇒ the
+                    # positional build ⇒ the send in the same body).
+                    print(f'DV6 (the 26.3 alias truth): vBase=0 is STRUCTURAL '
+                          f'(the base ref never changes — the ctor aliases it '
+                          f'to the position holder, setPosRaw mutates in '
+                          f'place); the vanilla serving counter = vGateMoved '
+                          f'({mv}, {mv / r_on["ticks"]:.1f}/tick builds)')
                 elif dz / tot >= 0.5:
                     print('DV5 HIT: the gate delta reads EXACT zero for the '
                           'dominant cohort — the base holds the current '
