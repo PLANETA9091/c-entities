@@ -39,7 +39,7 @@ ERA = {
 }
 LEGS = {
     'cadk': ({**ERA, 'scenarios': 'mixed-200k', 'jfr': 'true',
-              'reveal': 'true', 'pgf': 'true', 'trackerLoop': 'false'}),
+              'reveal': 'true', 'pgf': 'true', 'niapply': 'false'}),
 }
 STATE = os.path.expanduser('/home/z/my-project/work/b138/legs.json')
 

@@ -152,15 +152,16 @@ on:
         # reads).
         default: 'true'
       niapply:
-        # THE B110-FIX SLOT RECYCLE PRECEDENT (fourth use): the 25-input hard
-        # limit - this slot carried the b105 ACTIVATION STAMP SERVE (the
-        # astamp arm: CLOSED by the b113 session's two honest gates - the
-        # cohort is structurally zero without actQuery, the row-36 verdict
-        # stands, the activation cluster closed by the fifth flight; the
-        # CE_ASTAMP=0 token stays passive in EXTRA_ENV like the ct=/tpar=
-        # precedents). It now carries the b114 niapply rung.
-        description: "true = the b114 ITEMFLUSH NATIVE APPLIER arms on BOTH legs: CE_NIAPLY=1 via the EXTRA_ENV slot (doc 70 \u00a73 - the fresh census \u00a71e rank: itemFlush 19.52% of the window, bucket self 33.6% + getBoolean 12.5% + putObject/putInt = 5-8 ms untaxed ceiling). THE LOOP-B STATIC ARMS LEAVE THE TICK THREAD INSIDE THE TICK CALL: the Rust side walks the compact list on the rayon pool (the b32 quiet-sweep worker pattern - per-worker attached env, disjoint rows, the join completes BEFORE the flush's loop B merge scans) and writes through JNI - the delta write (fresh Vec3 NewObject on the worker TLAB - the alloc-diet rank (a) leaves the server thread with the arm; the non-finite rows replicate the vanilla skip; the DELTA_SAME rows count dsame; the REST_GEN rows route to the work list - the setDeltaMovement fallback keeps its probe/rest semantics), the AP-FD mirror arm (the B31 bit-26 fd-same skip, the NaN first-apply field read, the store + the stamp), the AP-GROUND mirror arm (the byte mirror, the first-apply read, the net stamp = want?2:1), the HAS_IMPULSE needsSync store. THE ORDER-SENSITIVE CLASS STAYS SERIAL (the b103 license + the pd field-read-order analysis): the counters block (the merge predicate and the despawn check read OTHER rows' age), the verdict tables + the quiet stamps, PICKUPDELAY/PD_DIRTY (the merge absorb's pickupDelay = Math.max(this, other) + isMergableFast read the candidate's LIVE pd field - vanilla's mid-loop view serves pd_pre for the not-yet-visited rows; an upfront native pd write would serve pd_post and shift the survivor's max by one decay step), setPos/MOVED (probeBox + the positional drain), the MERGE scan (flushUpTo + the JNI index + the live stacks), the inactive arm, the DESPAWN/VOID/LAND events, the i0-c tracker-quiet expansion. The applier emits TWO compact-ordered lists (NIA_WORK): the WORK rows (the serial arms walk them) + the I0C rows (the tight tracker-quiet walk). The seen==cn invariant is the FATAL class; rc=-2 = the graceful degrade (the exact pre-b114 serial arms) with the belt err witness. The JNI-WIRE GUARD grew the descriptor row in the same commit (the b87 wire-gap lesson). Belt nia=work/i0c/delta/fd/gd/rest + ok/arm/off/BAD; the opt-out (niapply=false) asserts nia=0/0/0/0/0/0/off - the counters never move without the arm. false = CE_NIAPLY=0 = the exact pre-b114 shape. THE B114 VERDICT: KEPT - the gate PASS era-best ratio 0.120 (882.37/106.04), ON p50 93.34 = the era-best median, the belt machine proven (nia=4.35M/18.79M/23.15M/0.95M/0.14M/0/ok, ds=0/23.15M the census merged 1:1 with the native share), the parity 12/12 GREEN armed (50881701039) - the shipped jar default is ARMED (the b112 precedent: the gate PASS + the belt + the parity on the first verdict); false = the consultable off"
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (fifth use): the 25-input hard
+        # limit (the API 422 on the 26th input). This slot carried the b105
+        # ACTIVATION STAMP SERVE (closed, the CE_ASTAMP=0 token passive) and
+        # then the b114 niapply rung (CLOSED by its own verdict — KEPT, the
+        # shipped jar default ARMED; the CE_NIAPLY env pin REMOVED — the
+        # shipped default rides; the nia= asserts unconditional). It now
+        # carries the b138 trackerLoop differential.
+        description: "b138 THE TRACKER-LOOP DIFFERENTIAL (the freeze bisect): false = -Dcentities.trackerLoop=false rides the EXTRA_JVM argv on BOTH legs (the identical argv pairing rule) — the whole tracker-loop family goes inert (the L30 floor, the ttlFastPath/ttlCachedPath fill+skip, the L92 quiet skip, the L70 tickCount mirror, the ARENA pass) and the tracker pass rides the EXACT vanilla shape per row (moonrise$tick + sendChanges through the ring). The b137 v2 census proved the freeze owner class (W6 the tracked movers with builds stalled 7+ ticks = 426/tick; W1 the builds to empty tracked sets on covered chunks = 369/tick); this differential names the FAMILY: if the client-view gate passes on this leg, the tracker-loop family owns the freeze; if it fails, the freeze lives in the serve surface itself. true = the shipped shape (the flag never set). Default true"
         required: false
+        default: 'true'
         default: 'true'
       sbb:
         # THE B110-FIX SLOT RECYCLE PRECEDENT (twelfth use): the 25-input hard
@@ -249,10 +250,6 @@ on:
         description: "true = the b129 INVISIBLE-CLASS REVEAL recording shape on BOTH legs: the inline event-settings append to the StartFlightRecording argv (the JDK-25 syntax pinned in the local battery: the standalone params FIRST, the event#setting overrides after — the wrong order warns 'stackdepth doesn't exist'; the JavaMonitorEnter has NO stacktrace option — the only warning in the battery): jdk.ThreadPark#threshold=1ms (the profile 20ms ActiveSetting swallowed the sub-20ms parks — the b128 census: the 20-39ms band EMPTY while the tail band 171-302 reads median 90.4 + park 41 + GC 38 = 170 EXACTLY), jdk.JavaMonitorEnter#enabled=true#threshold=1ms, jdk.JavaMonitorWait#enabled=true#threshold=1ms, jdk.ThreadSleep#enabled=true#threshold=1ms, jdk.NativeMethodSample#period=10ms (was 20ms — the native-Rust rank 37.7% RUNNABLE / nativeFlush 5.22s gets the finer attribution). The reveal decides WHO owns the ~54% tick rest (the b128 census rank 5: the safepoint-sampler bias + page-I/O-in-RUNNABLE + the sub-threshold parks + the monitors invisible in profile.jfc). Behavior-neutral: the recording tax lands on BOTH legs equally (the identical argv pairing rule, the b127-census form); the verdict reads the gate p50 + the reveal split (the monitor/park sums per tick + the rest% before/after). false = the exact pre-b129 recording shape (settings=profile verbatim). Default false. THE SLOT IS RECYCLED from gcTail (the b126 form (b) FEWER-BUT-LONGER REJECTED BY THE NUMBERS — p95 +80/p99 +41 — the slot is dead as a rank; the sixteenth b110-fix; the EXTRA_JVM append stays alive for the qSweep quietFuse -D flag)"
         required: false
         default: 'false'
-      trackerLoop:
-        description: "b138 THE TRACKER-LOOP DIFFERENTIAL (the freeze bisect): false = -Dcentities.trackerLoop=false rides the EXTRA_JVM argv on BOTH legs (the identical argv pairing rule) — the whole tracker-loop family goes inert (the L30 floor, the ttlFastPath/ttlCachedPath fill+skip, the L92 quiet skip, the L70 tickCount mirror, the ARENA pass) and the tracker pass rides the EXACT vanilla shape per row (moonrise$tick + sendChanges through the ring). The b137 v2 census proved the freeze owner class (the tracked movers with builds stalled 7+ ticks — W6 426/tick — plus the verdict-lane builds-to-covered-chunks — W1 369/tick); this differential names the FAMILY: if the client-view gate passes on this leg, the tracker-loop family owns the freeze; if it fails, the freeze lives in the serve surface itself. true = the shipped shape (the flag never set). Default true"
-        required: false
-        default: 'true'
 
 permissions:
   contents: read
@@ -316,7 +313,6 @@ jobs:
           CE_NMALIVE_INPUT: ${{ github.event.inputs.nmAlive || 'false' }}
           CE_TESEC_INPUT: ${{ github.event.inputs.teSec || 'false' }}
           CE_QSWEEP_INPUT: ${{ github.event.inputs.qSweep || 'false' }}
-          CE_TRACKERLOOP_INPUT: ${{ github.event.inputs.trackerLoop || 'true' }}
           CE_WVLIST_INPUT: ${{ github.event.inputs.wvList || 'false' }}
           CE_TBBATCH_INPUT: ${{ github.event.inputs.tbBatch || 'false' }}
           CE_SREG_INPUT: ${{ github.event.inputs.standReg || 'true' }}
@@ -468,10 +464,6 @@ jobs:
             # jar default. The OFF leg never loads the module (inert there).
             QENV=""
             if [ "${CE_QSWEEP_INPUT:-false}" = "true" ]; then QENV="CE_QSWEEP=1"; EJVM="$EJVM -Dcentities.quietFuse=false"; else QENV="CE_QSWEEP=0"; EJVM="$EJVM -Dcentities.quietFuse=true"; fi
-            # b138: THE TRACKER-LOOP DIFFERENTIAL — false = the whole
-            # tracker-loop family inert (the vanilla tracker pass per row;
-            # the freeze bisect — the input description carries the form)
-            if [ "${CE_TRACKERLOOP_INPUT:-true}" = "false" ]; then EJVM="$EJVM -Dcentities.trackerLoop=false"; fi
             # b37 (wave15.1 slice 2) — the dense walk list A/B: CE_WLIST=1
             # rides the EXTRA_ENV slot on BOTH legs (the same pairing rule).
             # CE_WVERD=1 is already hardcoded at the run-baseline line below
@@ -644,13 +636,13 @@ jobs:
             # precedent); the CE_ASTAMP=0 line stays PASSIVE (the arm code
             # ships, the token as= prints, nobody dispatches the old A/B).
             ASTENV="CE_ASTAMP=0"
-            # b114 - the ITEMFLUSH NATIVE APPLIER rides the SAME EXTRA_ENV
-            # slot pattern (the b105/b107/b108 precedent): the input pins
-            # BOTH directions on BOTH legs. The static arms leave the tick
-            # thread inside the tick call; the order-sensitive class stays
-            # serial; the pd arm stays serial (the Math.max field-read
-            # order). Mutually exclusive with the b103 shard (CE_IAPPLY).
-            if [ "${CE_NIAPLY_INPUT:-false}" = "false" ]; then NIAENV="CE_NIAPLY=0"; else NIAENV="CE_NIAPLY=1"; fi
+            # b114 - the ITEMFLUSH NATIVE APPLIER: THE B138 RECYCLE — the
+            # CE_NIAPLY env pin REMOVED (the shipped jar default ARMED rides
+            # on every flight; the nia= asserts unconditional below). The
+            # slot now carries the b138 TRACKER-LOOP DIFFERENTIAL: false =
+            # -Dcentities.trackerLoop=false (the whole family inert — the
+            # vanilla tracker pass per row; the freeze bisect).
+            if [ "${CE_NIAPLY_INPUT:-true}" = "false" ]; then EJVM="$EJVM -Dcentities.trackerLoop=false"; fi
             # b107 — the INSIDE-BLOCKS AIR SERVE rides the SAME EXTRA_ENV slot
             # pattern (the b105 precedent): the input pins BOTH directions on
             # BOTH legs. The weave = the Entity (List) overload replace; the
@@ -778,7 +770,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" RUN_JFR_REVEAL="$RREVEAL" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV $NIAENV CE_NM_ALIVE=0 CE_WFORK=1 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_SVRFY=1 CE_CADK=1 CE_VC_FIELD=0 CE_INSIDE=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV CE_NM_ALIVE=0 CE_WFORK=1 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_SVRFY=1 CE_CADK=1 CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -1373,12 +1365,7 @@ jobs:
                   case "$NIANAP" in
                     *"nia="*)
                       echo "$NIANAP" | grep -q "/BAD" && { echo "FATAL: nia applier failed - the degrade witness class (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      if [ "${CE_NIAPLY_INPUT:-false}" != "false" ]; then
-                        echo "$NIANAP" | grep -q "/off" && { echo "FATAL: nia state off while niapply=true (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-
-                      else
-                        [ "$NIANAP" = " nia=0/0/0/0/0/0/off" ] || { echo "FATAL: nia counters dirty with the applier off (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      fi ;;
+                      echo "$NIANAP" | grep -q "/off" && { echo "FATAL: nia state off while the shipped default is armed (the b138 recycle — the pin removed, r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; } ;;
                     *) echo "FATAL: nia= snapshot missing (r$r $SC snap=$NIANAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b107 - the INSIDE-BLOCKS AIR SERVE belt: the inb= snapshot
