@@ -2935,6 +2935,15 @@ public final class CeHooks {
                 + " cad=" + cadRun + "/" + cadMove + "/"
                 + (cadRun - cadMove) + "/" + cadSync + "/" + cadExit
                 + (CAD_RUN_L == null ? "/off" : "/ok")
+                // b135 v3: the channel split — nsy/int/dty (the runMove
+                // first-true channels) + nsyMove/nsyStuck (the needsSync
+                // rows that built vs the flag-without-motion class) +
+                // mvAp (the serial item applier's MOVED rows — the
+                // server-side item movement rate; vanilla's implied rate
+                // = the OFF leg's pos/tick).
+                + " cadm=" + cadNsy + "/" + cadInt + "/" + cadDty
+                + "/" + cadNsyMove + "/" + cadNsyStuck + "/"
+                + cadMovedApplier
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -12364,6 +12373,7 @@ public final class CeHooks {
                 }
                 } // the b103 iapArm ground guard
                 if ((bits & 1) != 0) { // MOVED
+                    cadMovedApplier++; // b135 v3: the server-side item movement rate
                     e.setPos(outD[o + 3], outD[o + 4], outD[o + 5]);
                 }
                 if (!iapArm && !niaArm) {
@@ -23826,6 +23836,11 @@ public final class CeHooks {
                 CAD_MOVE_L = new long[n];
                 CAD_SYNC_L = new long[n];
                 CAD_EXIT_L = new long[n];
+                CAD_NSY_L = new long[n];
+                CAD_INT_L = new long[n];
+                CAD_DTY_L = new long[n];
+                CAD_NSYMOVE_L = new long[n];
+                CAD_NSYSTUCK_L = new long[n];
                 for (int w = 0; w < n; w++) {
                     SL_HAS[w] = new byte[65536];
                     SL_OP[w] = new int[65536];
@@ -25015,7 +25030,23 @@ public final class CeHooks {
     private static long[] CAD_MOVE_L;       // per worker: move packet built
     private static long[] CAD_SYNC_L;       // per worker: full-position sync
     private static long[] CAD_EXIT_L;       // per worker: the exit shape
+    // b135 v3: the runMove CHANNEL split + the moved-gate split — the
+    // decider between "the flag channel churns without motion" and "the
+    // motion itself starves". nsy/int/dty/frs = the first-true channel of
+    // runMove (needsSync / intervalFires / isDirty / forceResync);
+    // nsyMove = the needsSync-channel rows that DID build a move packet
+    // (the flag-with-motion class); nsyStuck = needsSync=true but
+    // moved=false (the flag-without-motion class — the stale-flag or the
+    // same-pos-write churn). The applier side: mvAp = the serial item
+    // applier's MOVED-bit rows (the server-side item movement rate).
+    private static long[] CAD_NSY_L;
+    private static long[] CAD_INT_L;
+    private static long[] CAD_DTY_L;
+    private static long[] CAD_NSYMOVE_L;
+    private static long[] CAD_NSYSTUCK_L;
     public static long cadRun = 0, cadMove = 0, cadSync = 0, cadExit = 0;
+    public static volatile long cadNsy = 0, cadInt = 0, cadDty = 0,
+            cadNsyMove = 0, cadNsyStuck = 0, cadMovedApplier = 0;
 
     // b135: THE LATCH JOIN (CE_LATCH, the wlanes-slot recycle — the
     // twenty-first b110-fix; the CE_WLANE brick shipped default-armed so
@@ -25277,6 +25308,18 @@ public final class CeHooks {
         int tcGate = syncPos ? tcBase : tc;   // the tickCount the gate + resync60 read
         // bc 327-372: the move gate
         boolean runMove = forceResync || needsSync || ui.test(tcGate) || isDirty;
+        // b135 v3: the channel attribution (the first-true in the gate order)
+        if (runMove && CAD_NSY_L != null) {
+            if (forceResync) {
+                // frs: the rare force cohort — no dedicated counter
+            } else if (needsSync) {
+                CAD_NSY_L[w]++;
+            } else if (ui.test(tcGate)) {
+                CAD_INT_L[w]++;
+            } else {
+                CAD_DTY_L[w]++;
+            }
+        }
         if (runMove) {
             // bc 373-428: the rot bytes + rotChanged
             rotY = net.minecraft.util.Mth.packDegrees(ent.getYRot());
@@ -25462,9 +25505,12 @@ public final class CeHooks {
             CAD_RUN_L[w]++;
             if ((op & SL_P_MOVE) != 0) {
                 CAD_MOVE_L[w]++;
+                if (needsSync && CAD_NSYMOVE_L != null) CAD_NSYMOVE_L[w]++;
                 if (pktMove instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket) {
                     CAD_SYNC_L[w]++;
                 }
+            } else if (needsSync && CAD_NSYSTUCK_L != null) {
+                CAD_NSYSTUCK_L[w]++; // the flag-without-motion class
             }
         }
         // the lane row LAST (the transaction commit)
@@ -25864,6 +25910,11 @@ public final class CeHooks {
                 cadMove += CAD_MOVE_L[w]; CAD_MOVE_L[w] = 0;
                 cadSync += CAD_SYNC_L[w]; CAD_SYNC_L[w] = 0;
                 cadExit += CAD_EXIT_L[w]; CAD_EXIT_L[w] = 0;
+                cadNsy += CAD_NSY_L[w]; CAD_NSY_L[w] = 0;
+                cadInt += CAD_INT_L[w]; CAD_INT_L[w] = 0;
+                cadDty += CAD_DTY_L[w]; CAD_DTY_L[w] = 0;
+                cadNsyMove += CAD_NSYMOVE_L[w]; CAD_NSYMOVE_L[w] = 0;
+                cadNsyStuck += CAD_NSYSTUCK_L[w]; CAD_NSYSTUCK_L[w] = 0;
             }
             RV_CNT[w] = 0;
         }
