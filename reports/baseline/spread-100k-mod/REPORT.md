@@ -6,31 +6,31 @@ Server: `26.3-278-3ea487e (MC: 26.3)`
 
 | metric | value |
 |---|---|
-| entities spawned | 100000 (items 59941 / stands 20059 / zombies 20000) (merge shrink: 88739 -> 88601) |
+| entities spawned | 100000 (items 59941 / stands 20059 / zombies 20000) (merge shrink: 88748 -> 88625) |
 | block entities | 0 (hoppers 0 / furnaces 0) |
-| MSPT p50 / p90 / p99 / max, ms | 56.981 / 114.016 / 208.715 / 274.976 |
-| MSPT mean, ms | 69.871 |
-| TPS estimate (1000/p50) | 17.5 |
-| heap used / max, MB | 2256.6 / 4096.0 |
+| MSPT p50 / p90 / p99 / max, ms | 43.219 / 62.615 / 137.117 / 220.560 |
+| MSPT mean, ms | 49.755 |
+| TPS estimate (1000/p50) | 20.0 |
+| heap used / max, MB | 2315.1 / 4096.0 |
 | measured ticks | 1200 |
 
 ## What burns the time (JFR, top-15 self-time)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 5.57% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
-| 2 | 5.39% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14753` |
-| 3 | 3.65% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23839` |
-| 4 | 3.28% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
-| 5 | 3.12% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12540` |
-| 6 | 2.30% | `sun.misc.Unsafe.getDouble(Object, long) line: 409` |
-| 7 | 2.25% | `org.spigotmc.WatchdogThread.run() line: 72` |
-| 8 | 2.22% | `dev.planeta9091.centities.CeHooks.stackFast(ItemEntity) line: 1878` |
-| 9 | 1.86% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 9064` |
-| 10 | 1.66% | `dev.planeta9091.centities.CeHooks.slMetaGroup(Entity, ServerEntity) line: 25300` |
-| 11 | 1.61% | `org.spigotmc.WatchdogThread.run() line: 69` |
-| 12 | 1.38% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 13 | 1.20% | `net.minecraft.world.entity.ai.attributes.AttributeMap.getAttributesToSync() line: 34` |
-| 14 | 1.11% | `sun.misc.Unsafe.putObject(Object, long, Object) line: 240` |
-| 15 | 1.05% | `sun.misc.Unsafe.putInt(Object, long, int) line: 210` |
+| 1 | 8.19% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14864` |
+| 2 | 4.79% | `org.spigotmc.WatchdogThread.run() line: 72` |
+| 3 | 3.72% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12651` |
+| 4 | 3.37% | `dev.planeta9091.centities.CeHooks.stackFast(ItemEntity) line: 1878` |
+| 5 | 3.10% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
+| 6 | 2.43% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 9172` |
+| 7 | 2.13% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
+| 8 | 1.98% | `sun.misc.Unsafe.putInt(Object, long, int) line: 210` |
+| 9 | 1.57% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 28042` |
+| 10 | 1.51% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12887` |
+| 11 | 1.37% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27991` |
+| 12 | 1.24% | `net.minecraft.world.entity.Entity.getPassengers() line: 4812` |
+| 13 | 0.95% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() line: 122` |
+| 14 | 0.92% | `sun.misc.Unsafe.getInt(Object, long) line: 180` |
+| 15 | 0.90% | `dev.planeta9091.centities.CeHooks.ttlCachedPath(Entity, int, boolean) line: 23093` |
 

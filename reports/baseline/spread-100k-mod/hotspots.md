@@ -1,106 +1,106 @@
 # JVM hotspots (JFR ExecutionSample)
 
-Samples: 10417
+Samples: 5972
 
 ## Top 60 by self-time (leaf frames)
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 5.57% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
-| 2 | 5.39% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14753` |
-| 3 | 3.65% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23839` |
-| 4 | 3.28% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
-| 5 | 3.12% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12540` |
-| 6 | 2.30% | `sun.misc.Unsafe.getDouble(Object, long) line: 409` |
-| 7 | 2.25% | `org.spigotmc.WatchdogThread.run() line: 72` |
-| 8 | 2.22% | `dev.planeta9091.centities.CeHooks.stackFast(ItemEntity) line: 1878` |
-| 9 | 1.86% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 9064` |
-| 10 | 1.66% | `dev.planeta9091.centities.CeHooks.slMetaGroup(Entity, ServerEntity) line: 25300` |
-| 11 | 1.61% | `org.spigotmc.WatchdogThread.run() line: 69` |
-| 12 | 1.38% | `net.minecraft.world.phys.AABB.intersects(double, double, double, double, double, double) line: 235` |
-| 13 | 1.20% | `net.minecraft.world.entity.ai.attributes.AttributeMap.getAttributesToSync() line: 34` |
-| 14 | 1.11% | `sun.misc.Unsafe.putObject(Object, long, Object) line: 240` |
-| 15 | 1.05% | `sun.misc.Unsafe.putInt(Object, long, int) line: 210` |
-| 16 | 1.02% | `net.minecraft.world.entity.LivingEntity.getYHeadRot() line: 4107` |
-| 17 | 0.76% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27136` |
-| 18 | 0.76% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26135` |
-| 19 | 0.66% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12776` |
-| 20 | 0.60% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27240` |
-| 21 | 0.58% | `java.lang.invoke.VarHandleReferences$FieldInstanceReadOnly.getVolatile(VarHandle, Object) line: 99` |
-| 22 | 0.58% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 28025` |
-| 23 | 0.51% | `it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet.contains(Object) line: 446` |
-| 24 | 0.50% | `dev.planeta9091.centities.CeHooks.spServeEntity$(ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean, boolean, PotentialCalculator, Object2IntOpenHashMap, Entity) line: 21287` |
-| 25 | 0.48% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 742` |
-| 26 | 0.48% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14824` |
-| 27 | 0.48% | `net.minecraft.world.entity.LivingEntity.getBukkitEntity() line: 4989` |
-| 28 | 0.45% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27187` |
-| 29 | 0.42% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14831` |
-| 30 | 0.41% | `sun.misc.Unsafe.getInt(Object, long) line: 180` |
-| 31 | 0.40% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.CRC.updateCRC(int) line: 119` |
-| 32 | 0.39% | `org.bukkit.craftbukkit.entity.CraftEntity.isVisibleByDefault() line: 780` |
-| 33 | 0.36% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() line: 122` |
-| 34 | 0.36% | `java.util.ArrayList$Itr.next() line: 1058` |
-| 35 | 0.35% | `net.minecraft.world.entity.Entity.getEntityData() line: 692` |
-| 36 | 0.33% | `dev.planeta9091.centities.CeHooks.ttlFastPath(Entity, Object, Object, int) line: 22253` |
-| 37 | 0.32% | `sun.misc.Unsafe.getByte(Object, long) line: 279` |
-| 38 | 0.31% | `java.lang.invoke.VarHandleReferences$Array.getAcquire(VarHandle, Object, int) line: 637` |
-| 39 | 0.30% | `dev.planeta9091.centities.CeHooks.slTranscribeSe(int, int, Entity, ServerEntity) line: 25105` |
-| 40 | 0.30% | `net.minecraft.world.level.ChunkPos.z() line: 20` |
-| 41 | 0.29% | `dev.planeta9091.centities.CeHooks.slTranscribe(int, int, Entity, Object, int, int, int) line: 24933` |
-| 42 | 0.28% | `ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.getChunkHolder(int, int) line: 930` |
-| 43 | 0.28% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26243` |
-| 44 | 0.27% | `ca.spottedleaf.moonrise.patches.fast_palette.FastHashMapPalette.idFor(Object, PaletteResize) line: 135` |
-| 45 | 0.27% | `org.spigotmc.WatchdogThread.run() line: 66` |
-| 46 | 0.27% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23951` |
-| 47 | 0.27% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23876` |
-| 48 | 0.26% | `dev.planeta9091.centities.CeHooks.nativeMobBoundary(Level) line: 19014` |
-| 49 | 0.26% | `net.minecraft.world.entity.LivingEntity.updateDirtyEffects() line: 996` |
-| 50 | 0.25% | `net.minecraft.world.entity.Entity.getBoundingBox() line: 4712` |
-| 51 | 0.24% | `java.util.Arrays.copyOf(Object[], int) line: 3478` |
-| 52 | 0.23% | `net.minecraft.world.level.chunk.ChunkAccess.getPos() line: 279` |
-| 53 | 0.22% | `ca.spottedleaf.moonrise.patches.collisions.CollisionUtil$MergedVoxelCoordinateList.merge(double[], double, double[], double, boolean, boolean) line: 1496` |
-| 54 | 0.22% | `dev.planeta9091.centities.CeHooks.probeBox(Entity, AABB) line: 4403` |
-| 55 | 0.22% | `java.util.ArrayList.add(Object, Object[], int) line: 483` |
-| 56 | 0.21% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
-| 57 | 0.20% | `org.spigotmc.WatchdogThread.run() line: 63` |
-| 58 | 0.20% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23844` |
-| 59 | 0.20% | `dev.planeta9091.centities.CeHooks.slMetaGroup(Entity, ServerEntity) line: 25287` |
-| 60 | 0.19% | `ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.performLightIncrease(LightChunkGetter) line: 1160` |
+| 1 | 8.19% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14864` |
+| 2 | 4.79% | `org.spigotmc.WatchdogThread.run() line: 72` |
+| 3 | 3.72% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12651` |
+| 4 | 3.37% | `dev.planeta9091.centities.CeHooks.stackFast(ItemEntity) line: 1878` |
+| 5 | 3.10% | `sun.misc.Unsafe.getObject(Object, long) line: 222` |
+| 6 | 2.43% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 9172` |
+| 7 | 2.13% | `sun.misc.Unsafe.getBoolean(Object, long) line: 253` |
+| 8 | 1.98% | `sun.misc.Unsafe.putInt(Object, long, int) line: 210` |
+| 9 | 1.57% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 28042` |
+| 10 | 1.51% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12887` |
+| 11 | 1.37% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27991` |
+| 12 | 1.24% | `net.minecraft.world.entity.Entity.getPassengers() line: 4812` |
+| 13 | 0.95% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() line: 122` |
+| 14 | 0.92% | `sun.misc.Unsafe.getInt(Object, long) line: 180` |
+| 15 | 0.90% | `dev.planeta9091.centities.CeHooks.ttlCachedPath(Entity, int, boolean) line: 23093` |
+| 16 | 0.80% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14942` |
+| 17 | 0.77% | `dev.planeta9091.centities.CeHooks.spServeEntity$(ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean, boolean, PotentialCalculator, Object2IntOpenHashMap, Entity) line: 21398` |
+| 18 | 0.75% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.CRC.updateCRC(int) line: 119` |
+| 19 | 0.75% | `net.minecraft.world.level.chunk.ChunkAccess.getPos() line: 279` |
+| 20 | 0.72% | `net.minecraft.util.StaticCache2D.<init>(int, int, int, int, StaticCache2D$Initializer) line: 26` |
+| 21 | 0.69% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 742` |
+| 22 | 0.64% | `java.lang.invoke.VarHandleReferences$Array.getAcquire(VarHandle, Object, int) line: 637` |
+| 23 | 0.62% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 24054` |
+| 24 | 0.60% | `dev.planeta9091.centities.CeHooks.nativeMobBoundary(Level) line: 19125` |
+| 25 | 0.52% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.getNode(long) line: 243` |
+| 26 | 0.50% | `net.minecraft.world.entity.Entity.getSharedFlag(int)` |
+| 27 | 0.49% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14935` |
+| 28 | 0.40% | `net.minecraft.world.entity.Entity.isRemoved() line: 5334` |
+| 29 | 0.40% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12184` |
+| 30 | 0.40% | `net.minecraft.world.entity.LivingEntity.getHealth() line: 1395` |
+| 31 | 0.40% | `dev.planeta9091.centities.CeHooks.fastQuery(Level, Entity, AABB, Predicate, boolean, Class) line: 6055` |
+| 32 | 0.37% | `ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler.lambda$schedule$0(int, int, NewChunkHolder, List, int, int) line: 762` |
+| 33 | 0.35% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 9181` |
+| 34 | 0.32% | `net.minecraft.world.level.levelgen.Heightmap.update(int, int, int, BlockState) line: 101` |
+| 35 | 0.30% | `ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.performLightIncrease(LightChunkGetter) line: 1160` |
+| 36 | 0.30% | `net.minecraft.world.level.chunk.PalettedContainer.get(int) line: 236` |
+| 37 | 0.30% | `dev.planeta9091.centities.CeHooks.appendDispatch(ItemEntity, boolean, int) line: 9184` |
+| 38 | 0.30% | `net.minecraft.nbt.CompoundTag.moonrise$writeWithoutId(AbstractBufferOutputStream, boolean) line: 57` |
+| 39 | 0.28% | `sun.security.provider.DigestBase.implCompressMultiBlock0(byte[], int, int) line: 148` |
+| 40 | 0.28% | `net.minecraft.world.level.levelgen.Heightmap.primeHeightmaps(ChunkAccess, Set) line: 76` |
+| 41 | 0.28% | `sun.misc.Unsafe.putObject(Object, long, Object) line: 240` |
+| 42 | 0.27% | `org.spigotmc.WatchdogThread.monotonicMillis() line: 36` |
+| 43 | 0.27% | `dev.planeta9091.centities.CeHooks.probeBox(Entity, AABB) line: 4522` |
+| 44 | 0.25% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 28949` |
+| 45 | 0.23% | `java.util.Arrays.copyOf(byte[], int) line: 3537` |
+| 46 | 0.23% | `ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.getChunkHolder(int, int) line: 930` |
+| 47 | 0.23% | `org.spigotmc.WatchdogThread.run() line: 66` |
+| 48 | 0.23% | `dev.planeta9091.centities.CeHooks.probeBox(Entity, AABB) line: 4514` |
+| 49 | 0.23% | `dev.planeta9091.centities.CeHooks.standCheckActive(ArmorStand) line: 8275` |
+| 50 | 0.22% | `ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.getUpdating(int) line: 393` |
+| 51 | 0.22% | `net.minecraft.world.entity.Entity.setPosRaw(double, double, double, boolean) line: 5186` |
+| 52 | 0.22% | `dev.planeta9091.centities.CeHooks.entId(Entity) line: 9706` |
+| 53 | 0.22% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 12886` |
+| 54 | 0.20% | `com.sun.crypto.provider.GHASH.processBlocks(byte[], int, int, long[], long[]) line: 284` |
+| 55 | 0.20% | `net.minecraft.world.entity.Mob.isPersistenceRequired() line: 1308` |
+| 56 | 0.20% | `dev.planeta9091.centities.CeHooks.edGetMirror(SynchedEntityData, EntityDataAccessor) line: 644` |
+| 57 | 0.20% | `dev.planeta9091.centities.CeHooks.ttlCachedPath(Entity, int, boolean) line: 23164` |
+| 58 | 0.18% | `io.papermc.paperclip.Util.readFully(InputStream) line: 49` |
+| 59 | 0.18% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.getAndMoveToFrontDecode() line: 714` |
+| 60 | 0.18% | `java.util.Collections.unmodifiableCollection(Collection) line: 1044` |
 
 ## Top 30 callers of hot leaves
 
 | # | % | method |
 |---:|---:|---|
-| 1 | 6.81% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer)` |
-| 2 | 4.89% | `dev.planeta9091.centities.CeHooks.lambda$rvEnsure$0(int) line: 23637` |
-| 3 | 4.64% | `net.minecraft.world.level.Level.tickBlockEntities()` |
-| 4 | 2.66% | `net.minecraft.server.level.ChunkMap.newTrackerTick()` |
-| 5 | 2.36% | `dev.planeta9091.centities.CeHooks.fullStackQuiet(ItemEntity) line: 1514` |
-| 6 | 2.28% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23951` |
-| 7 | 2.20% | `dev.planeta9091.centities.CeHooks.itemDispatchItem(ItemEntity, int, boolean, int) line: 8787` |
-| 8 | 2.15% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26134` |
-| 9 | 2.11% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26204` |
-| 10 | 1.84% | `dev.planeta9091.centities.CeHooks.slTranscribeSe(int, int, Entity, ServerEntity) line: 25067` |
-| 11 | 1.72% | `dev.planeta9091.centities.CeHooks.nativeMobBoundary(Level) line: 18911` |
-| 12 | 1.62% | `dev.planeta9091.centities.CeHooks.slTranscribe(int, int, Entity, Object, int, int, int) line: 24933` |
-| 13 | 1.57% | `dev.planeta9091.centities.CeHooks.slTranscribeSe(int, int, Entity, ServerEntity) line: 25003` |
-| 14 | 1.38% | `net.minecraft.world.phys.AABB.intersects(AABB) line: 231` |
-| 15 | 1.34% | `dev.planeta9091.centities.CeHooks.slMetaGroup(Entity, ServerEntity) line: 25299` |
-| 16 | 1.08% | `dev.planeta9091.centities.CeHooks$RefField.getObj(Object) line: 10542` |
-| 17 | 1.08% | `dev.planeta9091.centities.CeHooks.slTranscribeSe(int, int, Entity, ServerEntity) line: 25207` |
-| 18 | 1.04% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27166` |
-| 19 | 0.96% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.initBlock() line: 326` |
-| 20 | 0.80% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26284` |
-| 21 | 0.71% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23878` |
-| 22 | 0.68% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 23983` |
-| 23 | 0.65% | `ca.spottedleaf.moonrise.patches.starlight.light.SkyStarLightEngine.lightChunk(LightChunkGetter, ChunkAccess, boolean) line: 551` |
-| 24 | 0.61% | `dev.planeta9091.centities.CeHooks.slTranscribeSe(int, int, Entity, ServerEntity) line: 24983` |
-| 25 | 0.59% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable$TableEntry.getValueVolatile() line: 1812` |
-| 26 | 0.57% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 11348` |
-| 27 | 0.56% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 27431` |
-| 28 | 0.53% | `dev.planeta9091.centities.CeHooks.rosterWalk$(int, ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean, boolean, PotentialCalculator, Object2IntOpenHashMap) line: 21252` |
-| 29 | 0.52% | `dev.planeta9091.centities.CeHooks.tcWorkerRoute(int, int, Entity, Object, Object) line: 26254` |
-| 30 | 0.48% | `dev.planeta9091.centities.CeHooks.canSee$(Object, Entity, Map) line: 16498` |
+| 1 | 10.57% | `net.minecraft.world.level.entity.EntityTickList.forEach(Consumer)` |
+| 2 | 6.76% | `net.minecraft.world.level.Level.tickBlockEntities()` |
+| 3 | 4.04% | `net.minecraft.server.level.ChunkMap.newTrackerTick()` |
+| 4 | 3.43% | `dev.planeta9091.centities.CeHooks.fullStackQuiet(ItemEntity) line: 1514` |
+| 5 | 3.11% | `dev.planeta9091.centities.CeHooks.itemDispatchItem(ItemEntity, int, boolean, int) line: 8895` |
+| 6 | 2.48% | `dev.planeta9091.centities.CeHooks.nativeMobBoundary(Level) line: 19022` |
+| 7 | 1.96% | `dev.planeta9091.centities.CeHooks.newTrackerTick$(Object) line: 28021` |
+| 8 | 1.44% | `dev.planeta9091.centities.CeHooks.rvWorkerLoop(int) line: 24054` |
+| 9 | 1.19% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.initBlock() line: 326` |
+| 10 | 1.05% | `dev.planeta9091.centities.CeHooks.tickListForEach(EntityTickList, Consumer) line: 14873` |
+| 11 | 1.02% | `ca.spottedleaf.moonrise.patches.starlight.light.SkyStarLightEngine.lightChunk(LightChunkGetter, ChunkAccess, boolean) line: 551` |
+| 12 | 0.99% | `dev.planeta9091.centities.CeHooks.itemTickFlush(Level) line: 11457` |
+| 13 | 0.95% | `ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(Entity) line: 170` |
+| 14 | 0.87% | `dev.planeta9091.centities.CeHooks.edGetMirror(SynchedEntityData, EntityDataAccessor) line: 641` |
+| 15 | 0.82% | `net.minecraft.world.entity.Entity.setBoundingBox(AABB)` |
+| 16 | 0.79% | `dev.planeta9091.centities.CeHooks.rosterWalk$(int, ServerLevel, NaturalSpawner$ChunkGetter, LocalMobCapCalculator, boolean, boolean, PotentialCalculator, Object2IntOpenHashMap) line: 21363` |
+| 17 | 0.77% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.get(long) line: 264` |
+| 18 | 0.77% | `dev.planeta9091.centities.CeHooks.edGetMirror(SynchedEntityData, EntityDataAccessor) line: 648` |
+| 19 | 0.75% | `paperclip.libs.org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream.setupNoRandPartA() line: 880` |
+| 20 | 0.74% | `net.minecraft.server.level.ServerLevel.tickChunk(LevelChunk, int) line: 1028` |
+| 21 | 0.74% | `dev.planeta9091.centities.CeHooks.lambda$rvEnsure$0(int) line: 23813` |
+| 22 | 0.70% | `net.minecraft.util.StaticCache2D.map(StaticCache2D$MappingFunction) line: 36` |
+| 23 | 0.64% | `dev.planeta9091.centities.CeHooks.entId(Entity) line: 9709` |
+| 24 | 0.62% | `ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.getAtIndexAcquire(ConcurrentChainedLong2ReferenceHashTable$TableEntry[], int) line: 187` |
+| 25 | 0.60% | `dev.planeta9091.centities.CeHooks.quietSweepNative() line: 11356` |
+| 26 | 0.59% | `net.minecraft.world.entity.Entity.setPos(double, double, double) line: 832` |
+| 27 | 0.52% | `dev.planeta9091.centities.CeHooks.getEntitiesOfClass(Level, Class, AABB, Predicate) line: 3730` |
+| 28 | 0.47% | `net.minecraft.world.entity.LivingEntity.updateGlowingStatus() line: 1025` |
+| 29 | 0.44% | `net.minecraft.world.level.chunk.status.ChunkStatusTasks.lambda$buildTerrain$0(ChunkAccess) line: 130` |
+| 30 | 0.42% | `net.minecraft.world.entity.LivingEntity.isAlive() line: 2207` |
 
 GC pauses: 0, total 0 ms
 
