@@ -2955,6 +2955,22 @@ public final class CeHooks {
                 // pre-b136 shape.
                 + " svf=" + svrfyRows + "/" + svrfySent
                 + (CE_SVRFY ? "/ok" : "/off")
+                // b137: THE CADK CENSUS token — M/Q/QS/decl/dm0/dm0z +
+                // the state (ok = the ledger live); cadkg= the per-entity
+                // motion gaps (the item engine's K); cadks= the send-lag;
+                // cadki= the per-entity send cadence. Passive: the
+                // counters never move without CE_CADK=1 (the b85
+                // passive-token contract).
+                + " cadk=" + cadkMoved + "/" + cadkMovedQuiet + "/"
+                + cadkQskipMoved + "/" + cadkDecl + "/" + cadkDeclM0 + "/"
+                + cadkDeclM0Z + (CADK_ON && CADK_LMV != null ? "/ok" : "/off")
+                + " cadkg=" + cadkG1 + "/" + cadkG2 + "/" + cadkG3 + "/"
+                + cadkG4 + "/" + cadkG5_8 + "/" + cadkG9_16 + "/" + cadkG17p
+                + " cadks=" + cadkS0 + "/" + cadkS1 + "/" + cadkS2 + "/"
+                + cadkS3 + "/" + cadkS4 + "/" + cadkS5_8 + "/" + cadkS9_16
+                + "/" + cadkS17p
+                + " cadki=" + cadkI1 + "/" + cadkI2 + "/" + cadkI3 + "/"
+                + cadkI4 + "/" + cadkI5_8 + "/" + cadkI9_16 + "/" + cadkI17p
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -11396,6 +11412,7 @@ public final class CeHooks {
         int fn = fastN; // B22: the fast-row lane drains with the batch
         itemFlushes++;
         CUR_TICK++;
+        if (CADK_ON) cadkFlushTick(level); // b137: the census tick (the gameTime latch)
         // L92: the quiet-bitset epoch — cleared at every flush entry, so a
         // slot without THIS tick's applier stamp is conservatively full-path
         // in the tracker pass. Per-level order (flush -> tracker) keeps the
@@ -12386,6 +12403,7 @@ public final class CeHooks {
                 if ((bits & 1) != 0) { // MOVED
                     cadMovedApplier++; // b135 v3: the server-side item movement rate
                     e.setPos(outD[o + 3], outD[o + 4], outD[o + 5]);
+                    if (CADK_ON) cadkMovedStamp(e, idSlot); // b137: the motion ledger
                 }
                 if (!iapArm && !niaArm) {
                 if ((bits & (1 << 2)) != 0) { // HAS_IMPULSE (OR-only)
@@ -23856,6 +23874,13 @@ public final class CeHooks {
                 CAD_S_L = new long[n];
                 CAD_UT_L = new long[n];
                 CAD_MVE_L = new long[n];
+                // b137: the CADK per-worker hists (the transcriber's
+                // cohort — the off shape never allocates)
+                CADK_DECL_L = new long[n];
+                CADK_DM0_L = new long[n];
+                CADK_DM0Z_L = new long[n];
+                CADK_SLAG_L = new long[n * 8];
+                CADK_SGAP_L = new long[n * 7];
                 for (int w = 0; w < n; w++) {
                     SL_HAS[w] = new byte[65536];
                     SL_OP[w] = new int[65536];
@@ -25078,6 +25103,106 @@ public final class CeHooks {
             cadNsyMove = 0, cadNsyStuck = 0, cadMovedApplier = 0;
     public static volatile long cadZ = 0, cadS = 0, cadUt = 0, cadMvE = 0;
 
+    // b137: THE CADK CENSUS (queue-174 (1) — the item-engine motion
+    // cadence). The SVRFY verdict named the under-send the REAL server
+    // side motion cadence ("the motion lives on a K-tick period the
+    // transcriber's per-tick reads can't see"); the per-entity
+    // ticked/moved ledger names K by numbers. THE LEDGER (per slot, the
+    // TT_QUIET keyspace entId & AMASK; the cohort theorem makes the
+    // per-entity writes disjoint — one row per entity per tick):
+    //   CADK_LMV[slot] = the census tick of the entity's last native
+    //     MOVED (stamped at the applier's MOVED branch — the SINGLE
+    //     choke point of every applied item motion: the only setPos
+    //     call in the apply body, the serial arm under every applier
+    //     shape),
+    //   CADK_LSN[slot] = the census tick of the entity's last move BUILD.
+    // THE WITNESSES (the pre-registered decider):
+    //   cadkg= — the per-entity MOVED-gap histogram (1/2/3/4/5-8/9-16/
+    //           17+ ticks): the item engine's own motion cadence, K;
+    //   cadks= — the SEND-LAG histogram at every build (0/1/2/3/4/5-8/
+    //           9-16/17+): how many ticks the client-visible send
+    //           trailed the server motion (0 = the same-tick fresh
+    //           shape, the vanilla-equal tracker);
+    //   cadki= — the per-entity inter-BUILD histogram (1/2/3/4/5-8/
+    //           9-16/17+): the per-entity send cadence the client
+    //           experiences (the server-side BOTCAD proxy);
+    //   Q      — MOVED rows whose TT_QUIET bit still stands (the L99
+    //           reset hole — the tracker pass will skip the slot this
+    //           tick: the freeze class, direct);
+    //   QS     — the tracker quiet-skips of slots that moved within
+    //           the last 2 ticks (the freeze class at the skip site);
+    //   DM0    — declined rows whose slot moved THIS census tick (the
+    //           moved-but-declined contradiction — the base-writer/
+    //           stale-read class, the SVRFY's z-bucket resolved);
+    //   DM0Z   — of those, the delta EXACTLY zero (the v4 z-predicate).
+    // The census tick rides the flush's gameTime latch (the CUR_TICK
+    // lesson: the flush fires several times per tick — the per-level
+    // weave + the n==0 skips; the QUIET_LAST_TICK pattern is the
+    // honest once-per-real-tick anchor). CE_CADK=0/unset = the exact
+    // pre-b137 shape (the counters never move, the tables never
+    // allocate — the b85 passive-token contract; the flag is a
+    // clinit-final fold at every guard, the SP_MEMO_SCHEME precedent).
+    public static final boolean CADK_ON =
+            "1".equals(System.getenv("CE_CADK"));
+    private static long[] CADK_LMV, CADK_LSN;
+    private static long CADK_LAST_GT = Long.MIN_VALUE;
+    private static long[] CADK_SLAG_L, CADK_SGAP_L; // per worker: the hist
+    private static long[] CADK_DECL_L, CADK_DM0_L, CADK_DM0Z_L;
+    public static volatile long cadkTick = 0, cadkMoved = 0,
+            cadkMovedQuiet = 0, cadkQskipMoved = 0,
+            cadkDecl = 0, cadkDeclM0 = 0, cadkDeclM0Z = 0;
+    public static volatile long cadkG1 = 0, cadkG2 = 0, cadkG3 = 0,
+            cadkG4 = 0, cadkG5_8 = 0, cadkG9_16 = 0, cadkG17p = 0;
+    public static volatile long cadkS0 = 0, cadkS1 = 0, cadkS2 = 0,
+            cadkS3 = 0, cadkS4 = 0, cadkS5_8 = 0, cadkS9_16 = 0,
+            cadkS17p = 0;
+    public static volatile long cadkI1 = 0, cadkI2 = 0, cadkI3 = 0,
+            cadkI4 = 0, cadkI5_8 = 0, cadkI9_16 = 0, cadkI17p = 0;
+
+    /** b137: the flush-side census tick (the gameTime latch — once per
+     *  real server tick regardless of the flush-call multiplicity) + the
+     *  lazy per-slot ledger alloc (the AMASK lazy-alloc lesson). */
+    private static void cadkFlushTick(Level level) {
+        if (!CADK_ON) return;
+        long gt = level.getLevelData().getGameTime();
+        if (gt != CADK_LAST_GT) {
+            CADK_LAST_GT = gt;
+            cadkTick++;
+        }
+        if (CADK_LMV == null) {
+            CADK_LMV = new long[ARENA.length];
+            CADK_LSN = new long[ARENA.length];
+        }
+    }
+
+    /** b137: the applier's MOVED stamp — the per-entity motion ledger +
+     *  the freeze-class witnesses. Runs on the flush thread (the plain
+     *  statics are single-writer per tick; the transcriber reads after
+     *  the tracker fork's happens-before). */
+    private static void cadkMovedStamp(Entity e, int idSlot) {
+        if (CADK_LMV == null) return;
+        long t = cadkTick;
+        long prev = CADK_LMV[idSlot];
+        CADK_LMV[idSlot] = t;
+        cadkMoved++;
+        if (prev != 0) {
+            long gap = t - prev;
+            if (gap <= 1) cadkG1++;
+            else if (gap == 2) cadkG2++;
+            else if (gap == 3) cadkG3++;
+            else if (gap == 4) cadkG4++;
+            else if (gap <= 8) cadkG5_8++;
+            else if (gap <= 16) cadkG9_16++;
+            else cadkG17p++;
+        }
+        long[] tq = TT_QUIET;
+        Object[] rq = TT_REF;
+        if (tq != null && rq != null && rq[idSlot * 5 + 2] == e
+                && (tq[idSlot >> 6] & (1L << (idSlot & 63))) != 0) {
+            cadkMovedQuiet++; // the L99 hole: the tracker will skip a mover
+        }
+    }
+
     // b136: THE ST-SIDE SEND-VERIFY (CE_SVRFY) — THE CLIENT-VIEW STUTTER
     // FIX. THE v3/v4 CENSUS CHAIN (cadm/cadz): the server MOVES the
     // entities (mvAp 4832/tick — the applier's MOVED bits live), but the
@@ -25534,6 +25659,50 @@ public final class CeHooks {
                 op |= SL_P_MOVE;
                 moveStampRot = mp.hasRotation();  // bc 986-1004
                 moveStampBase = mp.hasPosition(); // bc 968-983
+            }
+            // b137: the CADK census — the send-lag (how many ticks the
+            // build trailed the entity's last native motion), the
+            // per-entity inter-build cadence, and the moved-but-declined
+            // contradiction witnesses. Per-worker accumulators (the b92
+            // shim discipline); the ledger writes stay per-slot disjoint
+            // (the cohort theorem — one row per entity per tick).
+            if (CADK_ON && CADK_LMV != null) {
+                int ck = ent.getId() & AMASK;
+                long lm = CADK_LMV[ck];
+                if (mp != null) {
+                    if (lm != 0) {
+                        long lag = cadkTick - lm;
+                        int wb = w * 8;
+                        if (lag <= 0) CADK_SLAG_L[wb]++;
+                        else if (lag == 1) CADK_SLAG_L[wb + 1]++;
+                        else if (lag == 2) CADK_SLAG_L[wb + 2]++;
+                        else if (lag == 3) CADK_SLAG_L[wb + 3]++;
+                        else if (lag == 4) CADK_SLAG_L[wb + 4]++;
+                        else if (lag <= 8) CADK_SLAG_L[wb + 5]++;
+                        else if (lag <= 16) CADK_SLAG_L[wb + 6]++;
+                        else CADK_SLAG_L[wb + 7]++;
+                    }
+                    long prevS = CADK_LSN[ck];
+                    CADK_LSN[ck] = cadkTick;
+                    if (prevS != 0) {
+                        long gap = cadkTick - prevS;
+                        int wb = w * 7;
+                        if (gap <= 1) CADK_SGAP_L[wb]++;
+                        else if (gap == 2) CADK_SGAP_L[wb + 1]++;
+                        else if (gap == 3) CADK_SGAP_L[wb + 2]++;
+                        else if (gap == 4) CADK_SGAP_L[wb + 3]++;
+                        else if (gap <= 8) CADK_SGAP_L[wb + 4]++;
+                        else if (gap <= 16) CADK_SGAP_L[wb + 5]++;
+                        else CADK_SGAP_L[wb + 6]++;
+                    }
+                } else {
+                    CADK_DECL_L[w]++;
+                    if (lm == cadkTick) {
+                        CADK_DM0_L[w]++;
+                        double d2z = dx * dx + dy * dy + dz * dz;
+                        if (d2z < 1.0E-12) CADK_DM0Z_L[w]++;
+                    }
+                }
             }
             // bc 745-947: the velocity-delta block (the PLAIN Motion rides
             // BEFORE the move packet on the wire — bc 943 < 953)
@@ -26109,6 +26278,29 @@ public final class CeHooks {
                 cadS += CAD_S_L[w]; CAD_S_L[w] = 0;
                 cadUt += CAD_UT_L[w]; CAD_UT_L[w] = 0;
                 cadMvE += CAD_MVE_L[w]; CAD_MVE_L[w] = 0;
+            }
+            // b137: the CADK hists merge (the b92 shim discipline)
+            if (CADK_SLAG_L != null) {
+                cadkDecl += CADK_DECL_L[w]; CADK_DECL_L[w] = 0;
+                cadkDeclM0 += CADK_DM0_L[w]; CADK_DM0_L[w] = 0;
+                cadkDeclM0Z += CADK_DM0Z_L[w]; CADK_DM0Z_L[w] = 0;
+                int wb = w * 8;
+                cadkS0 += CADK_SLAG_L[wb]; CADK_SLAG_L[wb] = 0;
+                cadkS1 += CADK_SLAG_L[wb + 1]; CADK_SLAG_L[wb + 1] = 0;
+                cadkS2 += CADK_SLAG_L[wb + 2]; CADK_SLAG_L[wb + 2] = 0;
+                cadkS3 += CADK_SLAG_L[wb + 3]; CADK_SLAG_L[wb + 3] = 0;
+                cadkS4 += CADK_SLAG_L[wb + 4]; CADK_SLAG_L[wb + 4] = 0;
+                cadkS5_8 += CADK_SLAG_L[wb + 5]; CADK_SLAG_L[wb + 5] = 0;
+                cadkS9_16 += CADK_SLAG_L[wb + 6]; CADK_SLAG_L[wb + 6] = 0;
+                cadkS17p += CADK_SLAG_L[wb + 7]; CADK_SLAG_L[wb + 7] = 0;
+                wb = w * 7;
+                cadkI1 += CADK_SGAP_L[wb]; CADK_SGAP_L[wb] = 0;
+                cadkI2 += CADK_SGAP_L[wb + 1]; CADK_SGAP_L[wb + 1] = 0;
+                cadkI3 += CADK_SGAP_L[wb + 2]; CADK_SGAP_L[wb + 2] = 0;
+                cadkI4 += CADK_SGAP_L[wb + 3]; CADK_SGAP_L[wb + 3] = 0;
+                cadkI5_8 += CADK_SGAP_L[wb + 4]; CADK_SGAP_L[wb + 4] = 0;
+                cadkI9_16 += CADK_SGAP_L[wb + 5]; CADK_SGAP_L[wb + 5] = 0;
+                cadkI17p += CADK_SGAP_L[wb + 6]; CADK_SGAP_L[wb + 6] = 0;
             }
             RV_CNT[w] = 0;
         }
@@ -28447,6 +28639,14 @@ public final class CeHooks {
                     // such an entity was exactly that bump).
                 if (quietArm && ttlQuietSkip(ent, m0)) {
                     ttlQuiet++;
+                    // b137: the freeze witness at the skip site — a slot
+                    // that moved within the last 2 ticks but rides the
+                    // quiet skip (no tracker pass this tick — the client
+                    // never learns the motion until a wake)
+                    if (CADK_ON && CADK_LMV != null) {
+                        long lmv = CADK_LMV[ent.getId() & AMASK];
+                        if (lmv != 0 && cadkTick - lmv <= 2) cadkQskipMoved++;
+                    }
                     // L99: the mirror bump lives HERE (was in the applier
                     // stamp) - a persistent-quiet slot owes exactly one
                     // tickCount increment per tick no matter who stamped
