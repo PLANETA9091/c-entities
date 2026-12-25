@@ -54,6 +54,8 @@ CADKS_RE = re.compile(
 CADKI_RE = re.compile(
     r' cadki=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADM_RE = re.compile(r' cadm=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
+CADKW_RE = re.compile(r' cadkw=(\d+)/(\d+)/(\d+)/(\d+)')
+CADKWG_RE = re.compile(r' cadkwg=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 
 K_BUCKETS = ['1', '2', '3', '4', '5-8', '9-16', '17+']
 K_MID = [1.0, 2.0, 3.0, 4.0, 6.5, 12.5, 25.0]
@@ -96,6 +98,12 @@ def parse_leg(resdir):
                 ki = CADKI_RE.search(line)
                 if ki:
                     rec['ki'] = [int(ki.group(i)) for i in range(1, 8)]
+                kw = CADKW_RE.search(line)
+                if kw:
+                    rec['kw'] = [int(kw.group(i)) for i in range(1, 5)]
+                kwg = CADKWG_RE.search(line)
+                if kwg:
+                    rec['kwg'] = [int(kwg.group(i)) for i in range(1, 6)]
                 out['cadk'].append(rec)
             cm = CADM_RE.search(line)
             if t and cm:
@@ -140,7 +148,8 @@ def cadk_rates(cadk):
     r = {}
     for key in ('M', 'Q', 'QS', 'decl', 'dm0', 'dm0z'):
         r[key] = (last[key] - first[key]) / ticks
-    for key, src in (('kg', 'kg'), ('ks', 'ks'), ('ki', 'ki')):
+    for key, src in (('kg', 'kg'), ('ks', 'ks'), ('ki', 'ki'),
+                     ('kw', 'kw'), ('kwg', 'kwg')):
         if src in first and src in last:
             r[key] = [last[src][i] - first[src][i]
                       for i in range(len(last[src]))]
@@ -180,6 +189,16 @@ def fmt_leg(name, bot, rates, cadm):
         if 'ki' in rates:
             fmt_hist('cadki (per-entity inter-build)',
                      hist_stats(rates['ki'], K_MID), K_BUCKETS)
+        if 'kw' in rates:
+            kw = rates['kw']
+            print(f'cadkw (v2 witnesses): mvTracked/tick={kw[0] / rates["ticks"]:.1f} '
+                  f'unsent/tick={kw[1] / rates["ticks"]:.2f} '
+                  f'mvEChp/tick={kw[2] / rates["ticks"]:.2f} '
+                  f'frozen/tick={kw[3] / rates["ticks"]:.2f}')
+        if 'kwg' in rates:
+            fmt_hist('cadkwg (frozen-mover build-age)',
+                     hist_stats(rates['kwg'], [8.5, 13.5, 24.5, 48.5, 100.0]),
+                     ['7-10', '11-16', '17-32', '33-64', '65+'])
         if rates['M'] > 0:
             print(f'  dm0/M = {rates["dm0"] / rates["M"] * 100:.1f}%  '
                   f'dm0z/M = {rates["dm0z"] / rates["M"] * 100:.1f}%  '
@@ -260,6 +279,33 @@ def decide(r):
         else:
             verdicts.append('D5 MISS: Q=QS=0 — the quiet skip serves no '
                             'movers')
+    if r and 'kw' in r:
+        t = max(r['ticks'], 1)
+        unsnt_pt = r['kw'][1] / t
+        mvechp_pt = r['kw'][2] / t
+        frozen_pt = r['kw'][3] / t
+        if unsnt_pt > 0.05 * max(r['M'] / t, 1):
+            verdicts.append(f'W5 HIT: unsent {unsnt_pt:.1f}/tick — the '
+                            'BASE-WRITER proof (motion after the last '
+                            'build, served, delta==0)')
+        else:
+            verdicts.append(f'W5 MISS: unsent {unsnt_pt:.2f}/tick — no '
+                            'foreign base writer')
+        if mvechp_pt > 1.0:
+            verdicts.append(f'W1 HIT: mvE-with-chunk-players '
+                            f'{mvechp_pt:.1f}/tick — the VERDICT-LANE bug '
+                            '(the chunk covers the entity, the tracked set '
+                            'misses the player)')
+        else:
+            verdicts.append(f'W1 MISS: mvE-chp {mvechp_pt:.2f}/tick — the '
+                            'empty-set builds are genuinely-untracked rows')
+        if frozen_pt > 1.0:
+            verdicts.append(f'W6 HIT: frozen movers {frozen_pt:.1f}/tick — '
+                            'the serving/build stop PROVEN at the motion '
+                            'source (the freeze owner class)')
+        else:
+            verdicts.append(f'W6 MISS: frozen {frozen_pt:.2f}/tick — the '
+                            'tracked movers keep building')
     for v in verdicts:
         print(' ', v)
 

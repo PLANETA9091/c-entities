@@ -2971,6 +2971,14 @@ public final class CeHooks {
                 + "/" + cadkS17p
                 + " cadki=" + cadkI1 + "/" + cadkI2 + "/" + cadkI3 + "/"
                 + cadkI4 + "/" + cadkI5_8 + "/" + cadkI9_16 + "/" + cadkI17p
+                // b137 v2: THE FREEZE WITNESSES — mvTracked/unsent/mvEChp/
+                // frozen + the frozen-age hist (the serving-stop proof at
+                // the motion source; the base-writer proof; the verdict-
+                // lane bug proof)
+                + " cadkw=" + cadkMvTracked + "/" + cadkUnsent + "/"
+                + cadkMvEChp + "/" + cadkFrozenMovers
+                + " cadkwg=" + cadkFz7_10 + "/" + cadkFz11_16 + "/"
+                + cadkFz17_32 + "/" + cadkFz33_64 + "/" + cadkFz65p
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -23881,6 +23889,8 @@ public final class CeHooks {
                 CADK_DM0Z_L = new long[n];
                 CADK_SLAG_L = new long[n * 8];
                 CADK_SGAP_L = new long[n * 7];
+                CADK_UNSNT_L = new long[n];
+                CADK_MVECHP_L = new long[n];
                 for (int w = 0; w < n; w++) {
                     SL_HAS[w] = new byte[65536];
                     SL_OP[w] = new int[65536];
@@ -25159,6 +25169,36 @@ public final class CeHooks {
     public static volatile long cadkI1 = 0, cadkI2 = 0, cadkI3 = 0,
             cadkI4 = 0, cadkI5_8 = 0, cadkI9_16 = 0, cadkI17p = 0;
 
+    // b137 v2: THE FREEZE WITNESSES (the surgical decider). The b137
+    // census read: K=1 (the engine moves every tick, 76% gap-1), the
+    // quiet system serves no movers (Q/QS=0), the moved-but-declined
+    // contradiction is small (dm0 1.8%), and the builds trail the motion
+    // (cadks 67.7% at lag 17+, cadki 47.3% inter-build gaps of 17+) —
+    // THE FREEZE LIVES IN THE SERVE/BUILD SURFACE. Three witnesses pin
+    // the owner:
+    //   W6 (the applier, EVERY moved row — independent of the tracker's
+    //       own serving): the entity is TRACKED (se.trackedPlayers
+    //       non-empty) and its last BUILD is > 6 ticks stale while the
+    //       applier keeps moving it — the serving/build stop PROVEN at
+    //       the motion source (frozen-mover, the age hist fz buckets);
+    //   W5 (the transcriber, the declined rows): the entity moved AFTER
+    //       its last build (LMV > LSN), the tracker SERVED it, and the
+    //       delta reads EXACTLY zero — the base already holds the
+    //       post-motion position without a client-visible send (the
+    //       airtight base-writer proof: delta==0 requires pos==base,
+    //       and base can only advance past the last build via a send
+    //       that reached nobody or a foreign writer);
+    //   W1 (the transcriber, the builds to an EMPTY tracked set): the
+    //       entity's chunk VIEW_DISTANCE player list is NON-empty — the
+    //       verdict-lane bug proof (the chunk says the player sees the
+    //       entity, the tracked set says nobody — the build goes to
+    //       nobody, the base stamps, the client never learns).
+    private static long[] CADK_UNSNT_L, CADK_MVECHP_L;
+    public static volatile long cadkMvTracked = 0, cadkUnsent = 0,
+            cadkMvEChp = 0, cadkFrozenMovers = 0;
+    public static volatile long cadkFz7_10 = 0, cadkFz11_16 = 0,
+            cadkFz17_32 = 0, cadkFz33_64 = 0, cadkFz65p = 0;
+
     /** b137: the flush-side census tick (the gameTime latch — once per
      *  real server tick regardless of the flush-call multiplicity) + the
      *  lazy per-slot ledger alloc (the AMASK lazy-alloc lesson). */
@@ -25200,6 +25240,42 @@ public final class CeHooks {
         if (tq != null && rq != null && rq[idSlot * 5 + 2] == e
                 && (tq[idSlot >> 6] & (1L << (idSlot & 63))) != 0) {
             cadkMovedQuiet++; // the L99 hole: the tracker will skip a mover
+        }
+        // b137 v2 W6: the tracked-mover census + the frozen-mover witness
+        // (the serving/build stop proven at the motion source — the read
+        // chain rides the same offsets the drain/walk serve; pure reads,
+        // the diagnostic-only swallow keeps the applier exact)
+        if (CADK_LSN != null && U != null && O_ENT_TRACKED >= 0
+                && O_TE_SE >= 0 && O_SE_TRACKED_PLAYERS >= 0) {
+            try {
+                Object te0 = O_ENT_TRACKED >= 0
+                        ? U.getObject(e, O_ENT_TRACKED) : null;
+                if (te0 != null) {
+                    Object se0 = U.getObject(te0, O_TE_SE);
+                    if (se0 instanceof net.minecraft.server.level.ServerEntity) {
+                        Object trk0 = U.getObject(se0, O_SE_TRACKED_PLAYERS);
+                        if (trk0 instanceof java.util.Set<?> ts0
+                                && !ts0.isEmpty()) {
+                            cadkMvTracked++;
+                            long lsn = CADK_LSN[idSlot];
+                            if (lsn != 0) {
+                                long sAge = t - lsn;
+                                if (sAge > 6) {
+                                    cadkFrozenMovers++;
+                                    if (sAge <= 10) cadkFz7_10++;
+                                    else if (sAge <= 16) cadkFz11_16++;
+                                    else if (sAge <= 32) cadkFz17_32++;
+                                    else if (sAge <= 64) cadkFz33_64++;
+                                    else cadkFz65p++;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable w6fail) {
+                // the witness is diagnostic-only — the swallow keeps the
+                // applier's writeback exact (the census never mutates)
+            }
         }
     }
 
@@ -25701,6 +25777,33 @@ public final class CeHooks {
                         CADK_DM0_L[w]++;
                         double d2z = dx * dx + dy * dy + dz * dz;
                         if (d2z < 1.0E-12) CADK_DM0Z_L[w]++;
+                    } else if (CADK_LSN != null && trackedNonEmpty
+                            && lm != 0 && CADK_LSN[ck] != 0
+                            && lm > CADK_LSN[ck]
+                            && (dx * dx + dy * dy + dz * dz) < 1.0E-12) {
+                        // b137 v2 W5: the entity moved AFTER its last build,
+                        // the tracker served it, and the delta reads EXACTLY
+                        // zero — the base holds the post-motion position
+                        // without a client-visible send (the airtight
+                        // base-writer proof)
+                        CADK_UNSNT_L[w]++;
+                    }
+                }
+                if (mp != null && !trackedNonEmpty && CADK_MVECHP_L != null) {
+                    // b137 v2 W1: the mvE verdict-bug proof — the build
+                    // rides to an EMPTY tracked set while the chunk's
+                    // VIEW_DISTANCE list still holds players
+                    try {
+                        Object ch0 = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                                .moonrise$getChunkData().nearbyPlayers;
+                        if (ch0 instanceof ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk tc0) {
+                            ca.spottedleaf.moonrise.common.list.ReferenceList<?> pl0 =
+                                    tc0.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+                            if (pl0 != null && pl0.size() > 0) CADK_MVECHP_L[w]++;
+                        }
+                    } catch (Throwable w1fail) {
+                        // the witness is diagnostic-only — the swallow keeps
+                        // the transcription exact
                     }
                 }
             }
@@ -26301,6 +26404,8 @@ public final class CeHooks {
                 cadkI5_8 += CADK_SGAP_L[wb + 4]; CADK_SGAP_L[wb + 4] = 0;
                 cadkI9_16 += CADK_SGAP_L[wb + 5]; CADK_SGAP_L[wb + 5] = 0;
                 cadkI17p += CADK_SGAP_L[wb + 6]; CADK_SGAP_L[wb + 6] = 0;
+                cadkUnsent += CADK_UNSNT_L[w]; CADK_UNSNT_L[w] = 0;
+                cadkMvEChp += CADK_MVECHP_L[w]; CADK_MVECHP_L[w] = 0;
             }
             RV_CNT[w] = 0;
         }
