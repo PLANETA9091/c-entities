@@ -794,7 +794,18 @@ jobs:
                   # witness — the per-worker PGFC cpu series is the
                   # post-flight skew read).
                   if [ "${CE_QGC_INPUT:-false}" != "false" ]; then
-                    grep -q "ce-r6-w3" "$LOG" || { echo "FATAL: ce-r6-w3 missing — CE_R6CORE_N=4 did not land (r$r $SC)"; grep "PGF" "$LOG" | tail -2; exit 1; }
+                    # b139-fix: the trackerLoop-off exemption (the b138-fix3
+                    # form — the asserts evolve with the shapes): on the
+                    # family-off shape the verdict fork is structurally idle
+                    # (no fork rows — the tracker family inert), so the r6
+                    # workers park and NEVER rank in the PGF sampler's top-N
+                    # (the live flight 51836900243: only w0/w1 surfaced, in
+                    # the PGFC cpu lines; w2/w3 absent). The honest witness
+                    # is the r6= state (checked unconditionally below), not
+                    # the thread-name sighting.
+                    if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
+                      grep -q "ce-r6-w3" "$LOG" || { echo "FATAL: ce-r6-w3 missing — CE_R6CORE_N=4 did not land (r$r $SC)"; grep "PGF" "$LOG" | tail -2; exit 1; }
+                    fi
                   fi
                   # the pp= belt token STILL PRINTS (the module reads the
                   # property unset = pp=0 = the shipped b21 policy) but the
@@ -1036,7 +1047,14 @@ jobs:
                         # armed, zero violations: the item-bearing legs must
                         # show a populated live cohort (blocks > 0)
                         if [ "$SC" = "items-100k" ] || [ "$SC" = "mixed-150k" ] || [ "$SC" = "spread-100k" ] || [ "$SC" = "mixed-200k" ]; then
+                          # b139-fix: the trackerLoop-off exemption — the
+                          # quiet-map walk rides the tracker family's rows
+                          # (the family inert = the walk empty, qm=*/0/1 is
+                          # the honest witness; the armed/zero-violations
+                          # shape stays checked by the case above)
+                          if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
                           echo "$QMSNAP" | grep -qE "^qm=[1-9][0-9]*/" || { echo "FATAL: the b89 quiet-map walk empty on an item-bearing leg (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          fi
                         fi ;;
                       qm=*/[1-9]*/[01])
                         echo "FATAL: qm violations nonzero (r$r $SC snap=$QMSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
@@ -1185,7 +1203,14 @@ jobs:
                         echo "$SMNAP" | grep -q "/BAD" && { echo "FATAL: sm bad>0 - the serve-mirror latch took the serve path (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         echo "$SMNAP" | grep -q "/ok" || { echo "FATAL: sm state not ok while smirror=true (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
+                          # b139-fix: the trackerLoop-off exemption — the
+                          # serve-mirror hits ride the family's
+                          # updatePlayerSkip serve (the fills stay live, the
+                          # serve cohort is zero — sm=*/nonzero/ok is the
+                          # honest witness)
+                          if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
                           echo "$SMNAP" | grep -qE "sm=[1-9][0-9]*/" || { echo "FATAL: the b91 serve-mirror empty on mixed-200k (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          fi
                         fi ;;
                       *) echo "FATAL: sm= snapshot missing (r$r $SC snap=$SMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                     esac
@@ -1342,7 +1367,13 @@ jobs:
                       if [ "${CE_SEMIRR_INPUT:-false}" != "false" ]; then
                         echo "$SEMNAP" | grep -q "/off" && { echo "FATAL: sem state off while semirr=true (r$r $SC snap=$SEMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
+                          # b139-fix: the trackerLoop-off exemption — the
+                          # dispatch mirror serves the family's dispatch
+                          # rows (the family inert = the serve cohort zero
+                          # — sem=0/0/0/0/ok is the honest witness)
+                          if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
                           echo "$SEMNAP" | grep -qE "sem=[1-9][0-9]*/" || { echo "FATAL: the b118 dispatch mirror empty on mixed-200k (r$r $SC snap=$SEMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          fi
                         fi
                       else
                         [ "$SEMNAP" = " sem=0/0/0/0/off" ] || { echo "FATAL: sem counters dirty with the mirror off (r$r $SC snap=$SEMNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
@@ -1483,7 +1514,13 @@ jobs:
                         C=$(echo "$SLNAP" | sed -E 's/ tc2=[0-9]+\/([0-9]+)\/.*/\1/')
                         [ "$T" -eq "$C" ] || { echo "FATAL: tc2 1:1 invariant broken trans!=consum (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         if [ "$SC" = "mixed-200k" ]; then
+                          # b139-fix: the trackerLoop-off exemption — the
+                          # send lanes transcribe the tracker pass's send
+                          # rows (the family inert = zero transcribed rows
+                          # — tc2=0/0/arm/0 is the honest witness)
+                          if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
                           echo "$SLNAP" | grep -qE "tc2=[1-9][0-9]*/" || { echo "FATAL: the b123 send lanes empty on mixed-200k (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                          fi
                         fi
                       else
                         echo "$SLNAP" | grep -qE "tc2=0/0/off/0" || { echo "FATAL: tc2 counters dirty with the lanes off (r$r $SC snap=$SLNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }

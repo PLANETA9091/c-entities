@@ -52,7 +52,7 @@ BOT_RE = re.compile(
     r'stuck=(\d+) stuckMax=(\d+) tele=(\d+) spawns=(\d+) despawns=(\d+)')
 HOOKS_RE = re.compile(r'hooks@T(-?\d+): ')
 CADKV_RE = re.compile(
-    r' cadkv=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/([a-z0-9]+)')
+    r' cadkv=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/([a-z0-9]+)')
 CADKVG_RE = re.compile(r' cadkvg=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKVF_RE = re.compile(r' cadkvf=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKI_RE = re.compile(
@@ -91,7 +91,9 @@ def parse_leg(resdir):
                 rec = {'tick': int(t.group(1)),
                        'vTrk': int(v.group(1)), 'vFrozen': int(v.group(2)),
                        'vGhost': int(v.group(3)), 'vBad': int(v.group(4)),
-                       'arm': v.group(5)}
+                       'vDisp': int(v.group(5)), 'vBase': int(v.group(6)),
+                       'vGate': int(v.group(7)), 'vMiss': int(v.group(8)),
+                       'arm': v.group(9)}
                 vg = CADKVG_RE.search(line)
                 if vg:
                     rec['vg'] = [int(vg.group(i)) for i in range(1, 8)]
@@ -141,7 +143,8 @@ def v_rates(cadkv):
     if ticks <= 0:
         return None
     r = {}
-    for key in ('vTrk', 'vFrozen', 'vGhost', 'vBad', 'M'):
+    for key in ('vTrk', 'vFrozen', 'vGhost', 'vBad', 'vDisp', 'vBase',
+                'vGate', 'vMiss', 'M'):
         r[key] = (last[key] - first[key]) / ticks
     for key in ('vg', 'vf', 'ki'):
         if key in first and key in last:
@@ -173,6 +176,8 @@ def fmt_leg(name, bot, rates):
     print(f'cadkv= arm={rates["arm"]} ticks={rates["ticks"]} '
           f'vTrk/tick={rates["vTrk"]:.1f} vFrozen/tick={rates["vFrozen"]:.2f} '
           f'vGhost/tick={rates["vGhost"]:.2f} vBad/tick={rates["vBad"]:.3f}')
+    print(f'  sanity: disp/tick={rates["vDisp"]:.1f} base/tick={rates["vBase"]:.1f} '
+          f'gate/tick={rates["vGate"]:.1f} miss/tick={rates["vMiss"]:.1f}')
     if 'vg' in rates:
         fmt_hist('cadkvg (the vanilla inter-send cadence, MOVER cohort)',
                  hist_stats(rates['vg'], K_MID), K_BUCKETS)
@@ -222,8 +227,13 @@ def main(flight_dir):
         legs[name] = parse_leg(d)
     if not legs:
         raise SystemExit('no results/ dirs found')
-    off = legs.get('off') or legs.get('vanilla')
-    on = legs.get('on') or legs.get('module')
+    def leg_of(*suffixes):
+        for k, v in legs.items():
+            if any(k.endswith(s) for s in suffixes):
+                return v
+        return None
+    off = leg_of('-off', 'vanilla')
+    on = leg_of('-on', 'module')
     r_off = v_rates(off['cadkv']) if off else None
     r_on = v_rates(on['cadkv']) if on else None
     fmt_leg('OFF (vanilla)', off['bot'] if off else [], r_off)
@@ -239,6 +249,25 @@ def main(flight_dir):
             sys.exit(1)
         print(f'DV1 PASS: the census live (vTrk/tick={r_on["vTrk"]:.1f}, '
               f'arm={r_on["arm"]}, vBad/tick={r_on["vBad"]:.3f})')
+        # ---- DV1b/1c: the discriminating sanity table (b139-fix2) ----
+        if r_on['vDisp'] <= 0:
+            print('DV1b: disp=0 — the vanilla sendChanges is NEVER entered '
+                  'on this shape (the tracker pass walk itself starves)')
+        elif r_on['vBase'] <= 0 and r_on['vMiss'] > 0:
+            print(f'DV1c: base=0 with miss/tick={r_on["vMiss"]:.1f} — the '
+                  f'ARENA identity gate eats the stamps (the census keyspace '
+                  f'mismatch — a census bug, not a server verdict)')
+        elif r_on['vGate'] <= 0:
+            print('DV1d: disp>0 but gate=0 — the move gate NEVER fires at '
+                  'the vanilla body (the interval/needsSync channel dead)')
+        elif r_on['vBase'] <= 0:
+            print(f'DV1e: disp>0 gate>0 base=0 — the gate fires but the '
+                  f'base never advances (the ghost class at the body)')
+        else:
+            print(f'DV1f: disp/tick={r_on["vDisp"]:.1f} base/tick='
+                  f'{r_on["vBase"]:.1f} gate/tick={r_on["vGate"]:.1f} — the '
+                  f'vanilla body SERVES (the per-slot ledger is alive; the '
+                  f'cadkvg hist below is the vanilla cadence)')
         # ---- DV2: the W6 analog ----
         if r_on['vFrozen'] > 0:
             print(f'DV2 HIT: the vanilla-body serving stalls for tracked '

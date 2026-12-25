@@ -2998,6 +2998,8 @@ public final class CeHooks {
                 + " cadkv=" + (VLSN_ON
                         ? (cadkVMvTracked + "/" + cadkVFrozen + "/"
                            + cadkVGhost + "/" + vBad + "/"
+                           + vDisp + "/" + vBaseStamps + "/"
+                           + vGateStamps + "/" + vSlotMiss + "/"
                            + (VLSN_SCHEME == 3 ? "ok"
                               : VLSN_SCHEME == 2 ? "p2"
                               : VLSN_SCHEME == 1 ? "p1"
@@ -13698,6 +13700,7 @@ public final class CeHooks {
         // (the JNI verifier tolerates staleness). b119: the forked dispatch
         // (the send-fork workers) rides the RV_CNT_MODE shim — the shared
         // counter ping-pong is the b92 phase-2 class (+2.4-4.85 ms).
+        if (VLSN_ON) vDisp++; // b139-fix2: the vanilla-body ENTRY census (the woven guard = the body's own entry)
         if (!RV_CNT_MODE) trackerChecks++;
         if (!ACTIVE || !TRACKER_ON || !cplugReady) return false;
         if (VH_SE_ENTITY == null && !initTrackerVh()) return false;
@@ -25312,6 +25315,11 @@ public final class CeHooks {
     private static volatile boolean VLSN_VH_FAILED = false;
     public static volatile int VLSN_SCHEME = -1;
     public static volatile long vBad = 0;
+    // b139-fix2: the SANITY totals (racy plain counters — the
+    // trackerChecks/semKnock style; a multi-worker undercount is the
+    // documented tolerance, the per-slot ledger stays the exact data)
+    public static volatile long vDisp = 0, vBaseStamps = 0,
+            vGateStamps = 0, vSlotMiss = 0;
     // the witness counters (ALL single-writer: the applier thread only)
     public static volatile long cadkVMvTracked = 0, cadkVFrozen = 0,
             cadkVGhost = 0;
@@ -25385,7 +25393,8 @@ public final class CeHooks {
             Entity e = (Entity) U.getObject(se, O_V_SE_ENT);
             if (e == null) return;
             int slot = e.getId() & AMASK;
-            if (ARENA[slot] != e) return; // the identity gate
+            if (ARENA[slot] != e) { vSlotMiss++; return; } // the identity gate
+            vBaseStamps++;
             long t = cadkTick;
             long prev = CADK_VBASE[slot];
             CADK_VBASE[slot] = t;
@@ -25407,7 +25416,8 @@ public final class CeHooks {
             Entity e = (Entity) U.getObject(se, O_V_SE_ENT);
             if (e == null) return;
             int slot = e.getId() & AMASK;
-            if (ARENA[slot] != e) return; // the identity gate
+            if (ARENA[slot] != e) { vSlotMiss++; return; } // the identity gate
+            vGateStamps++;
             CADK_VGATE[slot] = cadkTick;
         } catch (Throwable vgFail) {
             vBad++; // racy undercount acceptable — the swallow is the alarm
