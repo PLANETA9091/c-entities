@@ -2948,6 +2948,13 @@ public final class CeHooks {
                 // cohort (the FINAL decider)
                 + " cadz=" + cadZ + "/" + cadS + "/" + cadUt + "/"
                 + cadMvE
+                // b136: the SVRFY belt — rows/sent + the state. sent>0 =
+                // the re-decision caught stale declines (the client-view
+                // fix live); rows>>sent = the fresh reads agree with the
+                // worker (the vanilla-equal declines); off = the exact
+                // pre-b136 shape.
+                + " svf=" + svrfyRows + "/" + svrfySent
+                + (CE_SVRFY ? "/ok" : "/off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -25071,6 +25078,105 @@ public final class CeHooks {
             cadNsyMove = 0, cadNsyStuck = 0, cadMovedApplier = 0;
     public static volatile long cadZ = 0, cadS = 0, cadUt = 0, cadMvE = 0;
 
+    // b136: THE ST-SIDE SEND-VERIFY (CE_SVRFY) — THE CLIENT-VIEW STUTTER
+    // FIX. THE v3/v4 CENSUS CHAIN (cadm/cadz): the server MOVES the
+    // entities (mvAp 4832/tick — the applier's MOVED bits live), but the
+    // WORKER-SIDE transcriber declines their sends (cadz z-bucket 6132/tick
+    // = the delta reads EXACTLY zero while the entity moves — the worker's
+    // position read trails the ST/applier writes within the tick; the
+    // bot's client view pays it: gapP50 7.5 ticks vs vanilla's 1.4). THE
+    // FIX: at the drain (the ST, post-join — THE SAME DECISION POINT
+    // VANILLA's sendChanges uses at the tracker phase, the ST's own reads
+    // are always fresh), every declined runMove row (SL_P_DECLINED) gets
+    // ONE fresh re-decision: the live delta vs the base; moved → THE
+    // EXACT vanilla move-path build + send (the transcriber's bc 373-1004
+    // form verbatim, the direct synchronizer surface). THE STAMPS: the
+    // worker's decline stamped NOTHING (no mp → no base/rot stamps — the
+    // commit writes only the unconditional mutations: tickCount, the flag
+    // clears, teleportDelay) — the re-decision OWNS the full send-side
+    // stamping, idempotent by construction. The scope: the POSITION only
+    // (the worst starvation class; the velocity/meta verdicts ride the
+    // worker's reads — the stale-read risk there is the vanilla-equal
+    // wire noise). The wire order: the row's head/meta may precede the
+    // re-decided move (vanilla: move then head) — a one-tick rotation
+    // nuance, documented, the world state untouched. CE_SVRFY=0 = the
+    // exact pre-b136 shape (the worker's decline stands).
+    public static final boolean CE_SVRFY =
+            "1".equals(System.getenv("CE_SVRFY"));
+    public static volatile long svrfyRows = 0, svrfySent = 0;
+
+    /** b136: the fresh ST-side re-decision for a declined runMove row —
+     *  the transcriber's move-path (bc 373-1004 verbatim) with the ST's
+     *  own reads; builds + sends the move packet the vanilla body would
+     *  have sent this tick, stamping the send-side state (the base, the
+     *  rot bytes, lastSentMovement) the worker's decline left untouched. */
+    private static void slResyncSe(int w, int i, Entity ent,
+            net.minecraft.server.level.ServerEntity se, boolean freshFlag) {
+        svrfyRows++;
+        Vec3 pos = ent.trackingPosition();
+        Object codec = U.getObject(se, O_SE_CODEC);
+        if (!(codec instanceof net.minecraft.network.protocol.game.VecDeltaCodec vc)) {
+            return;
+        }
+        Vec3 base = (Vec3) U.getObject(vc, O_CODEC_BASE);
+        double dx = pos.x - base.x;
+        double dy = pos.y - base.y;
+        double dz = pos.z - base.z;
+        boolean moved = (dx * dx + dy * dy + dz * dz)
+                >= 7.62939453125E-6;
+        if (!moved && !freshFlag) {
+            return; // the fresh read agrees: still — the vanilla-equal decline
+        }
+        // the rot bytes + rotChanged (bc 373-428)
+        byte rotY = net.minecraft.util.Mth.packDegrees(ent.getYRot());
+        byte rotX = net.minecraft.util.Mth.packDegrees(ent.getXRot());
+        boolean rotChanged = Math.abs(rotY
+                - U.getByte(se, O_SE_LAST_YROT)) >= 1
+                || Math.abs(rotX - U.getByte(se, O_SE_LAST_XROT)) >= 1;
+        int tDelay = U.getInt(se, O_SE_TELEPORT_DELAY); // the worker already
+        // incremented it in its commit — the re-decision READS it, never
+        // re-increments (the vanilla one-increment-per-tick contract)
+        net.minecraft.world.entity.PositionPath path =
+                ((net.minecraft.world.entity.InterpolationTracker)
+                        U.getObject(se, O_SE_INTERP)).getPositionPath(pos);
+        boolean resync60 = true; // moved=true (the fresh delta) — the
+        // resync60 term is satisfied by the move itself (bc 632-743)
+        boolean wasRidingS = U.getBoolean(se, O_SE_WAS_RIDING);
+        boolean wasOnGroundS = U.getBoolean(se, O_SE_WAS_ON_GROUND);
+        boolean onGround = ent.onGround();
+        net.minecraft.network.protocol.game.MovementPacket<?> mp;
+        if (!ent.getRequiresPrecisePosition() && tDelay <= 400
+                && !wasRidingS && wasOnGroundS == onGround) {
+            net.minecraft.network.protocol.game.VecDelta delta =
+                    vc.tryEncode(path);
+            if (delta == null
+                    || slFullPrecisionRequired(ent, pos, delta)) {
+                mp = net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket.of(ent, path);
+            } else if (rotChanged) {
+                mp = new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot(
+                        ent.getId(), delta, rotY, rotX, onGround);
+            } else {
+                mp = new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos(
+                        ent.getId(), delta, onGround);
+            }
+        } else {
+            mp = net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket.of(ent, path);
+        }
+        // the send-side stamps (the worker's decline left them untouched)
+        U.putBoolean(se, O_SE_WAS_ON_GROUND, onGround); // bc 48-56
+        ((net.minecraft.network.protocol.game.VecDeltaCodec)
+                U.getObject(se, O_SE_CODEC)).setBase(pos); // the base rides
+        U.putByte(se, O_SE_LAST_YROT, rotY); // bc 986-1004
+        U.putByte(se, O_SE_LAST_XROT, rotX);
+        // the direct send (the exact vanilla surface — the synchronizer)
+        Object syn = U.getObject(se, O_SE_SYNCH);
+        if (syn instanceof net.minecraft.server.level.ServerEntity.Synchronizer sync) {
+            sync.sendToTrackingPlayers(
+                    (net.minecraft.network.protocol.Packet) mp);
+            svrfySent++;
+        }
+    }
+
     // b135: THE LATCH JOIN (CE_LATCH, the wlanes-slot recycle — the
     // twenty-first b110-fix; the CE_WLANE brick shipped default-armed so
     // the slot re-pinned the default every flight = dead). The park-poll
@@ -25128,7 +25234,14 @@ public final class CeHooks {
     //  64 = velocity-sync Motion (AndSelf, bc 1221)
     private static final int SL_P_PAX = 1, SL_P_META = 2,
             SL_P_VDELTA = 8, SL_P_MOVE = 16, SL_P_HEAD = 32,
-            SL_P_VSYNC = 64, SL_P_META_LATE = 128;
+            SL_P_VSYNC = 64, SL_P_META_LATE = 128,
+            SL_P_DECLINED = 256, // b136: the runMove row built NO move packet
+                                 // (the worker's reads said still) — the
+                                 // SVRFY delta re-decision rides this bit
+            SL_P_NORUN = 512; // b136: the phase-2 row whose runMove was
+                              // FALSE (the meta-only path) — the worker's
+                              // flag read may be stale; the SVRFY fresh-flag
+                              // re-check rides this bit
 
     /** b123: the worker-side entry (the ring row visit, AFTER the route
      *  byte and the ring stores — the last operation on the row, so a
@@ -25343,6 +25456,10 @@ public final class CeHooks {
                 CAD_DTY_L[w]++;
             }
         }
+        // b136: the NORUN marker — the phase-2 row whose move gate declined
+        // worker-side (the flag read may be stale; the SVRFY fresh-flag
+        // re-check decides at the drain)
+        if (!runMove) op |= SL_P_NORUN;
         if (runMove) {
             // bc 373-428: the rot bytes + rotChanged
             rotY = net.minecraft.util.Mth.packDegrees(ent.getYRot());
@@ -25545,8 +25662,11 @@ public final class CeHooks {
                 if (pktMove instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket) {
                     CAD_SYNC_L[w]++;
                 }
-            } else if (needsSync && CAD_NSYSTUCK_L != null) {
-                CAD_NSYSTUCK_L[w]++; // the flag-without-motion class
+            } else {
+                if (needsSync && CAD_NSYSTUCK_L != null) {
+                    CAD_NSYSTUCK_L[w]++; // the flag-without-motion class
+                }
+                op |= SL_P_DECLINED; // b136: the SVRFY re-decision marker
             }
         }
         // the lane row LAST (the transaction commit)
@@ -25842,6 +25962,40 @@ public final class CeHooks {
                                 && SL_HAS[w][i] != 0) {
                             slEmit(w, i, seSend);
                             slConsum++;
+                            // b136: THE ST-SIDE SEND-VERIFY — the declined
+                            // runMove rows get ONE fresh re-decision at the
+                            // vanilla's own decision point (the ST reads are
+                            // always fresh); the send rides the exact
+                            // vanilla move-path + the synchronizer surface
+                            if (CE_SVRFY
+                                    && seSend instanceof net.minecraft.server.level.ServerEntity
+                                    && ent instanceof net.minecraft.world.entity.Entity) {
+                                int sop = SL_OP[w][i];
+                                if ((sop & SL_P_DECLINED) != 0) {
+                                    // the worker's move path ran and declined
+                                    // (its reads may trail the ST/applier
+                                    // writes) — the fresh delta re-decision
+                                    slResyncSe(w, i,
+                                            (net.minecraft.world.entity.Entity) ent,
+                                            (net.minecraft.server.level.ServerEntity) seSend,
+                                            false);
+                                } else if ((sop & SL_P_NORUN) != 0
+                                        && (((net.minecraft.world.entity.Entity) ent).needsSync
+                                            || U.getBoolean(seSend,
+                                                    O_SE_RESYNC)
+                                            || (O_ENT_SYNC_POS >= 0
+                                                && U.getByte(ent,
+                                                        O_ENT_SYNC_POS) != 0))) {
+                                    // the worker's move gate declined on a
+                                    // possibly-stale flag read; the fresh ST
+                                    // flags say the tracker MUST sync — the
+                                    // vanilla move-path re-decision
+                                    slResyncSe(w, i,
+                                            (net.minecraft.world.entity.Entity) ent,
+                                            (net.minecraft.server.level.ServerEntity) seSend,
+                                            true);
+                                }
+                            }
                         } else if (SFORK_ON && RV_W != null && sfN < SF_CAP) {
                             SF_SE[sfN] = seSend;
                             SF_TE[sfN] = te;
