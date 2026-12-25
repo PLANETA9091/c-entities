@@ -29,9 +29,9 @@ import statistics as st
 import sys
 
 BOT_RE = re.compile(
-    r'BOTCAD w=(\d+) ents=(\d+) arr=(\d+) gapP50=(\d+) gapP95=(\d+) '
-    r'gapMax=(\d+) jit=([\d.]+) slow120=(\d+) slow500=(\d+) '
-    r'stuck=(\d+) stuckMax=(\d+) tele=(\d+) rot=(\d+)')
+    r'BOTCAD w=(\d+) known=(\d+) pos=(\d+) look=(\d+) gapP50=(\d+) '
+    r'gapP95=(\d+) gapMax=(\d+) jit=([\d.]+) slow120=(\d+) slow500=(\d+) '
+    r'stuck=(\d+) stuckMax=(\d+) tele=(\d+) spawns=(\d+) despawns=(\d+)')
 HOOKS_RE = re.compile(r'hooks@T(-?\d+): ')
 CAD_RE = re.compile(
     r' cad=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(ok|off|arm|BAD)')
@@ -46,13 +46,15 @@ def parse_leg(resdir):
             m = BOT_RE.search(line)
             if m:
                 out['bot'].append({
-                    'w': int(m.group(1)), 'ents': int(m.group(2)),
-                    'arr': int(m.group(3)), 'p50': int(m.group(4)),
-                    'p95': int(m.group(5)), 'max': int(m.group(6)),
-                    'jit': float(m.group(7)), 'slow120': int(m.group(8)),
-                    'slow500': int(m.group(9)), 'stuck': int(m.group(10)),
-                    'stuckMax': int(m.group(11)), 'tele': int(m.group(12)),
-                    'rot': int(m.group(13))})
+                    'w': int(m.group(1)), 'known': int(m.group(2)),
+                    'pos': int(m.group(3)), 'look': int(m.group(4)),
+                    'p50': int(m.group(5)),
+                    'p95': int(m.group(6)), 'max': int(m.group(7)),
+                    'jit': float(m.group(8)), 'slow120': int(m.group(9)),
+                    'slow500': int(m.group(10)), 'stuck': int(m.group(11)),
+                    'stuckMax': int(m.group(12)), 'tele': int(m.group(13)),
+                    'spawns': int(m.group(14)),
+                    'despawns': int(m.group(15))})
     spath = os.path.join(resdir, 'server.log')
     if os.path.exists(spath):
         for line in open(spath, errors='replace'):
@@ -73,16 +75,17 @@ def parse_leg(resdir):
 def agg_bot(bot):
     if not bot:
         return None
-    ents = [b['ents'] for b in bot if b['ents'] > 0]
-    p50s = [b['p50'] for b in bot if b['arr'] > 20]
-    p95s = [b['p95'] for b in bot if b['arr'] > 20]
-    mxs = [b['max'] for b in bot if b['arr'] > 20]
-    jits = [b['jit'] for b in bot if b['arr'] > 20]
+    known = [b['known'] for b in bot if b['known'] > 0]
+    p50s = [b['p50'] for b in bot if b['pos'] > 20]
+    p95s = [b['p95'] for b in bot if b['pos'] > 20]
+    mxs = [b['max'] for b in bot if b['pos'] > 20]
+    jits = [b['jit'] for b in bot if b['pos'] > 20]
     return {
         'windows': len(bot), 'windows_moving': len(p95s),
-        'ents_mean': st.mean(ents) if ents else 0,
-        'arr_total': sum(b['arr'] for b in bot),
-        'arr_mean_win': st.mean([b['arr'] for b in bot]) if bot else 0,
+        'known_mean': st.mean(known) if known else 0,
+        'pos_total': sum(b['pos'] for b in bot),
+        'look_total': sum(b['look'] for b in bot),
+        'pos_mean_win': st.mean([b['pos'] for b in bot]) if bot else 0,
         'gapP50_med': st.median(p50s) if p50s else 0,
         'gapP95_med': st.median(p95s) if p95s else 0,
         'gapP95_max': max(p95s) if p95s else 0,
@@ -94,7 +97,8 @@ def agg_bot(bot):
         'stuck_max': max(b['stuck'] for b in bot) if bot else 0,
         'stuckMax_max': max(b['stuckMax'] for b in bot) if bot else 0,
         'tele_total': sum(b['tele'] for b in bot),
-        'rot_total': sum(b['rot'] for b in bot),
+        'spawns_total': sum(b['spawns'] for b in bot),
+        'despawns_total': sum(b['despawns'] for b in bot),
         'worst': sorted(bot, key=lambda b: -b['p95'])[:5],
     }
 
@@ -127,8 +131,8 @@ def fmt_leg(name, bot, rates):
     print(f'--- {name} ---')
     if bot:
         print(f"BOTCAD windows={bot['windows']} moving={bot['windows_moving']} "
-              f"ents~{bot['ents_mean']:.0f} arr_total={bot['arr_total']} "
-              f"arr/win={bot['arr_mean_win']:.0f}")
+              f"known~{bot['known_mean']:.0f} pos_total={bot['pos_total']} "
+              f"look_total={bot['look_total']} pos/win={bot['pos_mean_win']:.0f}")
         print(f"  gapP50_med={bot['gapP50_med']:.0f}ms "
               f"gapP95_med={bot['gapP95_med']:.0f}ms "
               f"gapP95_max={bot['gapP95_max']}ms "
@@ -136,9 +140,10 @@ def fmt_leg(name, bot, rates):
         print(f"  slow120={bot['slow120']} slow500={bot['slow500']} "
               f"stuck_mean={bot['stuck_mean']:.1f} stuck_max={bot['stuck_max']} "
               f"stuckMax={bot['stuckMax_max']}ms")
-        print(f"  tele_total={bot['tele_total']} rot_total={bot['rot_total']}")
+        print(f"  tele_total={bot['tele_total']} spawns={bot['spawns_total']} "
+              f"despawns={bot['despawns_total']}")
         for b in bot['worst']:
-            print(f"    worst w{b['w']}: arr={b['arr']} p50={b['p50']} "
+            print(f"    worst w{b['w']}: pos={b['pos']} p50={b['p50']} "
                   f"p95={b['p95']} max={b['max']} stuck={b['stuck']} "
                   f"slow120={b['slow120']}")
     else:
