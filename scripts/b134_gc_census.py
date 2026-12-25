@@ -163,6 +163,17 @@ def wall_of_tick(anchors, k):
 # ----------------------------------------------------------------- census
 def census(legdir, stem=None):
     base_file = sorted(glob.glob(os.path.join(legdir, "*_results_baseline.json")))
+    if not base_file and os.path.exists(os.path.join(legdir, "baseline.json")):
+        # the CI artifact layout: <run>/results/{baseline.json, server.log,
+        # rec.jfr} — the census reads the dir directly
+        base_file = [os.path.join(legdir, "baseline.json")]
+        log = os.path.join(legdir, "server.log")
+        jfr = os.path.join(legdir, "rec.jfr")
+        cache = os.environ.get("CE134_CACHE") or os.path.join(
+            legdir, "..", "..", "b134_cache")
+        os.makedirs(cache, exist_ok=True)
+        tag = lambda n: os.path.join(cache, legdir.rstrip("/").replace("/", "_") + "_" + n)
+        return _census_core(base_file[0], log, jfr, tag)
     if not base_file:
         print("FATAL: no results json in", legdir)
         return
@@ -175,7 +186,10 @@ def census(legdir, stem=None):
     cache = os.environ.get("CE134_CACHE") or os.path.join(legdir, "..", "b134_cache")
     os.makedirs(cache, exist_ok=True)
     tag = lambda n: os.path.join(cache, stem + "_" + n)
+    _census_core(base_file, log, jfr, tag)
 
+
+def _census_core(base_file, log, jfr, tag):
     base = json.load(open(base_file))
     tick_ms = base["tick_ms"]
     tick_cpu = base.get("tick_cpu_ms") or []
@@ -571,6 +585,12 @@ def census(legdir, stem=None):
 if __name__ == "__main__":
     stems = []
     for legdir in sys.argv[1:]:
+        if os.path.exists(os.path.join(legdir, "baseline.json")):
+            # the CI artifact layout: <run>/results/{baseline.json,
+            # server.log, rec.jfr} — one leg per dir
+            if legdir.rstrip("/") not in [d for d, _ in stems]:
+                stems.append((legdir, None))
+            continue
         for bf in sorted(glob.glob(os.path.join(legdir, "*_results_baseline.json"))):
             s = os.path.basename(bf)[: -len("_results_baseline.json")]
             if s not in stems:

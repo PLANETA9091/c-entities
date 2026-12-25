@@ -23636,7 +23636,20 @@ public final class CeHooks {
     private static byte[][] RVX_FLAGS;      // per worker: verdict|route pack
 
     static {
-        int n = 3;
+        // b134: the shipped default FLIPS 3 -> 4 (the R6 POOL-WIDTH rung).
+        // The b134 census (scripts/b134_gc_census.py, the b133 flight
+        // artifacts) named THE JOIN-POLL WALL the p95/p50 owner: the tick
+        // thread's 200us park-poll joins wait for the SLOWEST worker, and
+        // the W=3 deal was skewed 2.26x (w0 18.3 vs w1/w2 40.5 ms/tick —
+        // triple-instrumented). The consult leg 51770072947 (CE_R6CORE_N=4,
+        // the identical era stack): the pool re-deals BALANCED (5.4/5.4/
+        // 5.4/5.3 s per worker, skew 1.01x), the judge wait mass 52.0 ->
+        // 28.2 ms/tick (-46%), p50 109.2 -> 101.9 (-12.3% day-adjusted,
+        // OUTSIDE the +-5-8 day band), p95 194.3 -> 126.4 (-39%), p99
+        // 210.0 -> 168.8, max 318.5 -> 197.9 — the p95 LEFT the era band
+        // 155-194 entirely. The opt-out: CE_R6CORE_N=3 (the exact pre-b134
+        // shape; the env still reads 2..4).
+        int n = 4;
         try {
             String s = System.getenv("CE_R6CORE_N");
             if (s != null) {

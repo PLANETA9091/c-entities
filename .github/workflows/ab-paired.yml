@@ -1469,13 +1469,20 @@ jobs:
                   # b127 — THE QUIET-GC COMPACTOR belt: qgc=execs/skips/
                   # lastPauseMs + the arm bit. PASSIVE since the b134
                   # recycle (CE_QGC=1 pinned on every leg — the b133-era
-                  # shape): the arm bit MUST be 1 and the boot-save exec
-                  # MUST be >=1 on the module leg (the compaction #1
-                  # witness asserted in the early block).
+                  # shape): the arm bit MUST be 1 and skips MUST be 0 on
+                  # the module leg. The exec count reads 0 when the
+                  # boot-save won the weave race (the b134 census leg
+                  # 51772188165: qgc=0/0/0/1 — the boot-save fired before
+                  # the deferred weave landed; the compaction then
+                  # executed at the shutdown save, compaction #1
+                  # lastPause=973ms, AFTER the last periodic print — the
+                  # exec witnesses stay with the early line-grep, the
+                  # b127 form: the compaction #1 line must exist by the
+                  # END of the log in ANY slot).
                   QGCNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " qgc=[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
                   case "$QGCNAP" in
                     *"qgc="*)
-                      echo "$QGCNAP" | grep -qE " qgc=[1-9][0-9]*/0/[0-9]+/1" || { echo "FATAL: qgc passive pin shape broken (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; } ;;
+                      echo "$QGCNAP" | grep -qE " qgc=[0-9]+/0/[0-9]+/1" || { echo "FATAL: qgc passive pin shape broken (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; } ;;
                     *) echo "FATAL: qgc= snapshot missing (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
