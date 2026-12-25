@@ -2944,6 +2944,10 @@ public final class CeHooks {
                 + " cadm=" + cadNsy + "/" + cadInt + "/" + cadDty
                 + "/" + cadNsyMove + "/" + cadNsyStuck + "/"
                 + cadMovedApplier
+                // b135 v4: the slow-row buckets + the wire-noop built
+                // cohort (the FINAL decider)
+                + " cadz=" + cadZ + "/" + cadS + "/" + cadUt + "/"
+                + cadMvE
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -23841,6 +23845,10 @@ public final class CeHooks {
                 CAD_DTY_L = new long[n];
                 CAD_NSYMOVE_L = new long[n];
                 CAD_NSYSTUCK_L = new long[n];
+                CAD_Z_L = new long[n];
+                CAD_S_L = new long[n];
+                CAD_UT_L = new long[n];
+                CAD_MVE_L = new long[n];
                 for (int w = 0; w < n; w++) {
                     SL_HAS[w] = new byte[65536];
                     SL_OP[w] = new int[65536];
@@ -25044,9 +25052,24 @@ public final class CeHooks {
     private static long[] CAD_DTY_L;
     private static long[] CAD_NSYMOVE_L;
     private static long[] CAD_NSYSTUCK_L;
+    // b135 v4: the slow-row buckets — the FINAL decider. z = the delta is
+    // EXACTLY zero (base == pos — the base advanced without a client
+    // receiving: the wire-noop class, the send-to-empty-set or the
+    // base-without-send writer); s = the sub-threshold delta (the genuine
+    // slow-mover class, 0 < d2 < 7.63e-6); ut = the row's trackedPlayers
+    // set was EMPTY (the send relevance — the packet would have gone to
+    // nobody; the tracking-range/desync class). mvE = the move packets
+    // BUILT while trackedNonEmpty was FALSE (the wire-noop built cohort —
+    // the packet goes to an empty set, the base stamps, the client never
+    // learns).
+    private static long[] CAD_Z_L;
+    private static long[] CAD_S_L;
+    private static long[] CAD_UT_L;
+    private static long[] CAD_MVE_L;
     public static long cadRun = 0, cadMove = 0, cadSync = 0, cadExit = 0;
     public static volatile long cadNsy = 0, cadInt = 0, cadDty = 0,
             cadNsyMove = 0, cadNsyStuck = 0, cadMovedApplier = 0;
+    public static volatile long cadZ = 0, cadS = 0, cadUt = 0, cadMvE = 0;
 
     // b135: THE LATCH JOIN (CE_LATCH, the wlanes-slot recycle — the
     // twenty-first b110-fix; the CE_WLANE brick shipped default-armed so
@@ -25343,6 +25366,18 @@ public final class CeHooks {
             double dz = pos.z - base.z;
             boolean moved = (dx * dx + dy * dy + dz * dz)
                     >= 7.62939453125E-6;
+            // b135 v4: the slow-row buckets (the FINAL decider — the base
+            // without a client vs the genuine slow mover vs the untracked
+            // send relevance)
+            if (!moved && CAD_Z_L != null) {
+                double d2z = dx * dx + dy * dy + dz * dz;
+                if (d2z < 1.0E-12) {
+                    CAD_Z_L[w]++; // base == pos EXACTLY
+                } else {
+                    CAD_S_L[w]++; // the sub-threshold mover
+                }
+                if (!trackedNonEmpty) CAD_UT_L[w]++;
+            }
             boolean resync60 = moved || (tcGate % 60 == 0);
             // createMovePacket(path, rotY, rotX, resync60, rotChanged) —
             // bc 0-206 verbatim:
@@ -25506,6 +25541,7 @@ public final class CeHooks {
             if ((op & SL_P_MOVE) != 0) {
                 CAD_MOVE_L[w]++;
                 if (needsSync && CAD_NSYMOVE_L != null) CAD_NSYMOVE_L[w]++;
+                if (!trackedNonEmpty && CAD_MVE_L != null) CAD_MVE_L[w]++;
                 if (pktMove instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket) {
                     CAD_SYNC_L[w]++;
                 }
@@ -25915,6 +25951,10 @@ public final class CeHooks {
                 cadDty += CAD_DTY_L[w]; CAD_DTY_L[w] = 0;
                 cadNsyMove += CAD_NSYMOVE_L[w]; CAD_NSYMOVE_L[w] = 0;
                 cadNsyStuck += CAD_NSYSTUCK_L[w]; CAD_NSYSTUCK_L[w] = 0;
+                cadZ += CAD_Z_L[w]; CAD_Z_L[w] = 0;
+                cadS += CAD_S_L[w]; CAD_S_L[w] = 0;
+                cadUt += CAD_UT_L[w]; CAD_UT_L[w] = 0;
+                cadMvE += CAD_MVE_L[w]; CAD_MVE_L[w] = 0;
             }
             RV_CNT[w] = 0;
         }
