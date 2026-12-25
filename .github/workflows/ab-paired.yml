@@ -109,14 +109,22 @@ on:
         required: false
         default: 'false'
       qgc:
-        # THE B110-FIX SLOT RECYCLE PRECEDENT (fifteenth use): this slot
-        # carried the b96 A3-α REGION CENSUS A/B (the verdict closed the
-        # A3-δ rank BY CENSUS — "ре-цензия закрывает ранг без полёта
-        # конвейера"; the sampled form stays consultable via a manual env,
-        # CE_REGION is PINNED 0 in the EXTRA_ENV now — the rg= token still
-        # prints passively, the vc=/inb= precedent). It now carries the
-        # b127 QUIET-GC COMPACTOR.
-        description: "true = the b127 QUIET-GC COMPACTOR (form (c) b124) arms on BOTH legs: CE_QGC=1 + CRUSSTY_SYSTEM_GC=force via the EXTRA_ENV slot. The platform rebind (the d0cab9a GC brick) routes System.gc() -> Runtime.gc() -> the Rust handler (JVMTI ForceGarbageCollection — THE PLATFORM FORCE_GC); the module weaves CeHooks.qgcSaveGate at the HEAD of the save funnel MinecraftServer.saveAllChunks(ZZZZ) (javap 26.3 pinned: the 3-arg overload delegates bc 0-8, stopServer calls the 4-arg body directly at bc 302, autoSave -> saveEverything -> the 3-arg chain — ONE chokepoint owns every burst) — the compaction lands BETWEEN TICKS (the pre-burst slot of the save entry) so the burst's chunk-serialization allocations run on the COMPACTED heap (the b124 census: the burst otherwise evacuates old-gen mid-tick; the honest A/B — the compaction pays its own pause). Kill switch CE_QGC=0 = the exact pre-b127 shape (the weave does not land, the gate never fires, vanilla saves forever). Belt qgc=execs/skips/lastPauseMs + the arm bit; the gate SELF-PRINTS the exec line (the plugins are disabled BEFORE saveAllChunks — stopServer bc 141 vs bc 302 — so the periodic print cannot carry the exec) and the platform's own rebind line is the second witness. Default false"
+        # THE B110-FIX SLOT RECYCLE PRECEDENT (twentieth use): the 25-input
+        # hard limit - this slot carried the b127 QUIET-GC COMPACTOR A/B,
+        # closed TWICE by content: the b127 verdict (the burst cohort
+        # structurally empty ON THE BENCH - the shutdown save = 0 chunks
+        # both legs, Paper incremental saving absorbs the burst) and the
+        # b134 census (the run-time pause mass 263.5 ms over the 38.7 s
+        # measure window = 0.88 ms/tick amortized; GC owns 2.4% of the
+        # tail wait; the re-aim arithmetic DEAD - the compaction pays
+        # 199-1155 ms against the pause p50 45 ms at cadence 3.95 s).
+        # The b127 brick STAYS SHIPPED-PASSIVE: CE_QGC=1 +
+        # CRUSSTY_SYSTEM_GC=force ride EVERY leg verbatim (the b133-era
+        # shape - the boot-save compaction; the belt token qgc= the passive
+        # witness; the platform force_gc stays consultable for prod
+        # workloads with real autosave bursts). The slot now carries the
+        # b134 R6 POOL-WIDTH rung.
+        description: "true = the b134 R6 POOL-WIDTH rung-1 arms on BOTH legs: CE_R6CORE_N=4 via the EXTRA_ENV slot (the b134 GC census on the b133 flight artifacts named THE JOIN-POLL WALL the p95/p50 owner: the tick thread's wait mass 92-94% UNOWNED by the instrumented classes (gc 2.4% / parks>=1ms 5.4% / monitors 0.0%) - the owner = the 200us park-poll join loops (rvDrainApply/rvStampFork/rvWalkFork: while (RV_DONE.get() < n) parkNanos(200_000L) - the sub-threshold parks INVISIBLE to the 1ms reveal threshold, the b129 sub-threshold-parks-are-pennies read was threshold-blind), the join wall = the SLOWEST-worker segment; the tail ticks = the worker-burst ticks (worker exec 185.3 ms/tick aggregate in the tail vs 83.8 core) and the pool is SKEWED 2.26x (w0 18.3 ms/tick vs w1/w2 40.5 - triple-instrumented: JFR exec 524/1217/1213 in-window, park-idle 32.8/25.4/25.4 s, PGF procfs 288/651/654 ms per 2s window). The rung re-deals the row mix over 4 workers (the box headroom: machineTotal mean 52% of 400%); CE_R6CORE_N already reads 2..4 (the static block - ZERO code in the rung). false = the shipped n=3 (the exact pre-b134 shape). The witness: the PGF lines must name ce-r6-w3 (the 4th worker exists); the per-worker PGFC cpu series = the post-flight skew read (scripts/b134_gc_census.py form). Default false"
         required: false
         default: 'false'
       wlanes:
@@ -574,18 +582,17 @@ jobs:
             # the rg= token still prints passively with zero counters — the
             # exact pre-b96 shape on every flight).
             RGENV="CE_REGION=0"
-            # b127 — THE QUIET-GC COMPACTOR rides the recycled slot: the
-            # form (c) leg arms CE_QGC=1 (the module's save-funnel gate)
-            # AND CRUSSTY_SYSTEM_GC=force (the platform's Runtime.gc()
-            # rebind — the d0cab9a GC brick, the EXECUTOR of the platform
-            # force_gc: System.gc() -> Runtime.gc() -> the Rust handler ->
-            # JVMTI ForceGarbageCollection). Both strings ride BOTH legs
-            # (the pairing rule; the OFF leg has no module and no runtime —
-            # inert there, the b124 grep proved the bench classpath has
-            # ZERO other System.gc() callers). false = CE_QGC=0 pin (the
-            # exact pre-b127 shape; no rebind — the install() reads the
-            # env only when set).
-            if [ "${CE_QGC_INPUT:-false}" = "false" ]; then QGCENV="CE_QGC=0"; else QGCENV="CE_QGC=1 CRUSSTY_SYSTEM_GC=force"; fi
+            # b134 — THE SLOT RECYCLED into the R6 POOL-WIDTH selector (the
+            # twentieth b110-fix use). The b127 QGC brick STAYS
+            # SHIPPED-PASSIVE: CE_QGC=1 + CRUSSTY_SYSTEM_GC=force ride EVERY
+            # leg verbatim (the b133-era shape — the boot-save compaction;
+            # the A/B rank dead twice: b127 content + b134 arithmetic — the
+            # OFF leg has no module and no runtime, inert there). The input
+            # now selects the drain-pool width rung: true = CE_R6CORE_N=4
+            # appended (the join-wall owner-test — the b134 census named the
+            # join-poll wall the tail owner); false = the shipped n=3.
+            QGCENV="CE_QGC=1 CRUSSTY_SYSTEM_GC=force"
+            if [ "${CE_QGC_INPUT:-false}" != "false" ]; then QGCENV="$QGCENV CE_R6CORE_N=4"; fi
             # b97 — THE PHASE-B DISPATCH LANES rides the SAME EXTRA_ENV slot
             # pattern (the b96 precedent): the input pins BOTH directions on
             # BOTH legs. The lanes ride the walk fork's phase-A workers; the
@@ -737,7 +744,7 @@ jobs:
             # by the b126 verdict — p95 +80/p99 +41; the slot is recycled into the
             # reveal recording-shape input above). The reveal rides
             # RUN_JFR_REVEAL into run-baseline.sh — see the RJFR block.
-                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} vrDiet=${CE_NMALIVE_INPUT:-false} trc=${CE_WFORK_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
+                echo "=== pair r$r $SC arm=$ARM reveal=${REVEAL_INPUT:-false} pgf=${CE_PGF_INPUT:-false} vrDiet=${CE_NMALIVE_INPUT:-false} trc=${CE_WFORK_INPUT:-false} drnpack=${CE_DRNPACK_INPUT:-false} spFast=${CE_SPFAST_INPUT:-true} r6n=${CE_QGC_INPUT:-false} extra=[$EJVM] env=[$PFCENV $SPFASTENV] ==="
                 RUN_NAME="abp-r$r-$SC-$ARM" \
                 SCALE="$SCALE" PCT_ITEMS="$ITEMS" PCT_STANDS="$STANDS" \
                 AREA="$AREA" DESPAWN="${DESP:-0}" CE_NATIVE_MOB="${MOBW:-0}" TILE_HOPPERS=0 TILE_FURNACES=0 \
@@ -757,16 +764,19 @@ jobs:
                   if grep -q "NOT armed" "$LOG"; then echo "FATAL: NOT armed (r$r $SC)"; exit 1; fi
                   if grep -q "FAILED to patch" "$LOG"; then echo "FATAL: patch failed (r$r $SC)"; exit 1; fi
                   grep -q "desync=0" <(grep "hooks@" "$LOG" | tail -1) || { echo "FATAL: desync (r$r $SC)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                  # b127 — the quiet-GC compactor witnesses. The compaction
-                  # is a SAVE-ENTRY event (the shutdown save burst): the
-                  # gate SELF-PRINTS the exec line and the platform's own
-                  # rebind print is the second witness. Both must exist on
-                  # every qgc=true ON leg; a missing line is the honest
-                  # FATAL (the weave/refuse direction is logged — never
-                  # silent).
+                  # b127 — the quiet-GC compactor witnesses, now PASSIVE on
+                  # every leg (CE_QGC=1 + force ride verbatim since the
+                  # b134 recycle): the compaction fires at the boot-save on
+                  # EVERY ON leg; a missing line is the honest FATAL (the
+                  # weave/refuse direction is logged — never silent).
+                  grep -q "qgc: compaction #1" "$LOG" || { echo "FATAL: qgc gate did not fire at the save entry (r$r $SC)"; grep -E "quiet-GC|save-gate|QGC_ON" "$LOG" | tail -3; exit 1; }
+                  grep -q "executed as CRUSSTY Rust code (policy: force" "$LOG" || { echo "FATAL: CRUSSTY_SYSTEM_GC rebind missing (r$r $SC)"; exit 1; }
+                  # b134 — the r6n witness: the 4th worker must EXIST in the
+                  # PGF thread list when the rung rides (the pool-size
+                  # witness — the per-worker PGFC cpu series is the
+                  # post-flight skew read).
                   if [ "${CE_QGC_INPUT:-false}" != "false" ]; then
-                    grep -q "qgc: compaction #1" "$LOG" || { echo "FATAL: qgc gate did not fire at the save entry (r$r $SC)"; grep -E "quiet-GC|save-gate|QGC_ON" "$LOG" | tail -3; exit 1; }
-                    grep -q "executed as CRUSSTY Rust code (policy: force" "$LOG" || { echo "FATAL: CRUSSTY_SYSTEM_GC rebind missing (r$r $SC)"; exit 1; }
+                    grep -q "ce-r6-w3" "$LOG" || { echo "FATAL: ce-r6-w3 missing — CE_R6CORE_N=4 did not land (r$r $SC)"; grep "PGF" "$LOG" | tail -2; exit 1; }
                   fi
                   # the pp= belt token STILL PRINTS (the module reads the
                   # property unset = pp=0 = the shipped b21 policy) but the
@@ -1446,22 +1456,15 @@ jobs:
                     *) echo "FATAL: rg= snapshot missing (r$r $SC snap=$RGNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b127 — THE QUIET-GC COMPACTOR belt: qgc=execs/skips/
-                  # lastPauseMs + the arm bit. Armed (qgc=true): the arm bit
-                  # MUST be 1 on the module leg (the exec lands at the
-                  # shutdown save — AFTER the last periodic print, so the
-                  # token's exec count stays 0 in the periodic snapshot; the
-                  # gate self-print + the platform rebind line are the exec
-                  # witnesses, asserted in the early block). Off: the token
-                  # must read the clean 0/0/0/0 shape (the exact pre-b127
-                  # form).
+                  # lastPauseMs + the arm bit. PASSIVE since the b134
+                  # recycle (CE_QGC=1 pinned on every leg — the b133-era
+                  # shape): the arm bit MUST be 1 and the boot-save exec
+                  # MUST be >=1 on the module leg (the compaction #1
+                  # witness asserted in the early block).
                   QGCNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " qgc=[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
                   case "$QGCNAP" in
                     *"qgc="*)
-                      if [ "${CE_QGC_INPUT:-false}" != "false" ]; then
-                        echo "$QGCNAP" | grep -qE " qgc=[0-9]+/[0-9]+/[0-9]+/1" || { echo "FATAL: qgc arm bit off while qgc=true (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      else
-                        echo "$QGCNAP" | grep -qE " qgc=0/0/0/0" || { echo "FATAL: qgc counters dirty with the compactor off (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                      fi ;;
+                      echo "$QGCNAP" | grep -qE " qgc=[1-9][0-9]*/0/[0-9]+/1" || { echo "FATAL: qgc passive pin shape broken (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; } ;;
                     *) echo "FATAL: qgc= snapshot missing (r$r $SC snap=$QGCNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                                     # b47 — the raw-regime pricing belt: the raw= snapshot
