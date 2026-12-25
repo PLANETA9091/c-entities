@@ -46,7 +46,7 @@ def token():
         raw = f.read().strip()
     m = re.search(r'gh[pousr]_[A-Za-z0-9]{36}', raw)
     if m:
-        return m.group(1)
+        return m.group(0)
     mm = re.match(r'https://([^:@/]+)(?::([^@]+))?@github\.com', raw)
     if mm:
         return mm.group(2) or mm.group(1)
