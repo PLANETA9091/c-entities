@@ -162,7 +162,6 @@ on:
         description: "b138 THE TRACKER-LOOP DIFFERENTIAL (the freeze bisect): false = -Dcentities.trackerLoop=false rides the EXTRA_JVM argv on BOTH legs (the identical argv pairing rule) — the whole tracker-loop family goes inert (the L30 floor, the ttlFastPath/ttlCachedPath fill+skip, the L92 quiet skip, the L70 tickCount mirror, the ARENA pass) and the tracker pass rides the EXACT vanilla shape per row (moonrise$tick + sendChanges through the ring). The b137 v2 census proved the freeze owner class (W6 the tracked movers with builds stalled 7+ ticks = 426/tick; W1 the builds to empty tracked sets on covered chunks = 369/tick); this differential names the FAMILY: if the client-view gate passes on this leg, the tracker-loop family owns the freeze; if it fails, the freeze lives in the serve surface itself. true = the shipped shape (the flag never set). Default true"
         required: false
         default: 'true'
-        default: 'true'
       sbb:
         # THE B110-FIX SLOT RECYCLE PRECEDENT (twelfth use): the 25-input hard
         # limit — this slot carried the b107 insideFast A/B (the verdict:
