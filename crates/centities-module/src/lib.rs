@@ -3631,6 +3631,7 @@ fn precompute_serverentity(loader: jni::jobject) {
     });
     match patched {
         Some(Some(b)) if !b.is_empty() => {
+            let b = compose_vlsn_needles(b);
             if let Ok(mut pc) = PRECOMPUTED.lock() {
                 pc.insert(SERVER_ENTITY_CLASS, b);
             }
@@ -3644,6 +3645,85 @@ fn precompute_serverentity(loader: jni::jobject) {
             );
         }
     }
+}
+
+/// b139: the VLSN census needles — CE_VLSN=1 arms the vanilla-body serving
+/// census: two probes woven into the (already fast-gate-prefixed) bytes.
+///   * censusVBase — the MID-BODY needle (patch::insert_call_before_invoke):
+///     an `aload_0; invokestatic` probe before EVERY VecDeltaCodec.setBase
+///     invokevirtual inside sendChanges (javap 26.3: two sites, bc 503 and
+///     bc 983 — the sync-branch and the encode-path base stamps). The
+///     probe is stack-neutral and side-effect-only — the vanilla body's
+///     semantics are untouched by construction;
+///   * censusVGate — the createMovePacket PREFIX (the proven
+///     insert_static_call_at_start path).
+/// A refusal anywhere logs and keeps the pre-needle bytes (the L26 rule:
+/// a miss disarms the census wholesale, vanilla kept). The arm state
+/// rides the vlsnScheme handoff (the sitMirrorScheme form): bit0 = the
+/// base needle landed, bit1 = the gate needle landed, 0 = refused.
+fn compose_vlsn_needles(b: Vec<u8>) -> Vec<u8> {
+    if std::env::var("CE_VLSN").as_deref() != Ok("1") {
+        return b; // the exact pre-b139 shape — the needles never weave
+    }
+    let mut out = b;
+    let mut scheme = 0i32;
+    // needle 1: the censusVGate prefix on createMovePacket
+    match patch::insert_static_call_at_start(
+        out.clone(),
+        "createMovePacket",
+        "(Lnet/minecraft/world/entity/PositionPath;BBZZ)Lnet/minecraft/network/protocol/game/MovementPacket;",
+        HOOKS_CLASS,
+        "censusVGate",
+        "(Lnet/minecraft/server/level/ServerEntity;)V",
+        &[(0, b'L')],
+    ) {
+        Ok(x) => {
+            out = x;
+            scheme |= 2;
+            cplug_sdk::log::info(
+                "[c-entities] VLSN censusVGate prefix woven (createMovePacket)",
+            );
+        }
+        Err(e) => {
+            cplug_sdk::log::info(&format!(
+                "[c-entities] VLSN censusVGate refused ({e}) — the gate witness stays off"
+            ));
+        }
+    }
+    // needle 2: the censusVBase mid-body needle (the setBase base-stamp)
+    match patch::insert_call_before_invoke(
+        out.clone(),
+        "sendChanges",
+        "()V",
+        "net/minecraft/network/protocol/game/VecDeltaCodec",
+        "setBase",
+        "(Lnet/minecraft/world/phys/Vec3;)V",
+        HOOKS_CLASS,
+        "censusVBase",
+        "(Lnet/minecraft/server/level/ServerEntity;)V",
+    ) {
+        Ok((x, sites)) => {
+            out = x;
+            if sites > 0 {
+                scheme |= 1;
+            }
+            cplug_sdk::log::info(&format!(
+                "[c-entities] VLSN censusVBase woven at {sites} setBase site(s)"
+            ));
+        }
+        Err(e) => {
+            cplug_sdk::log::info(&format!(
+                "[c-entities] VLSN censusVBase refused ({e}) — the base ledger stays off"
+            ));
+        }
+    }
+    // the kernel handoff (the sitMirrorScheme form — outside any
+    // ClassFileLoadHook callback: this runs in the precompute/verifier path)
+    let raised = set_java_int("vlsnScheme", scheme);
+    cplug_sdk::log::info(&format!(
+        "[c-entities] b139 vlsnScheme={scheme} raised={raised}"
+    ));
+    out
 }
 
 fn ticklist_spec() -> cplug_sdk::asm::ReplaceBody<'static> {

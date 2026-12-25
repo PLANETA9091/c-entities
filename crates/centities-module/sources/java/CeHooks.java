@@ -2984,6 +2984,36 @@ public final class CeHooks {
                 // counter probe)
                 + " cadkw2=" + cadkMvFilled + "/" + cadkMvFilledTracked + "/"
                 + cadkTcFork
+                // b139: THE VANILLA-BODY SERVING CENSUS token —
+                // vTrk/vFrozen/vGhost/vBad/arm-state (ok = both needles
+                // woven + live; p1/p2 = a partial needle arm; refused = the
+                // splicer refused on the real bytes; arm = the flag on, the
+                // handoff not seen; off = CE_VLSN unset). cadkvg= the
+                // mover-cohort vanilla inter-send gap hist (the vanilla
+                // body's own cadence for MOVERS); cadkvf= the frozen-age
+                // hist (the W6 analog on the family-off shapes). Passive:
+                // the counters never move without CE_VLSN=1 (the b85
+                // passive-token contract) — and the needles never weave
+                // without it (the exact pre-b139 bytes).
+                + " cadkv=" + (VLSN_ON
+                        ? (cadkVMvTracked + "/" + cadkVFrozen + "/"
+                           + cadkVGhost + "/" + vBad + "/"
+                           + (VLSN_SCHEME == 3 ? "ok"
+                              : VLSN_SCHEME == 2 ? "p2"
+                              : VLSN_SCHEME == 1 ? "p1"
+                              : VLSN_SCHEME == 0 ? "refused"
+                              : "arm"))
+                        : "off")
+                + " cadkvg=" + (VLSN_ON
+                        ? cadkVg1 + "/" + cadkVg2 + "/" + cadkVg3 + "/"
+                          + cadkVg4 + "/" + cadkVg5_8 + "/" + cadkVg9_16
+                          + "/" + cadkVg17p
+                        : "off")
+                + " cadkvf=" + (VLSN_ON
+                        ? cadkVfz7_10 + "/" + cadkVfz11_16 + "/"
+                          + cadkVfz17_32 + "/" + cadkVfz33_64 + "/"
+                          + cadkVfz65p
+                        : "off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -11425,7 +11455,7 @@ public final class CeHooks {
         int fn = fastN; // B22: the fast-row lane drains with the batch
         itemFlushes++;
         CUR_TICK++;
-        if (CADK_ON) cadkFlushTick(level); // b137: the census tick (the gameTime latch)
+        if (CADK_ON || VLSN_ON) cadkFlushTick(level); // b137/b139: the census tick (the gameTime latch)
         // L92: the quiet-bitset epoch — cleared at every flush entry, so a
         // slot without THIS tick's applier stamp is conservatively full-path
         // in the tracker pass. Per-level order (flush -> tracker) keeps the
@@ -25223,11 +25253,172 @@ public final class CeHooks {
     public static volatile long cadkMvFilled = 0, cadkMvFilledTracked = 0,
             cadkTcFork = 0;
 
+    // ==================================================================
+    // b139 — THE VANILLA-BODY SERVING CENSUS (CE_VLSN, queue-175 (1)).
+    // THE W6 BLINDNESS: the CADK_LSN ledger is stamped by the transcriber
+    // (the module's own serve path) — on the family-off shapes
+    // (-Dcentities.trackerLoop=false, the b138 differential) the tracker
+    // pass rides the EXACT vanilla body (moonrise$tick + sendChanges
+    // through the ring) and the per-entity serving cadence of that body is
+    // UNOBSERVABLE. THE BRICK: the LSN stamp AT the vanilla body's own
+    // base-stamp — two needles woven into the real ServerEntity bytes
+    // (javap 26.3 ground truth, scripts-verified on the mapped jar):
+    //   * censusVBase — a stack-neutral `aload_0; invokestatic` probe
+    //     spliced IMMEDIATELY BEFORE each VecDeltaCodec.setBase
+    //     invokevirtual inside sendChanges (the javap send lane: the move
+    //     send + the stamps — hasPosition -> codec.setBase; TWO sites,
+    //     bc 503 and bc 983). The base advance = the client-visible
+    //     position send: the LSN stamp keyed exactly on the vanilla body's
+    //     own serving;
+    //   * censusVGate — the createMovePacket PREFIX (the gate conjunction
+    //     passed; the build begins). Companion: VBUILD fresh while VBASE
+    //     stale = the gate fires but the base never advances for the mover
+    //     (the client-invisible serving class at the vanilla body).
+    // THE LEDGER (per slot, the ARENA keyspace entId & AMASK; the cohort
+    // theorem — one row per entity per tick, the per-slot writes disjoint
+    // on every execution thread: the tick thread, the TPAR ring workers,
+    // the RV fork workers, the bounce tail):
+    //   CADK_VBASE[slot] = the census tick of the entity's last VANILLA-BODY
+    //     position send (the base advance);
+    //   CADK_VGATE[slot] = the census tick of the entity's last move-gate
+    //     pass (the build attempt);
+    //   CADK_VGAP[slot]  = the entity's last vanilla inter-send gap (the
+    //     per-slot cell; the hist buckets ride the applier thread — the
+    //     single-writer discipline, no shared-counter races).
+    // THE WITNESS (at the applier's MOVED rows — the W6 analog for the
+    // family-off shapes): the tracked mover whose vanilla-body position
+    // send is > 6 ticks stale while the applier keeps moving it = the
+    // serving/build stop PROVEN AT THE VANILLA MOTION SOURCE. The tracked
+    // read rides the census's OWN handles (independent of the tracker-loop
+    // handles — the family-off shapes never resolve those). Reads may lag
+    // the writes by ~a tick (no explicit happens-before across the pass
+    // threads — the b137 ledger license); the staleness noise (<=1 tick)
+    // is immaterial against the >6-tick threshold.
+    // COST: one predictable branch + one Unsafe read + two plain long
+    // stores per real position send (~15.6k/tick at the goal scale per the
+    // b119 envelope; the fast-exit rows never reach the stamps). CE_VLSN
+    // unset/0 = the exact pre-b139 bytes (the needles never weave — the
+    // precompute checks the flag BEFORE any patch; the parity flights
+    // never set it — bit-identical). The needle arm state rides the
+    // vlsnScheme kernel handoff (the sitMirrorScheme form): bit0 = the
+    // base needle landed, bit1 = the gate needle landed.
+    // ==================================================================
+    public static final boolean VLSN_ON =
+            "1".equals(System.getenv("CE_VLSN"));
+    private static long[] CADK_VBASE, CADK_VGATE, CADK_VGAP;
+    private static volatile RefField VH_V_SE_ENT, VH_V_TE_SE, VH_V_SE_TRK;
+    private static volatile long O_V_SE_ENT = -1, O_V_TE_SE = -1,
+            O_V_ENT_TRACKED = -1, O_V_SE_TRK = -1;
+    private static volatile boolean VLSN_VH_FAILED = false;
+    public static volatile int VLSN_SCHEME = -1;
+    public static volatile long vBad = 0;
+    // the witness counters (ALL single-writer: the applier thread only)
+    public static volatile long cadkVMvTracked = 0, cadkVFrozen = 0,
+            cadkVGhost = 0;
+    public static volatile long cadkVg1 = 0, cadkVg2 = 0, cadkVg3 = 0,
+            cadkVg4 = 0, cadkVg5_8 = 0, cadkVg9_16 = 0, cadkVg17p = 0;
+    public static volatile long cadkVfz7_10 = 0, cadkVfz11_16 = 0,
+            cadkVfz17_32 = 0, cadkVfz33_64 = 0, cadkVfz65p = 0;
+
+    /** b139: the kernel handoff — the needle arm state from the precompute
+     *  (the sitMirrorScheme form; OUTSIDE any ClassFileLoadHook callback). */
+    public static void vlsnScheme(int v) {
+        VLSN_SCHEME = v;
+    }
+
+    /** b139: the census's own handle init (independent of the tracker-loop
+     *  handles — the family-off shapes never resolve those). ATOMIC
+     *  publish (the L12 lesson): the offsets go live only after all three
+     *  resolve. A refusal keeps -1 — the witness stays silent, the hooks
+     *  keep stamping (the ledger needs only O_V_SE_ENT). */
+    private static synchronized boolean initVlsnVh() {
+        if (VLSN_VH_FAILED) return false;
+        if (VH_V_SE_ENT != null) return true;
+        try {
+            Class<?> se = Class.forName("net.minecraft.server.level.ServerEntity");
+            Class<?> te = Class.forName("net.minecraft.server.level.ChunkMap$TrackedEntity");
+            RefField en = new RefField(se, "entity");
+            RefField ts = new RefField(te, "serverEntity");
+            RefField tp = new RefField(se, "trackedPlayers");
+            long oet = offOf(Entity.class, "trackedEntity");
+            VH_V_SE_ENT = en;
+            VH_V_TE_SE = ts;
+            VH_V_SE_TRK = tp;
+            O_V_SE_ENT = en.off;
+            O_V_TE_SE = ts.off;
+            O_V_SE_TRK = tp.off;
+            O_V_ENT_TRACKED = oet;
+            return true;
+        } catch (Throwable t) {
+            VLSN_VH_FAILED = true;
+            lastError = System.nanoTime();
+            lastErrorText = "vlsnvh: " + t;
+            return false;
+        }
+    }
+
+    /** b139: the lazy per-slot ledger alloc (the AMASK lazy-alloc lesson;
+     *  the synchronized alloc must happen once). */
+    private static boolean initVlsnCensus() {
+        if (CADK_VBASE != null) return true;
+        synchronized (CeHooks.class) {
+            if (CADK_VBASE != null) return true;
+            if (!initVlsnVh()) return false;
+            CADK_VBASE = new long[ARENA.length];
+            CADK_VGATE = new long[ARENA.length];
+            CADK_VGAP = new long[ARENA.length];
+        }
+        return true;
+    }
+
+    /** b139: the vanilla body's BASE-STAMP probe — woven inside
+     *  ServerEntity.sendChanges immediately before the VecDeltaCodec.setBase
+     *  invokevirtual (TWO sites, javap 26.3 bc 503/983). Pure side effect:
+     *  the per-slot ledger write + the per-slot gap cell. The vanilla
+     *  body's execution threads are per-entity disjoint (the cohort
+     *  theorem), so the per-slot writes never race. The diagnostic swallow
+     *  keeps the vanilla body exact — this hook MUST never throw out. */
+    public static void censusVBase(net.minecraft.server.level.ServerEntity se) {
+        if (!VLSN_ON) return;
+        if (CADK_VBASE == null && !initVlsnCensus()) return;
+        try {
+            Entity e = (Entity) U.getObject(se, O_V_SE_ENT);
+            if (e == null) return;
+            int slot = e.getId() & AMASK;
+            if (ARENA[slot] != e) return; // the identity gate
+            long t = cadkTick;
+            long prev = CADK_VBASE[slot];
+            CADK_VBASE[slot] = t;
+            if (prev != 0 && t > prev) CADK_VGAP[slot] = t - prev;
+        } catch (Throwable vbFail) {
+            vBad++; // racy undercount acceptable — the swallow is the alarm
+        }
+    }
+
+    /** b139: the vanilla body's MOVE-GATE probe — the createMovePacket
+     *  prefix (the gate conjunction passed; the build begins). Companion
+     *  witness: VBUILD fresh while VBASE stale = the gate fires but the
+     *  base never advances for the mover (the client-invisible serving
+     *  class at the vanilla body). Same swallow discipline. */
+    public static void censusVGate(net.minecraft.server.level.ServerEntity se) {
+        if (!VLSN_ON) return;
+        if (CADK_VGATE == null && !initVlsnCensus()) return;
+        try {
+            Entity e = (Entity) U.getObject(se, O_V_SE_ENT);
+            if (e == null) return;
+            int slot = e.getId() & AMASK;
+            if (ARENA[slot] != e) return; // the identity gate
+            CADK_VGATE[slot] = cadkTick;
+        } catch (Throwable vgFail) {
+            vBad++; // racy undercount acceptable — the swallow is the alarm
+        }
+    }
+
     /** b137: the flush-side census tick (the gameTime latch — once per
      *  real server tick regardless of the flush-call multiplicity) + the
      *  lazy per-slot ledger alloc (the AMASK lazy-alloc lesson). */
     private static void cadkFlushTick(Level level) {
-        if (!CADK_ON) return;
+        if (!CADK_ON && !VLSN_ON) return;
         long gt = level.getLevelData().getGameTime();
         if (gt != CADK_LAST_GT) {
             CADK_LAST_GT = gt;
@@ -25236,6 +25427,9 @@ public final class CeHooks {
         if (CADK_LMV == null) {
             CADK_LMV = new long[ARENA.length];
             CADK_LSN = new long[ARENA.length];
+        }
+        if (VLSN_ON && CADK_VBASE == null) {
+            initVlsnCensus();
         }
     }
 
@@ -25320,6 +25514,60 @@ public final class CeHooks {
             } catch (Throwable w6fail) {
                 // the witness is diagnostic-only — the swallow keeps the
                 // applier's writeback exact (the census never mutates)
+            }
+        }
+        // b139: THE VANILLA-BODY SERVING WITNESS (the W6 analog for the
+        // family-off shapes). Reads the vanilla body's own base-advance
+        // ledger (censusVBase) + the move-gate ledger (censusVGate) at the
+        // SAME MOVED rows the module-side W6 reads. The tracked read rides
+        // the census's OWN handles — independent of the tracker-loop
+        // handles (O_ENT_TRACKED/O_TE_SE/O_SE_TRACKED_PLAYERS may be -1 on
+        // the family-off shapes).
+        if (VLSN_ON && CADK_VBASE != null && O_V_ENT_TRACKED >= 0
+                && O_V_TE_SE >= 0 && O_V_SE_TRK >= 0) {
+            try {
+                Object teV = U.getObject(e, O_V_ENT_TRACKED);
+                if (teV != null) {
+                    Object seV = U.getObject(teV, O_V_TE_SE);
+                    if (seV instanceof net.minecraft.server.level.ServerEntity) {
+                        Object trkV = U.getObject(seV, O_V_SE_TRK);
+                        if (trkV instanceof java.util.Set<?> tsV && !tsV.isEmpty()) {
+                            cadkVMvTracked++;
+                            long vb = CADK_VBASE[idSlot];
+                            long vg = CADK_VGATE[idSlot];
+                            if (vb != 0) {
+                                long vAge = t - vb;
+                                if (vAge > 6) {
+                                    cadkVFrozen++; // the W6 analog: the serving stop at the vanilla source
+                                    if (vAge <= 10) cadkVfz7_10++;
+                                    else if (vAge <= 16) cadkVfz11_16++;
+                                    else if (vAge <= 32) cadkVfz17_32++;
+                                    else if (vAge <= 64) cadkVfz33_64++;
+                                    else cadkVfz65p++;
+                                }
+                            }
+                            if (vg != 0 && (t - vg) <= 2 && vb != 0
+                                    && (t - vb) > 6) {
+                                // the gate fires but the base never advances
+                                // for this mover — the client-invisible class
+                                cadkVGhost++;
+                            }
+                            long vgp = CADK_VGAP[idSlot];
+                            if (vgp > 0) {
+                                if (vgp <= 1) cadkVg1++;
+                                else if (vgp == 2) cadkVg2++;
+                                else if (vgp == 3) cadkVg3++;
+                                else if (vgp == 4) cadkVg4++;
+                                else if (vgp <= 8) cadkVg5_8++;
+                                else if (vgp <= 16) cadkVg9_16++;
+                                else cadkVg17p++;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable vFail) {
+                // the witness is diagnostic-only — the swallow keeps the
+                // applier's writeback exact
             }
         }
     }

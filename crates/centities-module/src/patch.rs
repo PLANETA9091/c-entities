@@ -18,8 +18,8 @@
 fn u16at(b: &[u8], i: usize) -> u16 {
     u16::from_be_bytes([b[i], b[i + 1]])
 }
-fn u32at(b: &[u8], i: usize) -> u32 {
-    u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+fn u32at(b: &[u8], i: usize) -> usize {
+    u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize
 }
 fn w16(b: &mut Vec<u8>, i: usize, v: u16) {
     b[i..i + 2].copy_from_slice(&v.to_be_bytes());
@@ -39,45 +39,48 @@ struct CpInfo {
     end: usize, // offset just past the constant pool
 }
 
+/// Fixed instruction length for the standard opcode set (JVMS §6.5).
+/// Unknown/reserved opcodes return None (the caller refuses).
+fn fixed_len(op: u8) -> Option<usize> {
+    Some(match op {
+        0x00..=0x0f => 1, // consts, aconst_null
+        0x10 => 2,        // bipush
+        0x11 => 3,        // sipush
+        0x12 => 2,        // ldc
+        0x13 | 0x14 => 3, // ldc_w, ldc2_w
+        0x15..=0x19 => 2, // xload n
+        0x1a..=0x35 => 1, // xload_n, array loads
+        0x36..=0x3a => 2, // xstore n
+        0x3b..=0x56 => 1, // xstore_n, array stores
+        0x57..=0x5f => 1, // stack ops
+        0x60..=0x83 => 1, // arithmetic, bitwise
+        0x84 => 3,        // iinc
+        0x85..=0x93 => 1, // conversions
+        0x94..=0x98 => 1, // lcmp, fcmpl..dcmpg
+        0x99..=0xa8 => 3, // if*, goto, jsr
+        0xa9 => 2,        // ret
+        0xac..=0xb1 => 1, // returns
+        0xb2..=0xb8 => 3, // field/method accesses
+        0xb9 | 0xba => 5, // invokeinterface, invokedynamic
+        0xbb => 3,        // new
+        0xbc => 2,        // newarray
+        0xbd => 3,        // anewarray
+        0xbe | 0xbf => 1, // arraylength, athrow
+        0xc0 | 0xc1 => 3, // checkcast, instanceof
+        0xc2 | 0xc3 => 1, // monitor enter/exit
+        0xc5 => 4,        // multianewarray
+        0xc6 | 0xc7 => 3, // ifnull, ifnonnull
+        0xc8 | 0xc9 => 5, // goto_w, jsr_w
+        _ => return None, // unknown/reserved — refuse
+    })
+}
+
 /// Walk the method's bytecode instruction by instruction and report whether
 /// it contains tableswitch (0xaa), lookupswitch (0xab) or wide (0xc4).
 ///
 /// Variable-length instructions make a naive byte scan meaningless: any
 /// operand byte can equal 0xaa. Fixed lengths follow the JVM spec (JVMS §6.5).
 fn code_has_switch_or_wide(code: &[u8]) -> bool {
-    fn fixed_len(op: u8) -> Option<usize> {
-        Some(match op {
-            0x00..=0x0f => 1, // consts, aconst_null
-            0x10 => 2,        // bipush
-            0x11 => 3,        // sipush
-            0x12 => 2,        // ldc
-            0x13 | 0x14 => 3, // ldc_w, ldc2_w
-            0x15..=0x19 => 2, // xload n
-            0x1a..=0x35 => 1, // xload_n, array loads
-            0x36..=0x3a => 2, // xstore n
-            0x3b..=0x56 => 1, // xstore_n, array stores
-            0x57..=0x5f => 1, // stack ops
-            0x60..=0x83 => 1, // arithmetic, bitwise
-            0x84 => 3,        // iinc
-            0x85..=0x93 => 1, // conversions
-            0x94..=0x98 => 1, // lcmp, fcmpl..dcmpg
-            0x99..=0xa8 => 3, // if*, goto, jsr
-            0xa9 => 2,        // ret
-            0xac..=0xb1 => 1, // returns
-            0xb2..=0xb8 => 3, // field/method accesses
-            0xb9 | 0xba => 5, // invokeinterface, invokedynamic
-            0xbb => 3,        // new
-            0xbc => 2,        // newarray
-            0xbd => 3,        // anewarray
-            0xbe | 0xbf => 1, // arraylength, athrow
-            0xc0 | 0xc1 => 3, // checkcast, instanceof
-            0xc2 | 0xc3 => 1, // monitor enter/exit
-            0xc5 => 4,        // multianewarray
-            0xc6 | 0xc7 => 3, // ifnull, ifnonnull
-            0xc8 | 0xc9 => 5, // goto_w, jsr_w
-            _ => return None, // unknown/reserved — refuse
-        })
-    }
     let mut pc = 0usize;
     while pc < code.len() {
         let op = code[pc];
@@ -339,6 +342,476 @@ pub fn insert_static_call_at_start(
     )
 }
 
+/// Resolve the (class, name, descriptor) a constant-pool methodref index
+/// points at (CONSTANT_Methodref 10 / CONSTANT_InterfaceMethodref 11).
+fn cp_mref(bytes: &[u8], cp: &CpInfo, idx: u16) -> Option<(String, String, String)> {
+    // locate the entry: sequential walk tracking the index
+    let mut i = 10usize;
+    let mut cur = 1u16;
+    let (mut tag, mut pos) = (0u8, 0usize);
+    while cur < cp.count {
+        tag = bytes[i];
+        i += 1;
+        let entry = i;
+        match tag {
+            1 => {
+                let len = u16at(bytes, i) as usize;
+                i += 2 + len;
+            }
+            7 | 8 | 16 | 19 | 20 => i += 2,
+            15 => i += 3,
+            5 | 6 => {
+                i += 8;
+                cur += 1;
+            }
+            3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => i += 4,
+            _ => return None,
+        }
+        if cur == idx {
+            pos = entry;
+            break;
+        }
+        cur += 1;
+    }
+    if cur != idx || (tag != 10 && tag != 11) {
+        return None;
+    }
+    let class_idx = u16at(bytes, pos);
+    let nat_idx = u16at(bytes, pos + 2);
+    let class_name = cp_class_name(bytes, cp, class_idx)?;
+    // NameAndType: [name_idx u2][desc_idx u2]
+    let nat_pos = pos_of_nat(bytes, cp, nat_idx);
+    if nat_pos == 0 {
+        return None;
+    }
+    let name = utf8_by_index(bytes, cp, u16at(bytes, nat_pos))?;
+    let desc = utf8_by_index(bytes, cp, u16at(bytes, nat_pos + 2))?;
+    Some((class_name, name, desc))
+}
+
+/// Resolve a CONSTANT_Class (tag 7) index to its internal class name.
+fn cp_class_name(bytes: &[u8], cp: &CpInfo, idx: u16) -> Option<String> {
+    let mut i = 10usize;
+    let mut cur = 1u16;
+    while cur < cp.count {
+        let tag = bytes[i];
+        i += 1;
+        let entry = i;
+        match tag {
+            1 => {
+                let len = u16at(bytes, i) as usize;
+                i += 2 + len;
+            }
+            7 | 8 | 16 | 19 | 20 => i += 2,
+            15 => i += 3,
+            5 | 6 => {
+                i += 8;
+                cur += 1;
+            }
+            3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => i += 4,
+            _ => return None,
+        }
+        if cur == idx {
+            if tag == 7 {
+                let name_idx = u16at(bytes, entry);
+                return utf8_by_index(bytes, cp, name_idx);
+            }
+            return None;
+        }
+        cur += 1;
+    }
+    None
+}
+
+/// Absolute offset of a NameAndType entry's first u2 (the name index).
+fn pos_of_nat(bytes: &[u8], cp: &CpInfo, idx: u16) -> usize {
+    let mut i = 10usize;
+    let mut cur = 1u16;
+    while cur < cp.count {
+        let tag = bytes[i];
+        i += 1;
+        let entry = i;
+        match tag {
+            1 => {
+                let len = u16at(bytes, i) as usize;
+                i += 2 + len;
+            }
+            7 | 8 | 16 | 19 | 20 => i += 2,
+            15 => i += 3,
+            5 | 6 => {
+                i += 8;
+                cur += 1;
+            }
+            3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => i += 4,
+            _ => return 0,
+        }
+        if cur == idx {
+            if tag == 12 {
+                return entry;
+            }
+            return 0;
+        }
+        cur += 1;
+    }
+    0
+}
+
+/// b139 VLSN: the MID-BODY needle — insert `aload_0; invokestatic hook`
+/// (4 bytes, stack-neutral) immediately BEFORE every invocation of
+/// (needle_owner, needle_name, needle_desc) inside method(name, desc)'s
+/// code. This is the base-stamp probe form: the hook observes the vanilla
+/// body at the exact program point (e.g. ServerEntity.sendChanges right
+/// before the VecDeltaCodec.setBase invokevirtual — javap 26.3 bc 503/983).
+///
+/// Every splice re-finds the code region and re-walks the (mutated) body,
+/// so all offsets stay in current coordinates. Per splice:
+///   * code_length / Code attribute_length += 4;
+///   * every 2-byte/4-byte branch whose (absolute) target lands AFTER the
+///     splice shifts by 4 (targets AT the splice now enter the probe pair —
+///     stack-neutral, benign);
+///   * the exception table shifts (start/handler >= site, end > site —
+///     end is exclusive);
+///   * LineNumberTable / LocalVariableTable start_pcs >= site shift (the
+///     LVT `length` is a span — the splice_prefix lesson);
+///   * the StackMapTable: the FIRST frame at/after the splice carries the
+///     +4 in its own offset encoding (tag-encoded frames re-encode in place
+///     when the value stays within the tag range; explicit u2 offset_delta
+///     frames rewrite the u2; an overflow REFUSES the whole needle —
+///     fail-safe, the class stays vanilla);
+///   * max_stack stays (the pair pushes and consumes one ref).
+///
+/// Refuses switches/wide (the prefix discipline), unknown opcodes, and any
+/// structural surprise. Returns (patched bytes, site count).
+#[allow(clippy::needless_range_loop)]
+pub fn insert_call_before_invoke(
+    bytes: Vec<u8>,
+    method_name: &str,
+    method_desc: &str,
+    needle_owner: &str,
+    needle_name: &str,
+    needle_desc: &str,
+    hook_class: &str,
+    hook_name: &str,
+    hook_desc: &str,
+) -> Result<(Vec<u8>, usize), String> {
+    if !hook_desc.ends_with(")V") {
+        return Err("hook must return void (the stack-neutral probe contract)".into());
+    }
+    let cp = parse_cp(&bytes)?;
+    // probe: the needle must EXIST in the (unpatched) method
+    let region = find_code(&bytes, &cp, method_name, method_desc)?;
+    {
+        let code = &bytes[region.code_start..region.code_end];
+        if code_has_switch_or_wide(code) {
+            return Err("switch/wide opcode in method body refused".into());
+        }
+    }
+    let (hook_mref, additions) =
+        build_methodref(&cp, hook_class, hook_name, hook_desc);
+
+    // collect the sites ONCE in original coordinates; process them
+    // DESCENDING — every splice then happens ABOVE the remaining sites, so
+    // the remaining sites' positions never shift (the per-iteration re-walk
+    // below stays in current coordinates for the branch/frame patching).
+    let mut site_pcs: Vec<usize> = Vec::new();
+    {
+        let region = find_code(&bytes, &cp, method_name, method_desc)?;
+        let code = &bytes[region.code_start..region.code_end];
+        let mut pc = 0usize;
+        while pc < code.len() {
+            let op = code[pc];
+            let len = match fixed_len(op) {
+                Some(l) => l,
+                None => return Err(format!("unknown opcode {op:#x}")),
+            };
+            if matches!(op, 0xb6 | 0xb7 | 0xb9) && pc + 3 <= code.len() {
+                let idx = u16at(code, pc + 1);
+                if let Some((c, n, d)) = cp_mref(&bytes, &cp, idx) {
+                    if c == needle_owner && n == needle_name && d == needle_desc {
+                        site_pcs.push(pc);
+                    }
+                }
+            }
+            pc += len;
+        }
+    }
+    if site_pcs.is_empty() {
+        return Err(format!(
+            "needle {needle_owner}.{needle_name} not found in {method_name}"
+        ));
+    }
+    site_pcs.sort_unstable();
+    site_pcs.dedup();
+
+    let mut out = bytes;
+    let mut done = 0usize;
+    for &site in site_pcs.iter().rev() {
+        let cp2 = parse_cp(&out)?;
+        let region = find_code(&out, &cp2, method_name, method_desc)?;
+        let cstart = region.code_start;
+        let code = out[cstart..region.code_end].to_vec();
+        if code_has_switch_or_wide(&code) {
+            return Err("switch/wide opcode in method body refused".into());
+        }
+        // defensive: the site's position must still hold the needle invoke
+        // (descending processing guarantees it — a stale position would mean
+        // a desync and must abort loudly)
+        {
+            let op = code
+                .get(site)
+                .ok_or_else(|| "needle site out of code".to_string())?;
+            if !matches!(op, 0xb6 | 0xb7 | 0xb9) {
+                return Err(format!("needle site {site} no longer holds the invoke"));
+            }
+            let idx = u16at(&code, site + 1);
+            match cp_mref(&out, &cp2, idx) {
+                Some((c, n, d))
+                    if c == needle_owner && n == needle_name && d == needle_desc => {}
+                _ => return Err(format!("needle site {site} mref drifted")),
+            }
+        }
+        // walk: branches [(opnd_pos, target, wide)] in CURRENT coordinates
+        let mut branches: Vec<(usize, i64, bool)> = Vec::new();
+        let mut pc = 0usize;
+        while pc < code.len() {
+            let op = code[pc];
+            let len = fixed_len(op).ok_or_else(|| format!("unknown opcode {op:#x}"))?;
+            match op {
+                0x99..=0xa8 | 0xc6 | 0xc7 => {
+                    let off = i16::from_be_bytes([code[pc + 1], code[pc + 2]]) as i64;
+                    branches.push((pc + 1, pc as i64 + off, false));
+                }
+                0xc8 | 0xc9 => {
+                    let off = i32::from_be_bytes([
+                        code[pc + 1],
+                        code[pc + 2],
+                        code[pc + 3],
+                        code[pc + 4],
+                    ]) as i64;
+                    branches.push((pc + 1, pc as i64 + off, true));
+                }
+                _ => {}
+            }
+            pc += len;
+        }
+        let site_abs = cstart + site;
+        // ---- splice: aload_0 (0x2a) + invokestatic (0xb8 + mref u2) ----
+        let mut prefix: Vec<u8> = Vec::with_capacity(4);
+        prefix.push(0x2a);
+        prefix.push(0xb8);
+        prefix.extend_from_slice(&hook_mref.to_be_bytes());
+        out.splice(site_abs..site_abs, prefix.iter().copied());
+        // ---- code_length + Code attribute_length ----
+        let old_clen = u32at(&out, region.code_len_pos);
+        w32(&mut out, region.code_len_pos, (old_clen + 4) as u32);
+        let alen = u32at(&out, region.attr_len_pos) + 4;
+        w32(
+            &mut out,
+            region.attr_len_pos,
+            alen as u32,
+        );
+        // ---- branches: the operand moves by (target shift - pc shift) ----
+        // a branch whose OWN pc shifted with the splice (it sits after the
+        // site) needs its operand patched ONLY if its target moved by a
+        // DIFFERENT amount — the classic relative-branch rule
+        // (new_operand = old_operand + dt - dp).
+        for (opnd_rel, target, wide) in &branches {
+            let bpc = opnd_rel - 1; // the branch instruction's own pc
+            let dp: i64 = if bpc > site { 4 } else { 0 };
+            let dt: i64 = if *target > site as i64 { 4 } else { 0 };
+            if dt == dp {
+                continue;
+            }
+            let abs = cstart + opnd_rel + dp as usize;
+            if *wide {
+                let v = (u32at(&out, abs) as i64 + (dt - dp)) as u32;
+                w32(&mut out, abs, v);
+            } else {
+                let v = (i16::from_be_bytes([out[abs], out[abs + 1]]) as i64 + (dt - dp))
+                    as u16;
+                w16(&mut out, abs, v);
+            }
+        }
+        // ---- exception table (shifted +4 by the splice itself) ----
+        // start_pc >= site, handler_pc >= site, end_pc > site (end is
+        // EXCLUSIVE: a range ending exactly at the splice never covered the
+        // invoke and must not swallow the probe pair)
+        let exc_start = region.exc_start + 4;
+        let exc_count = u16at(&out, exc_start) as usize;
+        for k in 0..exc_count {
+            let p = exc_start + 2 + k * 8;
+            let s = u16at(&out, p);
+            if s as usize >= site {
+                w16(&mut out, p, s + 4);
+            }
+            let e = u16at(&out, p + 2);
+            if e as usize > site {
+                w16(&mut out, p + 2, e + 4);
+            }
+            let h = u16at(&out, p + 4);
+            if h as usize >= site {
+                w16(&mut out, p + 4, h + 4);
+            }
+        }
+        // ---- nested attributes ----
+        let attr_pos = exc_start + 2 + exc_count * 8;
+        let attr_count = u16at(&out, attr_pos) as usize;
+        let mut p = attr_pos + 2;
+        for _ in 0..attr_count {
+            let a_start = p;
+            let name_idx = u16at(&out, a_start);
+            let a_len = u32at(&out, a_start + 2);
+            let data = a_start + 6;
+            match utf8_by_index(&out, &cp2, name_idx).as_deref() {
+                Some("LineNumberTable") => {
+                    let n = u16at(&out, data) as usize;
+                    for k in 0..n {
+                        let q = data + 2 + k * 4;
+                        if u16at(&out, q) as usize >= site {
+                            let v = u16at(&out, q) + 4;
+                            w16(&mut out, q, v);
+                        }
+                    }
+                }
+                Some("LocalVariableTable") | Some("LocalVariableTypeTable") => {
+                    let n = u16at(&out, data) as usize;
+                    for k in 0..n {
+                        let q = data + 2 + k * 10;
+                        if u16at(&out, q) as usize >= site {
+                            let v = u16at(&out, q) + 4;
+                            w16(&mut out, q, v);
+                        }
+                    }
+                }
+                Some("StackMapTable") => {
+                    bump_first_frame_at_or_after(&mut out, data, site)?;
+                }
+                _ => {}
+            }
+            p = data + a_len;
+        }
+        done += 1;
+    }
+
+    // ---- constant pool: append the hook methodref ----
+    let cp_final = parse_cp(&out)?;
+    w16(&mut out, 8, cp_final.count + additions_count(&additions));
+    out.splice(cp_final.end..cp_final.end, additions.iter().copied());
+    Ok((out, done))
+}
+
+/// StackMapTable: find the FIRST frame whose absolute offset is >= `site`
+/// and add `4` to its stored offset (tag-encoded re-encode in place within
+/// the tag range; explicit u2 offset_delta rewrites the u2). An overflow of
+/// a tag-encoded frame REFUSES (Err) — the needle disarms, vanilla kept.
+fn bump_first_frame_at_or_after(bytes: &mut Vec<u8>, data: usize, site: usize) -> Result<(), String> {
+    let n = u16at(bytes, data) as usize;
+    let mut q = data + 2;
+    let mut prev: i64 = -1;
+    for k in 0..n {
+        let frame_pos = q;
+        let frame_type = bytes[q];
+        q += 1;
+        // the frame's absolute offset (JVMS: first frame encodes the
+        // absolute offset; later frames the delta-1 from the previous)
+        let explicit_off_pos: Option<usize> = match frame_type {
+            0..=63 => None,                        // same: offset = tag
+            64..=127 => None,                      // 1-stack-item: offset = tag-64
+            247..=255 => Some(q),                  // extended: u2 offset_delta
+            t => return Err(format!("bad frame type {t}")),
+        };
+        let abs = match explicit_off_pos {
+            Some(p) => {
+                let v = u16at(bytes, p) as i64;
+                if prev < 0 {
+                    v
+                } else {
+                    prev + v + 1
+                }
+            }
+            None => {
+                let d = if frame_type <= 63 {
+                    frame_type as i64
+                } else {
+                    frame_type as i64 - 64
+                };
+                if prev < 0 {
+                    d
+                } else {
+                    prev + d + 1
+                }
+            }
+        };
+        if abs >= site as i64 {
+            // bump THIS frame's own offset encoding by +4
+            match explicit_off_pos {
+                Some(p) => {
+                    let v = u16at(bytes, p) + 4;
+                    w16(bytes, p, v);
+                }
+                None => {
+                    let new_v = if frame_type <= 63 {
+                        frame_type as i64 + 4
+                    } else {
+                        frame_type as i64 - 64 + 4
+                    };
+                    if new_v > 63 {
+                        return Err(format!(
+                            "StackMapTable re-encoding refused (frame {k}, type {frame_type})"
+                        ));
+                    }
+                    bytes[frame_pos] = new_v as u8;
+                }
+            }
+            return Ok(());
+        }
+        prev = abs;
+        // skip the verification payload
+        q += match frame_type {
+            248..=251 => 2, // chop / same_frame_extended: the offset u2 only
+            247 => {
+                // same_locals_1_stack_item_extended: offset u2 + ONE vinfo
+                let mut s = 2;
+                s += vinfo_len(bytes, q + s);
+                s
+            }
+            252..=254 => {
+                let mut s = 2;
+                for _ in 0..(frame_type - 251) {
+                    s += vinfo_len(bytes, q + s);
+                }
+                s
+            }
+            255 => {
+                let mut s = 2;
+                let nl = u16at(bytes, q + 2) as usize;
+                s += 2;
+                for _ in 0..nl {
+                    s += vinfo_len(bytes, q + s);
+                }
+                let ns = u16at(bytes, q + s) as usize;
+                s += 2;
+                for _ in 0..ns {
+                    s += vinfo_len(bytes, q + s);
+                }
+                s
+            }
+            64..=127 => vinfo_len(bytes, q),
+            _ => 0,
+        };
+    }
+    Ok(())
+}
+
+/// Length of one verification_type_info (JVMS §4.7.4).
+fn vinfo_len(b: &[u8], q: usize) -> usize {
+    match b.get(q) {
+        Some(7) | Some(8) => 3,
+        Some(0..=6) => 1,
+        _ => 1, // invalid tag: assume no payload (the splice_prefix license)
+    }
+}
+
 /// Compute the constant-pool additions for a Methodref (class/name/desc)
 /// and return (new_methodref_index, addition_bytes). The caller splices the
 /// bytes at `cp.end` AFTER the code-region edits (the CP precedes the code,
@@ -405,8 +878,8 @@ fn splice_prefix(
     out.splice(region.code_start..region.code_start, prefix.iter().copied());
     // everything after code_start shifted by delta; patch lengths & offsets
     w32(&mut out, region.code_len_pos, (old_code_len + delta) as u32);
-    let alen = u32at(&out, region.attr_len_pos) + delta as u32;
-    w32(&mut out, region.attr_len_pos, alen);
+    let alen = u32at(&out, region.attr_len_pos) + delta;
+    w32(&mut out, region.attr_len_pos, alen as u32);
     w16(
         &mut out,
         region.max_stack_pos,
