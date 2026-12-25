@@ -2979,6 +2979,11 @@ public final class CeHooks {
                 + cadkMvEChp + "/" + cadkFrozenMovers
                 + " cadkwg=" + cadkFz7_10 + "/" + cadkFz11_16 + "/"
                 + cadkFz17_32 + "/" + cadkFz33_64 + "/" + cadkFz65p
+                // b137 v3: the serving-state witnesses — filled/filledTracked/
+                // tcFork (the cache-eats-movers probe + the mirror-owns-the-
+                // counter probe)
+                + " cadkw2=" + cadkMvFilled + "/" + cadkMvFilledTracked + "/"
+                + cadkTcFork
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -25199,6 +25204,25 @@ public final class CeHooks {
     public static volatile long cadkFz7_10 = 0, cadkFz11_16 = 0,
             cadkFz17_32 = 0, cadkFz33_64 = 0, cadkFz65p = 0;
 
+    // b137 v3: the SERVING-STATE witnesses (the cache-eats-movers probe).
+    // The v2 read left a contradiction: the W6 frozen movers are TRACKED
+    // (the sets non-empty) yet their builds stall — a tracked row can
+    // neither ride the cached-path skip (the fill requires the sets
+    // empty) nor decline builds while served (the interval fires on the
+    // advancing tickCount). Two witnesses resolve it:
+    //   W7  — the moved rows whose tracker slot is CACHE-FILLED
+    //         (TT_OK + the identity): the cached-path skip WILL eat this
+    //         row's tracker pass this tick, whatever the live tracked
+    //         state. filledTracked = the filled AND tracked sub-case —
+    //         the fill license ("the sets stay as they were at the fill")
+    //         is broken somewhere if this ever counts;
+    //   W8  — the tickCount FORK on the tracked movers: |real - mirror|
+    //         > 3 — the L70 mirror owns the counter while the real field
+    //         freezes (the interval channel dies on a frozen non-multiple
+    //         counter — the build-stop mechanism without a serving stop).
+    public static volatile long cadkMvFilled = 0, cadkMvFilledTracked = 0,
+            cadkTcFork = 0;
+
     /** b137: the flush-side census tick (the gameTime latch — once per
      *  real server tick regardless of the flush-call multiplicity) + the
      *  lazy per-slot ledger alloc (the AMASK lazy-alloc lesson). */
@@ -25241,21 +25265,22 @@ public final class CeHooks {
                 && (tq[idSlot >> 6] & (1L << (idSlot & 63))) != 0) {
             cadkMovedQuiet++; // the L99 hole: the tracker will skip a mover
         }
-        // b137 v2 W6: the tracked-mover census + the frozen-mover witness
-        // (the serving/build stop proven at the motion source — the read
-        // chain rides the same offsets the drain/walk serve; pure reads,
-        // the diagnostic-only swallow keeps the applier exact)
+        // b137 v2/v3: the tracked-mover census + the frozen-mover witness
+        // (the serving/build stop proven at the motion source) + the
+        // serving-state witnesses W7/W8. Pure reads only; the
+        // diagnostic-only swallow keeps the applier exact.
         if (CADK_LSN != null && U != null && O_ENT_TRACKED >= 0
                 && O_TE_SE >= 0 && O_SE_TRACKED_PLAYERS >= 0) {
             try {
-                Object te0 = O_ENT_TRACKED >= 0
-                        ? U.getObject(e, O_ENT_TRACKED) : null;
+                Object te0 = U.getObject(e, O_ENT_TRACKED);
                 if (te0 != null) {
                     Object se0 = U.getObject(te0, O_TE_SE);
+                    boolean tracked0 = false;
                     if (se0 instanceof net.minecraft.server.level.ServerEntity) {
                         Object trk0 = U.getObject(se0, O_SE_TRACKED_PLAYERS);
-                        if (trk0 instanceof java.util.Set<?> ts0
-                                && !ts0.isEmpty()) {
+                        tracked0 = trk0 instanceof java.util.Set<?> ts0
+                                && !ts0.isEmpty();
+                        if (tracked0) {
                             cadkMvTracked++;
                             long lsn = CADK_LSN[idSlot];
                             if (lsn != 0) {
@@ -25269,7 +25294,27 @@ public final class CeHooks {
                                     else cadkFz65p++;
                                 }
                             }
+                            // b137 v3 W8: the tickCount fork (the mirror
+                            // stole the counter — the interval channel dies
+                            // on a frozen non-multiple counter)
+                            long[] fl8 = TT_FLAT;
+                            if (fl8 != null) {
+                                long mtc = fl8[idSlot * 2 + 1];
+                                if (Math.abs(U.getInt(se0, O_SE_TICKCOUNT)
+                                        - (int) mtc) > 3) cadkTcFork++;
+                            }
                         }
+                    }
+                    // b137 v3 W7: the cache-filled mover (the cached-path
+                    // skip eats this row's tracker pass THIS tick —
+                    // whatever the live tracked state)
+                    Object[] rq7 = TT_REF;
+                    long[] fl7 = TT_FLAT;
+                    if (rq7 != null && fl7 != null
+                            && (fl7[idSlot * 2] & TT_OK) != 0
+                            && rq7[idSlot * 5 + 2] == e) {
+                        cadkMvFilled++;
+                        if (tracked0) cadkMvFilledTracked++;
                     }
                 }
             } catch (Throwable w6fail) {

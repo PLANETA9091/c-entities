@@ -56,6 +56,7 @@ CADKI_RE = re.compile(
 CADM_RE = re.compile(r' cadm=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKW_RE = re.compile(r' cadkw=(\d+)/(\d+)/(\d+)/(\d+)')
 CADKWG_RE = re.compile(r' cadkwg=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
+CADKW2_RE = re.compile(r' cadkw2=(\d+)/(\d+)/(\d+)')
 
 K_BUCKETS = ['1', '2', '3', '4', '5-8', '9-16', '17+']
 K_MID = [1.0, 2.0, 3.0, 4.0, 6.5, 12.5, 25.0]
@@ -104,6 +105,9 @@ def parse_leg(resdir):
                 kwg = CADKWG_RE.search(line)
                 if kwg:
                     rec['kwg'] = [int(kwg.group(i)) for i in range(1, 6)]
+                kw2 = CADKW2_RE.search(line)
+                if kw2:
+                    rec['kw2'] = [int(kw2.group(i)) for i in range(1, 4)]
                 out['cadk'].append(rec)
             cm = CADM_RE.search(line)
             if t and cm:
@@ -149,7 +153,7 @@ def cadk_rates(cadk):
     for key in ('M', 'Q', 'QS', 'decl', 'dm0', 'dm0z'):
         r[key] = (last[key] - first[key]) / ticks
     for key, src in (('kg', 'kg'), ('ks', 'ks'), ('ki', 'ki'),
-                     ('kw', 'kw'), ('kwg', 'kwg')):
+                     ('kw', 'kw'), ('kwg', 'kwg'), ('kw2', 'kw2')):
         if src in first and src in last:
             r[key] = [last[src][i] - first[src][i]
                       for i in range(len(last[src]))]
@@ -199,6 +203,11 @@ def fmt_leg(name, bot, rates, cadm):
             fmt_hist('cadkwg (frozen-mover build-age)',
                      hist_stats(rates['kwg'], [8.5, 13.5, 24.5, 48.5, 100.0]),
                      ['7-10', '11-16', '17-32', '33-64', '65+'])
+        if 'kw2' in rates:
+            k2 = rates['kw2']
+            print(f'cadkw2 (v3): filled/tick={k2[0] / rates["ticks"]:.1f} '
+                  f'filledTracked/tick={k2[1] / rates["ticks"]:.2f} '
+                  f'tcFork/tick={k2[2] / rates["ticks"]:.2f}')
         if rates['M'] > 0:
             print(f'  dm0/M = {rates["dm0"] / rates["M"] * 100:.1f}%  '
                   f'dm0z/M = {rates["dm0z"] / rates["M"] * 100:.1f}%  '
@@ -306,6 +315,15 @@ def decide(r):
         else:
             verdicts.append(f'W6 MISS: frozen {frozen_pt:.2f}/tick — the '
                             'tracked movers keep building')
+        if 'kw2' in r:
+            t3 = max(r['ticks'], 1)
+            ft_pt = r['kw2'][1] / t3
+            fork_pt = r['kw2'][2] / t3
+            verdicts.append(f'W7: filled movers {r["kw2"][0] / t3:.1f}/tick, '
+                            f'filledANDtracked {ft_pt:.2f}/tick '
+                            f'({"THE FILL LICENSE BROKEN" if ft_pt > 0.5 else "the fill license holds"})')
+            verdicts.append(f'W8: tickCount fork {fork_pt:.2f}/tick '
+                            f'({"THE MIRROR OWNS A LIVE COUNTER" if fork_pt > 0.5 else "the mirror is clean"})')
     for v in verdicts:
         print(' ', v)
 
