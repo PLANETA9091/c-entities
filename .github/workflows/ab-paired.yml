@@ -1318,7 +1318,16 @@ jobs:
                       if [ "${CE_WLANES_INPUT:-true}" != "false" ]; then
                         echo "$LJNAP" | grep -q "/latch" || { echo "FATAL: lj state not latch while CE_LATCH=1 (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                         [ "$LJ_JOINS" -gt 0 ] 2>/dev/null || { echo "FATAL: no latch joins flowed (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
-                        [ "$LJ_PARKS" -le $((LJ_JOINS * 3 / 2 + 8)) ] || { echo "FATAL: latch parks churn joins=$LJ_JOINS parks=$LJ_PARKS (the unpark chain or the belt broke) (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        # b139-fix5: the trackerLoop-off exemption — on the family-off
+              # shape the unpark chain parks every idle fork's worker per
+              # drain visit (the r6/idle joins die — the parks ≈ 2x joins is
+              # the shape's steady state; the live flight 51850153988:
+              # joins=785 parks=1523 with ZERO spurious drains in the log)
+              if [ "${CE_NIAPLY_INPUT:-true}" != "false" ]; then
+                [ "$LJ_PARKS" -le $((LJ_JOINS * 3 / 2 + 8)) ] || { echo "FATAL: latch parks churn joins=$LJ_JOINS parks=$LJ_PARKS (the unpark chain or the belt broke) (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+              else
+                [ "$LJ_PARKS" -le $((LJ_JOINS * 3 + 16)) ] || { echo "FATAL: latch parks churn (family-off bound) joins=$LJ_JOINS parks=$LJ_PARKS (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+              fi
                       else
                         echo "$LJNAP" | grep -q "/poll" || { echo "FATAL: lj state not poll while CE_LATCH=0 (r$r $SC snap=$LJNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;

@@ -55,6 +55,7 @@ CADKV_RE = re.compile(
     r' cadkv=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/([a-z0-9]+)')
 CADKVG_RE = re.compile(r' cadkvg=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKVF_RE = re.compile(r' cadkvf=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
+CADKVD_RE = re.compile(r' cadkvd=(\d+)/(\d+)/(\d+)')
 CADKI_RE = re.compile(
     r' cadki=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADK_RE = re.compile(
@@ -100,6 +101,9 @@ def parse_leg(resdir):
                 vf = CADKVF_RE.search(line)
                 if vf:
                     rec['vf'] = [int(vf.group(i)) for i in range(1, 6)]
+                vd = CADKVD_RE.search(line)
+                if vd:
+                    rec['vd'] = [int(vd.group(i)) for i in range(1, 4)]
                 ki = CADKI_RE.search(line)
                 if ki:
                     rec['ki'] = [int(ki.group(i)) for i in range(1, 8)]
@@ -146,7 +150,7 @@ def v_rates(cadkv):
     for key in ('vTrk', 'vFrozen', 'vGhost', 'vBad', 'vDisp', 'vBase',
                 'vGate', 'vMiss', 'M'):
         r[key] = (last[key] - first[key]) / ticks
-    for key in ('vg', 'vf', 'ki'):
+    for key in ('vg', 'vf', 'vd', 'ki'):
         if key in first and key in last:
             r[key] = [last[key][i] - first[key][i]
                       for i in range(len(last[key]))]
@@ -185,6 +189,15 @@ def fmt_leg(name, bot, rates):
         fmt_hist('cadkvf (the frozen-age hist, the W6 analog)',
                  hist_stats(rates['vf'], [8.5, 13.5, 24.5, 48.5, 90.0]),
                  FZ_BUCKETS)
+    if 'vd' in rates:
+        tot = sum(rates['vd'])
+        if tot:
+            dz, mv, tn = rates['vd']
+            print(f'cadkvd (the GATE DELTA distribution): dz={dz / tot * 100:.1f}% '
+                  f'moved={mv / tot * 100:.1f}% tiny={tn / tot * 100:.1f}% '
+                  f'(total {tot})')
+        else:
+            print('cadkvd: EMPTY')
     if 'ki' in rates:
         fmt_hist('cadki (the module inter-build pair, the cross contrast)',
                  hist_stats(rates['ki'], K_MID), K_BUCKETS)
@@ -279,6 +292,23 @@ def main(flight_dir):
             print('DV2 MISS: no frozen tracked movers — the vanilla body '
                   'serves the mover cohort (the module-side W6 class is '
                   'the module\'s own serve path)')
+        # ---- DV5: the gate delta distribution (b139-fix5) ----
+        if 'vd' in r_on:
+            tot = sum(r_on['vd'])
+            if tot:
+                dz, mv, tn = r_on['vd']
+                print(f'DV5: the gate delta distribution over {tot} fires — '
+                      f'dz={dz / tot * 100:.1f}% moved={mv / tot * 100:.1f}% '
+                      f'tiny={tn / tot * 100:.1f}%')
+                if mv > 0 and r_on['vBase'] <= 0:
+                    print('DV6 FATAL-CLASS: moved>0 with vBase=0 — the moved '
+                          'packets never stamped the base (the plumbing drift)')
+                elif dz / tot >= 0.5:
+                    print('DV5 HIT: the gate delta reads EXACT zero for the '
+                          'dominant cohort — the base holds the current '
+                          'position WITHOUT a client-visible send: the W5/ghost '
+                          'class AT the vanilla body (the freeze mechanism is '
+                          'below both serve paths)')
         # ---- DV3: the ghost class ----
         if r_on['vGhost'] > 0:
             print(f'DV3 HIT: the gate-fires-base-never-advances class '

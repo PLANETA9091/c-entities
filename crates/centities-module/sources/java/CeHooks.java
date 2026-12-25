@@ -3016,6 +3016,15 @@ public final class CeHooks {
                           + cadkVfz17_32 + "/" + cadkVfz33_64 + "/"
                           + cadkVfz65p
                         : "off")
+                // b139-fix5: the GATE DELTA distribution — dz/moved/tiny
+                // (the body's own moved math at the move gate; dz = the
+                // exact-zero class — the base holds the current position
+                // without a client-visible send: the W5/ghost class AT the
+                // vanilla body; moved>0 with vBase=0 would be the
+                // plumbing-drift FATAL class)
+                + " cadkvd=" + (VLSN_ON
+                        ? vGateD2z + "/" + vGateMoved + "/" + vGateTiny
+                        : "off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -25329,6 +25338,13 @@ public final class CeHooks {
     // the witness counters (ALL single-writer: the applier thread only)
     public static volatile long cadkVMvTracked = 0, cadkVFrozen = 0,
             cadkVGhost = 0;
+    // b139-fix5: the GATE DELTA census (the body's own moved math: moved =
+    // Σd² >= 7.62939453125E-6 — the javap shape; dz = the EXACT-zero class =
+    // the base holds the current position without a client-visible send —
+    // the W5/ghost class AT the vanilla body; tiny = the sub-threshold
+    // drift; moved = the positional-build class — moved ⇒ Pos ⇒ setBase, so
+    // moved>0 with vBase=0 would be the plumbing-drift FATAL class)
+    public static volatile long vGateD2z = 0, vGateMoved = 0, vGateTiny = 0;
     public static volatile long cadkVg1 = 0, cadkVg2 = 0, cadkVg3 = 0,
             cadkVg4 = 0, cadkVg5_8 = 0, cadkVg9_16 = 0, cadkVg17p = 0;
     public static volatile long cadkVfz7_10 = 0, cadkVfz11_16 = 0,
@@ -25454,6 +25470,27 @@ public final class CeHooks {
             if (ARENA[slot] != e) { vSlotMiss++; return; } // the identity gate
             vGateStamps++;
             CADK_VGATE[slot] = cadkTick;
+            // b139-fix5: the gate delta census — the same math the body
+            // computes at the move gate (the rows are per-entity disjoint
+            // and the body is single-threaded per row: the read matches the
+            // caller's values)
+            if (CADK_VBASE != null) {
+                Object codec = U.getObject(se, O_V_SE_CODEC);
+                if (codec instanceof net.minecraft.network.protocol.game.VecDeltaCodec
+                        && O_V_CODEC_BASE >= 0) {
+                    Vec3 base = (Vec3) U.getObject(codec, O_V_CODEC_BASE);
+                    if (base != null) {
+                        Vec3 pos = e.position();
+                        double dx = pos.x - base.x;
+                        double dy = pos.y - base.y;
+                        double dz = pos.z - base.z;
+                        double d2 = dx * dx + dy * dy + dz * dz;
+                        if (d2 < 1.0E-12) vGateD2z++;
+                        else if (d2 >= 7.62939453125E-6) vGateMoved++;
+                        else vGateTiny++;
+                    }
+                }
+            }
         } catch (Throwable vgFail) {
             vBad++; // racy undercount acceptable — the swallow is the alarm
         }
