@@ -234,7 +234,9 @@ if [ "${PARITY:-0}" != "1" ]; then
   # Belt against the runner-OOM pattern: cap the bot's heap so a packet
   # storm degrades the BOT (graceful FATAL) instead of the whole VM.
   NODE_HEAP="--max-old-space-size=1536"
-  NODE_PATH="$ROOT/tools/node_modules${NODE_PATH:+:$NODE_PATH}" node $NODE_HEAP "$ROOT/scripts/bot.js" &
+  # b135: the bot's stdout lands in the run dir (bot.log rides the bench/
+  # artifact) — the BOTCAD client-view cadence lines, the run-baseline form.
+  NODE_PATH="$ROOT/tools/node_modules${NODE_PATH:+:$NODE_PATH}" node $NODE_HEAP "$ROOT/scripts/bot.js" > "$R/bot.log" 2>&1 &
   BOTPID=$!
 else
   echo "PARITY=1: bot skipped (player motion is wallclock-random — it would break determinism)"

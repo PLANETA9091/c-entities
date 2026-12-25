@@ -2925,6 +2925,16 @@ public final class CeHooks {
                                         : (slBail > 0 ? "/ok" : "/arm")))
                         : "/off")
                 + "/" + slBail
+                // b135: the CADENCE token — the client-view stutter mass,
+                // the server side. cad=run/move/slow/sync/exit + the
+                // state. slow = run − move (the sub-threshold cohort: the
+                // client sees the position only at the resync60 boundary,
+                // ≤60 ticks — the 3s step class). sync = the full-position
+                // packets (the teleports + the resync60 carries). exit =
+                // the vanilla silent ticks. off = the lanes never armed.
+                + " cad=" + cadRun + "/" + cadMove + "/"
+                + (cadRun - cadMove) + "/" + cadSync + "/" + cadExit
+                + (CAD_RUN_L == null ? "/off" : "/ok")
                 // b133: the tracker-route census token — passive (the
                 // counters never move without CE_TRC=1, the b85
                 // passive-token contract). off = the exact pre-b133 shape.
@@ -23806,6 +23816,12 @@ public final class CeHooks {
                 SL_PK = new Object[n][];
                 SL_TR_L = new long[n];
                 SL_BAIL_L = new long[n];
+                // b135: the cadence accumulators (the lanes' cohort — the
+                // off shape never allocates, the AMASK lazy-alloc lesson).
+                CAD_RUN_L = new long[n];
+                CAD_MOVE_L = new long[n];
+                CAD_SYNC_L = new long[n];
+                CAD_EXIT_L = new long[n];
                 for (int w = 0; w < n; w++) {
                     SL_HAS[w] = new byte[65536];
                     SL_OP[w] = new int[65536];
@@ -24986,6 +25002,22 @@ public final class CeHooks {
     private static long[] SL_TR_L;          // per worker: the committed rows
     private static long[] SL_BAIL_L;        // per worker: the bounce rows
     public static long slTrans = 0, slConsum = 0, slBail = 0, slSent = 0;
+    // b135: THE CADENCE COUNTERS — the server side of the client-view
+    // stutter question. The transcribed cohort splits: runMove rows (the
+    // move path ran) → a move packet built (the client updates THIS tick)
+    // vs mp == null (the sub-threshold + no-rot cohort — the client sees
+    // nothing until the resync60 full-sync, ≤60 ticks = the 3s step
+    // class) + the full-position sync packets (the teleports + the
+    // resync60 carries) + the exit-shape rows (nothing at all — the
+    // vanilla silent ticks). Whole-run cumulative; the per-worker
+    // accumulators merge at the drain (the b92 shim discipline — the
+    // workers never touch the shared totals). The client view rides the
+    // bot's BOTCAD lines (scripts/bot.js); the census pairs both.
+    private static long[] CAD_RUN_L;        // per worker: runMove rows
+    private static long[] CAD_MOVE_L;       // per worker: move packet built
+    private static long[] CAD_SYNC_L;       // per worker: full-position sync
+    private static long[] CAD_EXIT_L;       // per worker: the exit shape
+    public static long cadRun = 0, cadMove = 0, cadSync = 0, cadExit = 0;
 
     // the op bits (the vanilla send order):
     //   1 = passengers (plain, bc 47)
@@ -25149,6 +25181,7 @@ public final class CeHooks {
             SL_HAS[w][i] = 1;                          // the consumed-empty row
             SL_OP[w][i] = 0;
             SL_TR_L[w]++;
+            if (CAD_EXIT_L != null) CAD_EXIT_L[w]++;   // b135: the silent tick
             if (CE_TRC && (i & 15) == 0) TRS_ACC[w * 2]++;
             return;
         }
@@ -25381,6 +25414,19 @@ public final class CeHooks {
         // nextInterval + the unconditional ++ fold — the same final value
         // vanilla reaches through two writes)
         U.putInt(se, O_SE_TICKCOUNT, tcBase + 1);
+        // b135: the cadence bumps (the same-tick verdict: a move packet
+        // built = the client updates THIS tick; runMove with mp == null
+        // = the sub-threshold cohort — the client sees the next update
+        // only at the resync60 boundary)
+        if (runMove && CAD_RUN_L != null) {
+            CAD_RUN_L[w]++;
+            if ((op & SL_P_MOVE) != 0) {
+                CAD_MOVE_L[w]++;
+                if (pktMove instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket) {
+                    CAD_SYNC_L[w]++;
+                }
+            }
+        }
         // the lane row LAST (the transaction commit)
         Object[] pk = SL_PK[w];
         int b = i * 7;
@@ -25773,6 +25819,14 @@ public final class CeHooks {
             if (SL_TR_L != null) {
                 slTrans += SL_TR_L[w]; SL_TR_L[w] = 0;
                 slBail += SL_BAIL_L[w]; SL_BAIL_L[w] = 0;
+            }
+            // b135: the cadence accumulators merge + reset (the b92 shim
+            // discipline — the workers never touch the shared totals)
+            if (CAD_RUN_L != null) {
+                cadRun += CAD_RUN_L[w]; CAD_RUN_L[w] = 0;
+                cadMove += CAD_MOVE_L[w]; CAD_MOVE_L[w] = 0;
+                cadSync += CAD_SYNC_L[w]; CAD_SYNC_L[w] = 0;
+                cadExit += CAD_EXIT_L[w]; CAD_EXIT_L[w] = 0;
             }
             RV_CNT[w] = 0;
         }
