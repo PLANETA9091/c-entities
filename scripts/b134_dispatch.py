@@ -117,6 +117,7 @@ def poll():
               f'conclusion={r["conclusion"]}')
         if done:
             st[f'{name}_done'] = True
+            st[f'{name}_conclusion'] = r['conclusion']
         # dispatch the next leg only after the previous one COMPLETED
         if done and name == 'consult' and 'census_id' not in st:
             save_state(st)
@@ -144,10 +145,21 @@ def art():
         os.makedirs(out, exist_ok=True)
         for a in arts.get('artifacts', []):
             print(name, 'artifact:', a['name'], a['size_in_bytes'])
-            url = f'https://api.github.com/repos/{REPO}/actions/artifacts/{a["id"]}/zip'
+            url = (f'https://api.github.com/repos/{REPO}'
+                   f'/actions/artifacts/{a["id"]}/zip')
+            # the download URL 302s to blobstorage and REJECTS the Bearer
+            # header there — fetch the Location manually without auth
             req = urllib.request.Request(url, headers={
                 'Authorization': f'Bearer {token()}'})
-            data = urllib.request.urlopen(req).read()
+            class _NoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *a, **k):
+                    return None
+            try:
+                urllib.request.build_opener(_NoRedirect).open(req)
+                loc = url
+            except urllib.error.HTTPError as e:
+                loc = e.headers['Location']
+            data = urllib.request.urlopen(loc).read()
             zpath = os.path.join(out, a['name'] + '.zip')
             open(zpath, 'wb').write(data)
             os.system(f'cd "{out}" && unzip -o -q "{zpath}" && rm "{zpath}"')

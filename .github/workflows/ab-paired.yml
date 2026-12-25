@@ -284,12 +284,23 @@ jobs:
       - name: Install ViaVersion + ViaBackwards (bench bot speaks 26.1; ViaBackwards is REQUIRED — ViaVersion alone refuses old clients, which is why every 26.3 run so far was playerless)
         run: |
           mkdir -p build/viaversion
-          fetch() {
-            curl -fsS "https://hangar.papermc.io/api/v1/projects/$1/versions" | \
-            python3 -c "import json,sys;raw=sys.stdin.read();d,_=json.JSONDecoder().raw_decode(raw);u=[(x.get('name') or '', (x.get('downloads') or {}).get('PAPER',{}).get('downloadUrl') or '') for x in d.get('result',[])];u=[t for t in u if t[1]];s=[x[1] for x in u if 'SNAPSHOT' not in x[0]];print(s[0] if s else (u[0][1] if u else ''))" || echo ""
-          }
-          VV=$(fetch ViaVersion);   [ -n "$VV" ] || { echo "FATAL: no ViaVersion URL";   exit 1; }
-          VB=$(fetch ViaBackwards); [ -n "$VB" ] || { echo "FATAL: no ViaBackwards URL"; exit 1; }
+          # b134 LESSON — THE SNAPSHOT DRIFT CLASS: the ViaVersion jar is a
+          # MOVING SNAPSHOT (the hangar latest-version API). The b133 legs
+          # (run 51672087135, SUCCESS, the bot joined) rode snapshot +1180;
+          # overnight the channel moved to +1182 which REMOVED the method
+          # ViaBackwards 5.13.2 calls at the first block/item packet:
+          #   NoSuchMethodError: BlockItemPacketRewriter26_2.downgradeData(
+          #     StructuredDataKeys26_2, StructuredDataContainer)
+          # — every 26.1-bot session died at join (the b133-era counters
+          # zeroed: r6 skip==enq/applied==0, tc routes 0, tse 0/0, the
+          # near cohort empty, the run degenerated "faster" cpu 47 vs 76
+          # ms/tick) — the tse belt assert caught the class THREE TIMES
+          # (runs 51761249199 / 51763020822 / 51765997347). The pins below
+          # are the b133 KNOWN-GOOD bytes, explicit (the minecraft-data
+          # @3.117.0 precedent); un-pin only with the ViaBackwards pairing
+          # upgraded together and one leg's bot-witness green.
+          VV="https://hangarcdn.papermc.io/plugins/ViaVersion/ViaVersion/versions/5.13.3-SNAPSHOT%2B1180/PAPER/ViaVersion-5.13.3-SNAPSHOT.jar"
+          VB="https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.2/PAPER/ViaBackwards-5.13.2.jar"
           echo "ViaVersion: $VV"; echo "ViaBackwards: $VB"
           curl -fsSL -o build/viaversion/ViaVersion.jar "$VV"
           curl -fsSL -o build/viaversion/ViaBackwards.jar "$VB"
