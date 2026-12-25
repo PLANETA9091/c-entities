@@ -23563,7 +23563,7 @@ public final class CeHooks {
                     .sendChanges();
         }
         if (vBase0 != null) {
-            vlsnBasePost(te, vBase0, sid, ent); // b139-fix4: the post-compare stamp
+            vlsnBasePost(te, vBase0, sid); // b139-fix4: the post-compare stamp
         }
         if (sid >= 0) {
             long[] flc = TT_FLAT;
@@ -25432,14 +25432,49 @@ public final class CeHooks {
         }
     }
 
+    /** b139-fix6: the se-direct pre-read (the drain's serial fallback rows
+     *  carry se/sid directly — no te hop). */
+    private static Object vlsnBasePreSe(Object se) {
+        if (!VLSN_ON || CADK_VBASE == null) return null;
+        try {
+            if (O_V_SE_CODEC < 0 && !initVlsnVh()) return null;
+            if (!(se instanceof net.minecraft.server.level.ServerEntity)) return null;
+            Object codec = U.getObject(se, O_V_SE_CODEC);
+            if (codec == null) return null;
+            return U.getObject(codec, O_V_CODEC_BASE);
+        } catch (Throwable vbp2) {
+            vBad++;
+            return null;
+        }
+    }
+
+    /** b139-fix6: the se-direct post-compare (the drain's serial fallback). */
+    private static void vlsnBasePostSe(Object se, Object base0, int sid) {
+        if (!VLSN_ON || CADK_VBASE == null) return;
+        try {
+            Object codec = U.getObject(se, O_V_SE_CODEC);
+            if (codec == null) return;
+            Object base1 = U.getObject(codec, O_V_CODEC_BASE);
+            if (base1 == base0) return;
+            vBaseStamps++;
+            if (sid < 0) return;
+            if (ARENA[sid] == null) return; // the identity gate
+            long t = cadkTick;
+            long prev = CADK_VBASE[sid];
+            CADK_VBASE[sid] = t;
+            if (prev != 0 && t > prev) CADK_VGAP[sid] = t - prev;
+        } catch (Throwable vbp3) {
+            vBad++;
+        }
+    }
+
     /** b139-fix4: the ring-side BASE post-compare — the vanilla body
      *  advanced the base (setBase stored the FRESH trackingPosition Vec3
      *  ref — javap 26.3: `putfield base`) = the client-visible position
      *  send: the VBASE LSN stamp (the W6 analog's ledger, captured OUTSIDE
      *  the body; the mid-body needle retired by the retransform
      *  INVALID_CLASS verdict). The identity gate keys the ARENA slot. */
-    private static void vlsnBasePost(Object te, Object base0, int sid,
-            net.minecraft.world.entity.Entity ent) {
+    private static void vlsnBasePost(Object te, Object base0, int sid) {
         if (!VLSN_ON || CADK_VBASE == null) return;
         try {
             Object se = VH_TE_SERVERENT.getObj(te);
@@ -25449,8 +25484,8 @@ public final class CeHooks {
             Object base1 = U.getObject(codec, O_V_CODEC_BASE);
             if (base1 == base0) return; // no base advance = no position send
             vBaseStamps++;
-            if (sid < 0 || ent == null) return;
-            if (ARENA[sid] != ent) return; // the identity gate
+            if (sid < 0) return;
+            if (ARENA[sid] == null) return; // the identity gate (the slot live)
             long t = cadkTick;
             long prev = CADK_VBASE[sid];
             CADK_VBASE[sid] = t;
@@ -26652,8 +26687,10 @@ public final class CeHooks {
                             forked = true;
                         } else {
                             if (SFORK_ON && sfN >= SF_CAP) tcfOverflow++;
+                            Object vBase0 = VLSN_ON ? vlsnBasePreSe(seSend) : null; // b139-fix6
                             ((net.minecraft.server.level.ServerEntity) seSend)
                                     .sendChanges();
+                            if (vBase0 != null) vlsnBasePostSe(seSend, vBase0, sid); // b139-fix6
                         }
                     }
                     // L70: the decline tick ran the REAL sendChanges (its own
@@ -28582,8 +28619,10 @@ public final class CeHooks {
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                     .moonrise$getChunkStatus()
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                        Object vBase0 = vlsnBasePre(te); // b139-fix6: the ring-side pre-read
                         ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                                 .sendChanges();
+                        if (vBase0 != null) vlsnBasePost(te, vBase0, sid); // b139-fix6: the post-compare stamp
                     }
                     // L70: the decline tick ran the REAL sendChanges (its own
                     // tickCount++ inside) — re-capture so the mirror never
@@ -28953,8 +28992,10 @@ public final class CeHooks {
                                     || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                             .moonrise$getChunkStatus()
                                             .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                                Object vBase0 = vlsnBasePre(te); // b139-fix6: the ring-side pre-read
                                 ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                                         .sendChanges();
+                                if (vBase0 != null) vlsnBasePost(te, vBase0, sid); // b139-fix6: the post-compare stamp
                             }
                             // L70: the decline tick ran the REAL sendChanges (its own
                             // tickCount++ inside) — re-capture so the mirror never
@@ -29243,8 +29284,10 @@ public final class CeHooks {
                                 || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                         .moonrise$getChunkStatus()
                                         .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                            Object vBase0 = vlsnBasePre(te); // b139-fix6: the ring-side pre-read
                             ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                                     .sendChanges();
+                            if (vBase0 != null) vlsnBasePost(te, vBase0, m); // b139-fix6: the post-compare stamp
                         }
                         // L70: the decline tick ran the REAL sendChanges (its own
                         // tickCount++ inside — the L26 fast exit or the vanilla
@@ -29288,8 +29331,10 @@ public final class CeHooks {
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                     .moonrise$getChunkStatus()
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                        Object vBase0 = vlsnBasePre(te); // b139-fix6: the ring-side pre-read
                         ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                                 .sendChanges();
+                        if (vBase0 != null) vlsnBasePost(te, vBase0, -1); // b139-fix6: the raw plain rows carry no slot
                     }
                 } else {
                     // b81: the fork — the raw plain site owns no recapture.
