@@ -35,11 +35,13 @@ BOT_RE = re.compile(
 HOOKS_RE = re.compile(r'hooks@T(-?\d+): ')
 CAD_RE = re.compile(
     r' cad=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(ok|off|arm|BAD)')
+CADM_RE = re.compile(
+    r' cadm=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 PGF_RE = re.compile(r'\[c-entities\] PGF w=(\d+)')
 
 
 def parse_leg(resdir):
-    out = {'bot': [], 'cad': [], 'pgf_windows': 0}
+    out = {'bot': [], 'cad': [], 'cadm': [], 'pgf_windows': 0}
     bpath = os.path.join(resdir, 'bot.log')
     if os.path.exists(bpath):
         for line in open(bpath, errors='replace'):
@@ -189,7 +191,8 @@ def main():
     for arm, data in legs.items():
         bot = agg_bot(data['bot'])
         rates = cad_rates(data['cad'])
-        aggs[arm] = (bot, rates)
+        m = cadm_rates(data.get('cadm') or [])
+        aggs[arm] = (bot, rates, m)
         fmt_leg(f'LEG {arm} (pgf_windows={data["pgf_windows"]})', bot, rates)
     if 'on' in aggs and 'off' in aggs and aggs['on'][0] and aggs['off'][0]:
         on, off = aggs['on'][0], aggs['off'][0]
@@ -208,6 +211,20 @@ def main():
               f"stuckMax: OFF {off['stuckMax_max']}ms -> "
               f"ON {on['stuckMax_max']}ms")
         print(f"tele_total: OFF {off['tele_total']} -> ON {on['tele_total']}")
+
+
+
+
+def cadm_rates(cadm):
+    if len(cadm) < 2:
+        return None
+    first, last = cadm[0], cadm[-1]
+    ticks = last['tick'] - first['tick']
+    if ticks <= 0:
+        ticks = 1
+    d = {k: (last[k] - first[k]) for k in ('nsy', 'int', 'dty', 'nsyMove',
+                                          'nsyStuck', 'mvAp')}
+    return {k: v / ticks for k, v in d.items()} | {'ticks': ticks}
 
 
 if __name__ == '__main__':
