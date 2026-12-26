@@ -3227,6 +3227,7 @@ public final class CeHooks {
                 + " ttlQ=" + ttlQuiet + "/" + ttlQuietBumps + "/" + (TTL_QUIET_ON ? 1 : 0)
                 + "/i0c=" + ttlQuietI0C
                 + " ttlA=" + ttlArena + "/" + AR_N + "/" + (ARENA_TRACKER_ON ? 1 : 0)
+                  + "/" + ttlSizeSum
                 + " tlM=" + tlMirrorTicks + "/" + tlMirrorRawTicks + "/" + TL_MIRROR_N
                 + "/" + (TL_MIRROR_BACKFILLED ? 1 : 0) + "/" + (TL_MIRROR_OK ? 1 : 0)
                 + " wl=" + walkLvlCaptures + "/" + walkLvlSkips + "/" + (WALK_LVL_ON ? 1 : 0)
@@ -22042,6 +22043,15 @@ public final class CeHooks {
     public static final boolean TTL_FLAG_ON =
             !"false".equals(System.getProperty("centities.trackerLoop", "true"));
     public static long ttlCalls = 0, ttlFuse = 0, ttlFuseChecks = 0;
+    // b177: the trackers-list size sum (per newTrackerTick$ pass) — THE
+    // REGISTRATION CENSUS (queue-177 item (2)): the b176 guard-stripe
+    // named ~8.5k of the 19,827 zombies OUTSIDE the moonrise$tick stream
+    // (the vanilla trackers list held ~118.7k rows vs the ARENA 155k);
+    // sizeSum/ttlCalls = the mean list length per pass — the delta vs
+    // AR_N names the unregistered cohort on the family-ARMED shape (the
+    // floor was disabled on the b139-b176 census legs: ttlCalls=0 there,
+    // the witness reads size only when the floor runs — the honest gap).
+    public static long ttlSizeSum = 0;
     public static long ttlQuiet = 0, ttlQuietBumps = 0; // L92
     public static long ttlQuietI0C = 0; // i0-c: the loop-B expansion stamps
     public static long ttlArena = 0; // L174: the ARENA-driven tracker passes
@@ -29384,6 +29394,7 @@ public final class CeHooks {
             // same cast here; a CCE is the honest vanilla-shaped failure.
             Entity[] raw = (Entity[]) list.getRawDataUnchecked();
             int size = list.size();
+            ttlSizeSum += size; // b177: the registration census (per pass)
             // L63b per-pass hoists: the ON/handles checks ran PER ENTITY
             // inside ttlFastPath before this (a volatile read + three
             // offset compares per entity per tick). All of them are
