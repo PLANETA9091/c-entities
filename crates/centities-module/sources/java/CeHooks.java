@@ -3132,6 +3132,8 @@ public final class CeHooks {
                           + " ttwgeo=" + ttwGeo1 + "/" + ttwGeo2 + "/"
                           + ttwGeo3 + "/" + ttwGeo4 + "/" + ttwGeo5 + "/"
                           + ttwGeoMiss
+                          + " ttwg=" + ttwG + "/" + ttwGMob + "/"
+                          + ttwGMobTracked + "/" + ttwCn
                         : "off")
                 // b143(c): THE seenBy-RANGE CENSUS token — rm/decl/In/Out/
                 // NoRange (rm = the TRUE removal events — the player's
@@ -13901,7 +13903,16 @@ public final class CeHooks {
     // bring-up never leans on another brick's handles)
     private static volatile RefField VH_TTW_RANGE;
     private static volatile long O_TTW_RANGE = -1;
+    // b176: the guard-stripe handles (te -> serverEntity, se -> entity —
+    // the SAME fields the isrv set resolves under CE_ISRV, OWN copies —
+    // the fix-independence rule)
+    private static volatile RefField VH_TTW_TE_SE, VH_TTW_SE_ENT;
+    private static volatile long O_TTW_TE_SE = -1, O_TTW_SE_ENT = -1;
     private static volatile boolean TTW_VH_FAILED = false;
+    // the guard-stripe counters (the rotating sample counter is plain —
+    // the moonrise$tick walk is tick-thread only)
+    public static long ttwCn = 0;
+    public static volatile long ttwG = 0, ttwGMob = 0, ttwGMobTracked = 0;
 
     private static synchronized boolean initTtwVh() {
         if (TTW_VH_FAILED) return false;
@@ -13910,14 +13921,67 @@ public final class CeHooks {
             Class<?> te = Class.forName(
                     "net.minecraft.server.level.ChunkMap$TrackedEntity");
             RefField rn = new RefField(te, "range");
+            RefField tse = new RefField(te, "serverEntity");
+            Class<?> se = Class.forName(
+                    "net.minecraft.server.level.ServerEntity");
+            RefField sent = new RefField(se, "entity");
             VH_TTW_RANGE = rn;
             O_TTW_RANGE = rn.off;
+            VH_TTW_TE_SE = tse;
+            O_TTW_TE_SE = tse.off;
+            VH_TTW_SE_ENT = sent;
+            O_TTW_SE_ENT = sent.off;
             return true;
         } catch (Throwable t) {
             TTW_VH_FAILED = true;
             lastError = System.nanoTime();
             lastErrorText = "ttwvh: " + t;
             return false;
+        }
+    }
+
+    /** b176: the GUARD-STRIPE moonrise$tick census — the bench shape's live
+     *  surface (see the trackerTickNoOp comment). The Mob/tracked
+     *  classification + the membership histogram + the far-ring probe per
+     *  sampled call. THE SKIP COHORT falls out BY ARITHMETIC across the
+     *  two surfaces: skipMob x16 ≈ ttwGMob x16 − ttwdEntry (the vanilla
+     *  bc 71-94 algebra: hasPlayers = !seenBy.isEmpty() — javap 26.3 — a
+     *  tracked row can never be skipped; the arithmetic verifies it per
+     *  flight). Swallow discipline: the census never breaks the gate. */
+    private static void ttwGuardProbe(Object te) {
+        try {
+            ttwG++;
+            if ((O_TTW_TE_SE < 0 || O_TTW_SE_ENT < 0) && !initTtwVh()) {
+                return;
+            }
+            Object se = U.getObject(te, O_TTW_TE_SE);
+            if (!(se instanceof net.minecraft.server.level.ServerEntity)) {
+                return;
+            }
+            Entity ent = (Entity) U.getObject(se, O_TTW_SE_ENT);
+            if (!(ent instanceof net.minecraft.world.entity.Mob)) {
+                return;
+            }
+            ttwGMob++;
+            Object seen = (O_TE_SEEN > 0 && U != null)
+                    ? U.getObject(te, O_TE_SEEN) : null;
+            int sz = seen instanceof java.util.Set<?> ss ? ss.size() : -1;
+            if (sz > 0) {
+                ttwGMobTracked++;
+                ttwSbSum += sz;
+                if (sz == 1) {
+                    ttwSb1++;
+                } else if (sz <= 5) {
+                    ttwSb2++;
+                } else if (sz <= 20) {
+                    ttwSb3++;
+                } else {
+                    ttwSb4++;
+                }
+                ttwGeoProbe(ent, te);
+            }
+        } catch (Throwable probeFail) {
+            // the census never breaks the gate
         }
     }
 
@@ -20902,6 +20966,23 @@ public final class CeHooks {
      *  TRUE = the vanilla body is a provable no-op (skip it wholesale). */
     public static boolean trackerTickNoOp(Object te, Object chunk) {
         ttCalls++;
+        // b176: THE MOONRISE$TICK STRIPE — the guard is the bench shape's
+        // LIVE moonrise$tick surface: the tracker-loop floor is DISABLED on
+        // the bench legs (centities.trackerLoop=false — "vanilla kept", the
+        // b138 differential verdict — the family was снят с подозрения and
+        // the bench kept the vanilla loop), so the vanilla newTrackerTick
+        // crosses THIS woven guard per moonrise$tick call (ttCalls = 94.7M
+        // = 119.5k/tick in the b176 flight). The sampled census rides the
+        // guard's entry; the newTrackerTick$ stripe sites stay for the
+        // trackerLoop-armed consult shapes (their ttw= token prints zeros
+        // when the floor is off — the ttwg= token below is the live one).
+        // The single tick-thread walk makes the rotating counter a
+        // deterministic per-run stripe (every 16th list row — the same
+        // proportions the index stripe yields). Swallow discipline: the
+        // census cannot alter the gate verdict.
+        if (TTW_ON && (ttwCn++ & 15) == 0) {
+            ttwGuardProbe(te);
+        }
         if (!TT_ON) return false;
         if (TT_FAST) { // direct offsets: no megamorphic RefField dispatch
             if (chunk != null) return false;

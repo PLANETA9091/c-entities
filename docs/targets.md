@@ -1438,3 +1438,11 @@ more-but-shorter: для p95 окно-спайков выгоднее РЕЖЕ (
 **ЦЕНЗА CE_TTW**: (1) сэмпл-страйп 1/16 raw loop — row-fate ttw=/ttwm= (skipMobTracked=0 — FATAL-инвариант); (2) пер-exit леджер ttwd= (entry==sum(exits)); (3) seenBy-гигиена ttwsb=/ttwgeo= (тренд = adds−removals; дальнее-кольцо d2/range²); (4) tc-часы isrv2= (дельта tickCount на motion-send — «7×-такт» решается числами).
 
 **КРЕПЕЖ**: CE_TTW=1 статический пин ab-paired; parity ARMED extra_env «CE_MVSRV=1 CE_ISRV=1 CE_RGCEN=1 CE_TTW=1»; b176_dispatch.py. БАТАРЕЯ 176 passed 0 failed 1 ignored (27 bins), BUILD_EXIT=0. ЛОКАЛЬНЫЙ ПРУФ: стенд rc=0 (Done 13.2s), обе иглы woven-raised=true, ноль VerifyError. Гейт пер-типовой: G1 mgapP95(on) ≤ off×1.10, G2 mstuck(on) ≤ off. Полёт: [ждёт raw CI логов]. [skip ci]
+
+## §1x(32) — b176 полёт: гейт PASS ВПЕРВЫЕ (mgapP95 1340≤1641, mstuck 0≤40) + страйп на TT-гард — 2026-12-26
+
+**ПОБЕДА**: parity 12/12 ARMED + AB-PAIRED PASS (772.47→160.85, 0.208); **G1 1,340 ≤ 1,641 PASS, G2 0 ≤ 40 PASS — хвост мобов ЛУЧШЕ ВАНИЛИ**. Клиент: mgapP95 1,011-1,121мс (×6), mstuck 0-3, tele 14.7-16.1k/окно (×25 — force-resync поток жив). isrv2: fsr==stamps (673,772 — каждый штамп с лючом), tele 961/тик, throttled ×320 ниже (цикл штамп→телепорт→fresh работает).
+
+**ЧИСЛА**: (1) съеденные ≈7k/тик = seenBy-пустые untracked (bc 71-94 честен; hasPlayers=!seenBy.isEmpty() — tracked НЕ МОЖЕТ скипнуться; mstuck=0 — никто не голодает); (3) tc-бакеты: 33-64 = tc60-когорта — часы ванильно-верны, «7×-такт» мёртв; механизм был createMovePacket NULL — пофиксен. ttwd identity ✓ точно (11,518/тик = dirty+sync+interp).
+
+**ФИКС-1**: страйп переехал с мёртвой поверхности (newTrackerTick$ disabled: tracker-loop floor OFF, ttlCalls=0) на TT-гард (trackerTickNoOp, 94.7M вызовов): ttwg=g/mob/mobTracked/cn + ttwsb/ttwgeo; skip-когорта = ttwGMob×16 − ttwdEntry арифметикой. Сайты в newTrackerTick$ — для trackerLoop-armed форм. Батарея 176/0. Полёт fix1: [ждёт raw CI логов]. [skip ci]
