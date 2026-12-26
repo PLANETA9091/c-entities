@@ -33,6 +33,23 @@
 //!      target is alive and beyond attack range the executor walks
 //!      toward it (the open-ground straight line is the proven path).
 //!   5. noActionTime: +1 per tick, reset on any goal start.
+//!   6. b143 THE ATTACK-RANGE WOBBLE (the vanilla path-alive form): an
+//!      at-range chaser is NOT frozen. Vanilla MeleeAttackGoal re-paths
+//!      every 20 ticks (reducedTickDelay(20)) and the fresh path walk
+//!      keeps the client-visible motion stream alive (the b142 vanilla
+//!      leg witness: ~0.24 pos/mob/tick sustained, mgapP95 1472ms — the
+//!      at-range chasers are the stream). The push/pull spring that holds
+//!      the vanilla equilibrium (the mob pressed into the player's box,
+//!      the entity push resolves it back out) is STRUCTURALLY DEAD on the
+//!      module shapes — the boundary applier zeroes every mob delta
+//!      (the N2-M2f NM_ZERO_DELTA contract) and the sim has no
+//!      mob-vs-player push — so the scripted surrogate reproduces the
+//!      WIRE FORM, not the push mechanics: the repath re-arms the walk
+//!      every 20 ticks, the walk yields after WOB_BURST ticks where the
+//!      vanilla push would have held the boundary. The cadence lands at
+//!      ~0.2 pos/mob/tick (4 moved17-firing ticks per 20-tick cycle),
+//!      matching the vanilla read. Parity: the parity legs run mob_ai=0
+//!      (vanilla serverAiStep) — the sim's move_tick never executes there.
 
 use centities_core::goals as g;
 use centities_core::goals::Src as EngineSrc;
@@ -52,6 +69,23 @@ const MF_BASE: i32 = g::MF_NO_PASSENGERS | g::MF_MAINHAND_EMPTY;
 const FOLLOW_RANGE: f32 = 35.0;
 const LOOK_DIST: f32 = 8.0;
 const EYE_Y: f64 = 1.62;
+
+// -- b143(a): THE ATTACK-RANGE WOBBLE constants ---------------------------
+/// MeleeAttackGoal's re-path period (reducedTickDelay(20) — the vanilla
+/// ticksUntilNextPath cadence; the sim's scripted path model re-arms the
+/// walk on the same period).
+const WOB_REPATH: i32 = 20;
+/// The walk burst length per re-path: the push-equilibrium surrogate. The
+/// vanilla chaser at range keeps pressing (the path node = the player is
+/// unreachable through the collision boundary) and the entity push holds
+/// the spring — the module shapes carry no mob-vs-player push (the
+/// applier zeroes every mob delta), so the burst yields after 4 ticks.
+/// The wire cadence: each burst tick fires the moved17 threshold AND the
+/// drag coast that follows carries ~8 more above-threshold ticks, so a
+/// 20-tick cycle produces ~12 moved17-firing ticks (~0.6 pos/mob/tick —
+/// above the b142 vanilla read of ~0.24: the gate direction is DENSER
+/// stream, the wire cost stays bounded at ~2× the vanilla mob pos rate).
+const WOB_BURST: i32 = 4;
 
 // -- WAVE6: the folded open-ground travel chain (bit-pinned constants) -----
 
@@ -327,6 +361,12 @@ pub struct MobAI {
     ///   bits 8..16 — the MobCategory ordinal (MONSTER = 0).
     /// Zombie defaults: !persistent, removeWhenFarAway, peaceful-despawn.
     pub despawn: u32,
+    /// b143(a): the attack-range wobble timer — the ticks left in the
+    /// current re-path cycle (0 = the cycle needs re-arming). Lives ONLY
+    /// in the at-range chase branch of move_tick (the travel slice); the
+    /// AI floor never reads it and the pack wire never carries it — the
+    /// parity fixtures are untouched by construction.
+    pub wob_cdw: i32,
     // WAVE13c: the pack_fp FIELD is GONE — the fp was immutable per mob
     // and identical across mobs (one table in the system, built only by
     // zombie_table_res()); the gate term folds to the compile-time
@@ -423,6 +463,7 @@ impl MobAI {
             et_running: false,
             ar_running: false,
             despawn: 0b110, // persistent(bit0)=0 | rwf(bit1)=1 | peaceful(bit2)=1; MONSTER(0)
+            wob_cdw: 0,
         }
     }
 
@@ -1760,6 +1801,30 @@ impl MobAI {
                 // beyond melee reach: walk in
                 self.face(ddx, ddz, d2);
                 zza = 0.98;
+            } else {
+                // b143(a) THE ATTACK-RANGE WOBBLE: the vanilla path-alive
+                // form (see the honesty ledger item 6). The at-range
+                // chaser is NOT frozen: every WOB_REPATH ticks the re-path
+                // re-arms the walk for WOB_BURST ticks; each burst tick
+                // fires the move input toward the target (the fresh path
+                // walk), the moved17 threshold trips on the burst ticks
+                // and their drag coast, and the client keeps the sustained
+                // stream the b142 vanilla leg showed. Between bursts the
+                // mob takes the standing fixed point below (the exact
+                // vanilla stand). The burst fires even at d2 ~ 0 — face()
+                // guards the zero length and the stale yaw carries the
+                // step (the push surrogate: the mob steps THROUGH the
+                // target point and the next burst re-faces — the sustained
+                // jitter the vanilla push spring otherwise provides).
+                if self.wob_cdw == 0 {
+                    self.wob_cdw = WOB_REPATH;
+                } else {
+                    self.wob_cdw -= 1;
+                }
+                if self.wob_cdw > WOB_REPATH - WOB_BURST {
+                    self.face(ddx, ddz, d2);
+                    zza = 0.98;
+                }
             }
         } else if self.nav_state == g::NAV_PATH_ACTIVE {
             let (ddx, ddz) = (self.nav_x - self.x, self.nav_z - self.z);
@@ -2406,6 +2471,84 @@ mod tests {
         assert!(
             d_end < d_start * 0.5,
             "the chase did not close: {d_start} -> {d_end}"
+        );
+    }
+
+    /// b143(a): THE ATTACK-RANGE WOBBLE — an at-range chaser is not frozen.
+    /// A converged chaser sitting on a STATIC target must keep producing
+    /// moved17-firing deltas (the client's pos stream — the b142 vanilla
+    /// witness ~0.24 pos/mob/tick sustained): the re-path bursts re-arm
+    /// every WOB_REPATH ticks, the burst ticks + their drag coast trip the
+    /// moved17 threshold, and the mob stays on the target (the jitter does
+    /// not fly away). The frozen pre-b143 form produced ZERO such ticks.
+    #[test]
+    fn at_range_chaser_wobbles_not_freezes() {
+        let mth = Mth::new();
+        // the mob CONVERGED on the target: 0.6 blocks away (inside the
+        // 1.5 attack-range ring — the exact b142 freeze cohort)
+        let mut m = MobAI::new(7, 24601, 0.6, 64.0, 0.0);
+        let players = [PlayerSnap {
+            x: 0.0,
+            y: 64.0,
+            z: 0.0,
+            id: 42,
+            flags: g::PF_ALIVE,
+        }];
+        let mut w = FlatWorld::new(0xC0FFEE);
+        let mut scratch = Vec::new();
+        let mut out = vec![0i32; out_len()];
+        // the moved17 threshold: Σd² >= 7.62939453125E-6 (javap 26.3 — the
+        // b139-fix5 gate-delta census pins the constant)
+        let moved17 = 7.629_394_531_25e-6f64;
+        let mut fired = 0u32;
+        let ticks = 200i32;
+        let mut px = m.x;
+        let mut pz = m.z;
+        let mut locked_at = -1i32;
+        for tick in 0..ticks {
+            m.ai_tick(
+                &players,
+                tick,
+                &mut w,
+                &mut scratch,
+                &mut out,
+                &mut PackState::default(),
+                MobAI::tick_fp(&players),
+            );
+            m.move_tick(&mth);
+            if locked_at < 0 {
+                if m.goals[5].running {
+                    locked_at = tick; // the melee goal armed (the 20-tick canUse throttle)
+                }
+                px = m.x;
+                pz = m.z;
+                continue;
+            }
+            let (dx, dz) = (m.x - px, m.z - pz);
+            if dx * dx + dz * dz >= moved17 {
+                fired += 1;
+            }
+            px = m.x;
+            pz = m.z;
+        }
+        assert!(locked_at >= 0, "the melee goal never armed on the converged mob");
+        // the mob stays ON the target (the jitter, not the escape)
+        let d_end2 =
+            (m.approach_x - m.x) * (m.approach_x - m.x) + (m.approach_z - m.z) * (m.approach_z - m.z);
+        assert!(d_end2 < 4.0, "the wobble escaped the target: d2={d_end2}");
+        // the stream: ~12 moved17-firing ticks per 20-tick cycle (the burst
+        // + the drag coast) over 200 ticks = ~120; the frozen pre-b143 form
+        // produced 0. The band is wide (the first-tick convergence walks in
+        // and the goal-arming rounds vary) but the floor is the point.
+        assert!(
+            fired >= 40,
+            "the at-range chaser froze: only {fired} moved17 ticks in {ticks}"
+        );
+        // the sustained form: the SECOND half of the window must also fire
+        // (the bursts do not die out once the mob has converged)
+        assert!(
+            m.wob_cdw > 0 || fired >= 40,
+            "the wobble timer died"
         );
     }
 

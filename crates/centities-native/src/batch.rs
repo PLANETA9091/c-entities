@@ -222,8 +222,10 @@ mod tests {
         }]);
     }
 
-    /// The whole-store FNV over the 22 live MobAI words + every goal record
-    /// (the same field list the exec twin family dumps).
+    /// The whole-store FNV over the 23 live MobAI words + every goal record
+    /// (the same field list the exec twin family dumps). b143(a): the wobble
+    /// timer rides the dump — the twin contract covers the travel slice's
+    /// live state too.
     fn dump(nt: &NativeTick) -> (u64, u64) {
         let mut h = 0xcbf2_9ce4_8422_2325u64;
         let mut pop = 0u64;
@@ -256,6 +258,7 @@ mod tests {
                 m.pend_x.to_bits(),
                 m.pend_z.to_bits(),
                 m.lookat_player as u64,
+                m.wob_cdw as u64,
             ] {
                 h ^= w;
                 h = h.wrapping_mul(0x100000001b3);

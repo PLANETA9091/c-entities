@@ -862,7 +862,7 @@ fn build_methodref(
 /// offset-sensitive structure. `additions` = the CP bytes the prefix
 /// references; `min_stack` = the stack depth the prefix itself needs.
 fn splice_prefix(
-    bytes: Vec<u8>,
+    mut bytes: Vec<u8>,
     cp: &CpInfo,
     region: &CodeRegion,
     prefix: Vec<u8>,
@@ -870,6 +870,71 @@ fn splice_prefix(
     min_stack: u16,
 ) -> Result<Vec<u8>, String> {
     let delta = prefix.len();
+
+    // b143: pre-extend the SMT's FIRST frame to the extended encoding when
+    // the compact form would overflow the +delta shift (the same_frame tag
+    // caps the encoded offset at 62; removePlayer's single tail frame sits
+    // at 58 — the 7-byte rgcRemove probe pushed it past the ceiling and the
+    // old code refused the whole needle). Legal JVMS §4.7.4 re-encode:
+    //   same_frame (tag <= 63)              -> same_frame_extended (251+u2)
+    //   same_locals_1_stack_item (64..=127) -> ..._extended (247+u2+vinfo)
+    // The entry grows by exactly 2 bytes; the SMT attribute_length and the
+    // Code attribute_length absorb the growth. The frame's offset value is
+    // written UNCHANGED (the vanilla offset) — the main splice's shift loop
+    // bumps the extended form's u16 by delta natively (the k==0 arm).
+    {
+        let exc_count = u16at(&bytes, region.exc_start) as usize;
+        let attr_pos = region.exc_start + 2 + exc_count * 8;
+        let attr_count = u16at(&bytes, attr_pos) as usize;
+        let mut p = attr_pos + 2;
+        for _ in 0..attr_count {
+            let a_start = p;
+            let name_idx = u16at(&bytes, a_start);
+            let a_len = u32at(&bytes, a_start + 2) as usize;
+            let data = a_start + 6;
+            if utf8_by_index(&bytes, cp, name_idx).as_deref() == Some("StackMapTable") {
+                let n = u16at(&bytes, data) as usize;
+                if n > 0 {
+                    let frame_pos = data + 2;
+                    let ft = bytes[frame_pos];
+                    let (compact, off) = match ft {
+                        0..=63 => (true, ft as usize),
+                        64..=127 => (true, (ft - 64) as usize),
+                        _ => (false, 0),
+                    };
+                    if compact && off + delta > 63 {
+                        let ext_tag: u8 = if ft <= 63 { 251 } else { 247 };
+                        let vinfo = if ft > 63 {
+                            vinfo_len(&bytes, frame_pos + 1)
+                        } else {
+                            0
+                        };
+                        // the payload after frame 0's entry dies with the
+                        // splice: [frame_pos..rest_start) is replaced by the
+                        // extended entry and the tail rides untouched
+                        let rest_start = frame_pos + 1 + vinfo;
+                        let mut entry = vec![ext_tag];
+                        entry.extend_from_slice(&(off as u16).to_be_bytes());
+                        if vinfo > 0 {
+                            entry.extend_from_slice(
+                                &bytes[frame_pos + 1..frame_pos + 1 + vinfo],
+                            );
+                        }
+                        bytes.splice(frame_pos..rest_start, entry);
+                        // the +2 growth: the SMT attribute_length + the Code
+                        // attribute_length (the enclosing lengths absorb it)
+                        let smt_len_pos = a_start + 2;
+                        w32(&mut bytes, smt_len_pos, (a_len + 2) as u32);
+                        let code_alen =
+                            u32at(&bytes, region.attr_len_pos) as u32 + 2u32;
+                        w32(&mut bytes, region.attr_len_pos, code_alen);
+                    }
+                }
+                break; // the first StackMapTable attribute only
+            }
+            p = data + a_len;
+        }
+    }
 
     // refuse switches conservatively — but detect them by real opcode
     // walking, not a byte scan: a naive `contains(0xaa)` false-positives on

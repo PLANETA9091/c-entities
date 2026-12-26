@@ -3065,6 +3065,31 @@ public final class CeHooks {
                           + (MS_VH_FAILED ? "/BAD"
                              : O_MS_ENT_TRACKED >= 0 ? "/ok" : "/arm")
                         : "off")
+                // b143(b): THE IDLE-SERVE DRIVER token — stamps/missed/never
+                // (the never-sent cohort = the rows stamped with a zero
+                // ledger entry) + the state: ok = the send needle woven +
+                // the clock live; arm = CE_ISRV=1 but the needle not woven
+                // (the reader refuses — the passive-token contract holds);
+                // off = CE_ISRV unset. Passive: the counters never move
+                // without CE_ISRV=1.
+                + " isrv=" + (ISRV_ON
+                        ? isrvStamps + "/" + isrvMissed + "/" + isrvNever
+                          + (ISRV_WOVEN && isrvTick > 0 ? "/ok"
+                             : ISRV_WOVEN ? "/clock" : "/arm")
+                        : "off")
+                // b143(c): THE seenBy-RANGE CENSUS token — rm/In/Out/NoRange
+                // (the removal events + the geometry split: the in-range
+                // removal = the non-range-driven path, the mechanism the
+                // census hunts) + the kind split (item/mob/stand/other) +
+                // the distance-ratio buckets (<0.5x/0.5-1x/1-1.5x/1.5-3x/
+                // >3x of the entity's own range). off = CE_RGCEN unset.
+                + " rgc=" + (RGCEN_ON
+                        ? rgcRm + "/" + rgcRmIn + "/" + rgcRmOut + "/"
+                          + rgcRmNoRange + "/" + rgcRmItem + "/"
+                          + rgcRmMob + "/" + rgcRmStand + "/"
+                          + rgcRmOther + "/" + rgcRd1 + "/" + rgcRd2 + "/"
+                          + rgcRd3 + "/" + rgcRd4 + "/" + rgcRd5
+                        : "off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -13901,6 +13926,19 @@ public final class CeHooks {
                     (net.minecraft.world.entity.UpdateInterval) VH_SE_INTERVAL.getObj(se);
             int tickCount = VH_SE_TICK_COUNT.getInt(se);
             if (interval == null || interval.test(tickCount)) return false;
+            // b143(b): THE IDLE-SERVE STAMP — the tracked mob row whose
+            // wire send is stale > 6 ticks gets needsSync=true and the
+            // vanilla body runs (the rot-delta + tc60 streams reach the
+            // wire). The stamp sits BEFORE the unconditional-effects
+            // reproduction: the stamped row returns false and the body
+            // reproduces them itself (a post-reproduction stamp would run
+            // the tickCount++ twice — the counter drift). The ISRV_WOVEN
+            // gate is part of the contract: without the send needle the
+            // ledger reads never-sent for every row and the stamp would
+            // spin the body for the whole tracked population.
+            if (ISRV_ON && ISRV_WOVEN && isrvIdleStamp(e)) {
+                return false;
+            }
             // ALL conditions passed: this tick emits nothing. Reproduce the
             // unconditional effects in vanilla order:
             e.updateDataBeforeSync();                       // bc 19-23
@@ -25819,15 +25857,356 @@ public final class CeHooks {
         }
     }
 
+    // ==================================================================
+    // b143(b) — THE IDLE-SERVE DRIVER (CE_ISRV, queue-175 (2) THE
+    // MOVEMENT FIX part 2). THE b142 PER-TYPE CENSUS VERDICT (run
+    // 51943300235, SUCCESS, bot.log band windows): the b141 mover stream
+    // fixed the MEDIAN (mgapP50 504ms, 1.5x better than the vanilla 780)
+    // but the MOB tail owns the gate: mgapP95 10642ms vs the vanilla 1472
+    // and mstuck 404 vs 20. The mechanism: the b141 stamp rides the
+    // applier's MOVED rows — an IDLE mob (no wander, no look goal, the
+    // stroll-wait cohort + the chasers frozen at attack range) never
+    // produces a MOVED row, never gets needsSync, and its only remaining
+    // serve streams (the rot deltas + the tc60 resync the vanilla body
+    // owns) never reach the wire: the row sits at the trackerDispatch
+    // final fast exit every tick ("ALL conditions passed: this tick
+    // emits nothing") with the interval gate reading a counter that
+    // never hands the body a serve. THE FIX: the final fast exit stamps
+    // needsSync=true for the TRACKED mob rows whose WIRE send is stale
+    // > 6 ticks (the b140 DV5 wire-frozen definition) and returns false —
+    // the vanilla body runs, its serve gate's needsSync branch (bc 341)
+    // serves the row independent of any counter, and the body's own
+    // streams (the rot deltas the look goals produce + the tc60 resync)
+    // DO reach the wire. needsSync is SERVE-STATE ONLY (the body clears
+    // it at bc 1074-1078; the sim streams never read it — the b141
+    // parity discipline). THE SCOPE: net.minecraft.world.entity.Mob rows
+    // only — the b142 verdict names the MOB tail the gate (the per-type
+    // gate: mgapP95/mstuck); the item cohort rides the b141 mover stream
+    // (igapP50 177ms, 248x better than the vanilla 44s — the static-item
+    // tail is NOT the visual lag class) and the stands ride the quiet
+    // machinery; stamping them would spin the body for rows it cannot
+    // serve (a static item has no rot deltas and its tc60 arithmetic is
+    // dead on the family shapes — the spin is the exact cost the quiet
+    // skip was built to avoid). THE STALENESS LEDGER: the fix's OWN
+    // send-side ledger ISRV_LSEND[slot] = isrvTick of the entity's last
+    // MOTION-WIRE send (the PositionSync or the MovementPacket family —
+    // the pos AND the rot deltas: a look-only send revives the row's
+    // staleness exactly because the client's alive-signal is the look
+    // stream for an idle mob; the b140 censusSend ledger stays the
+    // census's pos-only witness). Stamped by isrvSend (the fix's own
+    // offset-0 prefix on TrackedEntity.sendToTrackingPlayers — the same
+    // surface the b140 censusSend needle rides; the two prefixes stack:
+    // the last insert runs first, both are stack-neutral void). THE
+    // CLOCK: isrvTick — the fix's own gameTime latch inside
+    // cadkFlushTick (the CADK latch runs only for the census pins; the
+    // fix must not depend on a census env). THE GUARDS: the reader
+    // requires ISRV_WOVEN (the needle woven — without it the ledger
+    // would read never-sent for every row and the stamp would spin the
+    // body for the WHOLE tracked population: the arm state is part of
+    // the gate) + the ARENA identity gate (the slot tenant check, the
+    // b140 censusSend form) + the Mob scope. CE_ISRV unset/0 = the exact
+    // pre-b143 shape (the stamp never runs; the passive-token contract).
+    // ==================================================================
+    public static final boolean ISRV_ON =
+            "1".equals(System.getenv("CE_ISRV"));
+    /** b143(b): the woven witness — the Rust precompute raises it after
+     *  the sendToTrackingPlayers prefix lands (the SEMIRR_ARM form). The
+     *  reader refuses without it (the arm state is part of the gate). */
+    public static volatile boolean ISRV_WOVEN = false;
+    // the fix's own clock (the cadkFlushTick gameTime latch)
+    private static long ISRV_LAST_GT = -1;
+    public static volatile long isrvTick = 0;
+    // the send-side ledger: ISRV_LSEND[slot] = isrvTick of the entity's
+    // last motion-wire send (the lazy alloc — the AMASK lesson; the
+    // writer allocates once, the reader never allocates)
+    private static long[] ISRV_LSEND;
+    // the handle set: te -> serverEntity, te -> seenBy, se -> entity
+    private static volatile RefField VH_IS_TE_SE, VH_IS_TE_SEENBY;
+    private static volatile long O_IS_TE_SE = -1, O_IS_TE_SEENBY = -1,
+            O_IS_SE_ENT = -1;
+    private static volatile boolean IS_VH_FAILED = false;
+    public static volatile long isrvStamps = 0, isrvMissed = 0,
+            isrvNever = 0;
+
+    public static void setIsrvWoven(boolean v) {
+        ISRV_WOVEN = v;
+    }
+
+    /** b143(b): the fix's own handle init (the b139 initVlsnVh ATOMIC
+     *  publish form: the offsets go live only after all resolve). */
+    private static synchronized boolean initIsVh() {
+        if (IS_VH_FAILED) return false;
+        if (VH_IS_TE_SE != null) return true;
+        try {
+            Class<?> te = Class.forName(
+                    "net.minecraft.server.level.ChunkMap$TrackedEntity");
+            Class<?> se = Class.forName(
+                    "net.minecraft.server.level.ServerEntity");
+            RefField ts = new RefField(te, "serverEntity");
+            RefField sb = new RefField(te, "seenBy");
+            RefField en = new RefField(se, "entity");
+            VH_IS_TE_SE = ts;
+            VH_IS_TE_SEENBY = sb;
+            O_IS_TE_SE = ts.off;
+            O_IS_TE_SEENBY = sb.off;
+            O_IS_SE_ENT = en.off;
+            return true;
+        } catch (Throwable t) {
+            IS_VH_FAILED = true;
+            lastError = System.nanoTime();
+            lastErrorText = "isvh: " + t;
+            return false;
+        }
+    }
+
+    /** b143(b): THE SEND-SIDE STAMP — the writer of ISRV_LSEND. Runs at
+     *  every motion-wire send (the synchronizer surface) on any tracker
+     *  thread; the per-slot writes are disjoint per the cohort theorem.
+     *  The motion-kind split: the PositionSync + the whole MovementPacket
+     *  family (the pos AND the rot deltas — the entity's motion/look
+     *  stream); the passengers/metadata/equipment sends do NOT reset the
+     *  staleness (they are not the motion stream). The seenBy gate: a
+     *  send that reached nobody is not a wire event. Swallow discipline:
+     *  the vanilla send stays exact, isrvMissed = the alarm. */
+    public static void isrvSend(Object te, Object pkt) {
+        if (!ISRV_ON) return;
+        try {
+            boolean motion;
+            if (pkt instanceof net.minecraft.network.protocol.game
+                    .ClientboundEntityPositionSyncPacket) {
+                motion = true;
+            } else if (pkt instanceof net.minecraft.network.protocol.game
+                    .MovementPacket) {
+                motion = true; // the pos/posrot/rot delta family
+            } else {
+                return;
+            }
+            if (!motion || O_IS_TE_SEENBY < 0) return;
+            Object sb0 = U.getObject(te, O_IS_TE_SEENBY);
+            if (!(sb0 instanceof java.util.Set<?> sbs) || sbs.isEmpty()) {
+                return; // the send reached nobody — not a wire event
+            }
+            long[] ls = ISRV_LSEND;
+            if (ls == null) {
+                synchronized (CeHooks.class) {
+                    if (ISRV_LSEND == null) {
+                        if (!initIsVh()) {
+                            isrvMissed++;
+                            return;
+                        }
+                        ISRV_LSEND = new long[ARENA.length];
+                    }
+                }
+                ls = ISRV_LSEND;
+            }
+            Object se0 = U.getObject(te, O_IS_TE_SE);
+            if (!(se0 instanceof net.minecraft.server.level.ServerEntity)) {
+                return;
+            }
+            Entity e = (Entity) U.getObject(se0, O_IS_SE_ENT);
+            if (e == null) return;
+            int slot = entId(e) & AMASK;
+            if (slot >= 0 && slot < ARENA.length && ARENA[slot] == e) {
+                ls[slot] = isrvTick;
+            }
+        } catch (Throwable isFail) {
+            isrvMissed++; // the swallow keeps the vanilla send exact
+        }
+    }
+
+    /** b143(b): THE READER — the trackerDispatch final fast exit's idle
+     *  stamp (see the block comment above). The caller guarantees: the
+     *  row is TRACKED (the empty-tracking exit ran earlier), every other
+     *  fast-exit condition passed, and the unconditional effects have NOT
+     *  been reproduced yet — a stamped row returns false and the vanilla
+     *  body reproduces them itself (the exact vanilla order; the stamp
+     *  must sit BEFORE the reproduction or the tickCount++ would run
+     *  twice). */
+    private static boolean isrvIdleStamp(Entity e) {
+        if (!(e instanceof net.minecraft.world.entity.Mob)) return false;
+        long[] ls = ISRV_LSEND;
+        if (ls == null) return false; // no wire events yet — the honest miss
+        try {
+            int sid = entId(e) & AMASK;
+            if (sid < 0 || sid >= ARENA.length || ARENA[sid] != e) {
+                return false;
+            }
+            if (isrvTick - ls[sid] > 6) { // the b140 DV5 wire-frozen bound
+                if (ls[sid] == 0) isrvNever++; // the never-sent cohort
+                e.needsSync = true; // the vanilla serve gate's own driver
+                isrvStamps++;
+                return true;
+            }
+            return false;
+        } catch (Throwable isFail) {
+            isrvMissed++; // the alarm — the swallow keeps the fast exit exact
+            return false;
+        }
+    }
+
+    // ==================================================================
+    // b143(c) — THE seenBy-RANGE CENSUS (CE_RGCEN). THE b142 VERDICT: the
+    // module leg spawns 52k/despawns 17k whole-run vs the vanilla 25k/3.8k
+    // (the churn ~4.5x) with NO respawn oscillation (1.2/win) and the
+    // client view known 35k vs the vanilla 21.6k — the tracker's RANGE
+    // SEMANTICS own the churn and the known inflation, and the census must
+    // name WHERE the seenBy removals fire relative to the entity's
+    // tracking range. THE SURFACE: ChunkMap$TrackedEntity.removePlayer
+    // (javap 26.3: the explicit per-connection removal — the updatePlayer
+    // body's out-of-range tail, the chunk clearPlayers path, the broadcast
+    // death removal — every subscription death funnels here; javap also
+    // pins the per-entity range field: `private final int range`). THE
+    // NEEDLE: the offset-0 prefix passing (receiver, player) to
+    // rgcRemove — per removal event: the entity KIND split (item/mob/
+    // stand/other — the b142 client-kind table), the removal GEOMETRY
+    // class: d2(entity, player) vs the entity's OWN tracking range (the
+    // in-range removal = the non-range-driven path — the mechanism the
+    // census hunts; the out-of-range removal = the honest boundary
+    // crossing), the distance ratio buckets (<0.5x, 0.5-1x, 1-1.5x,
+    // 1.5-3x, >3x of the range). THE ADD SIDE rides the CLIENT (bot.js):
+    // the per-kind spawn/despawn counts + the per-kind respawn window —
+    // the add events have no cheap server surface (the seenBy adds are
+    // INLINE in updatePlayer's body; a per-call prefix there would pay
+    // 200k rows/tick — the b78 guard cost lesson). Passive: the counters
+    // never move without CE_RGCEN=1. CE_RGCEN unset/0 = the exact
+    // pre-b143 shape (the needle never weaves).
+    // ==================================================================
+    public static final boolean RGCEN_ON =
+            "1".equals(System.getenv("CE_RGCEN"));
+    public static volatile boolean RGC_WOVEN = false;
+    private static volatile RefField VH_RG_TE_SE, VH_RG_RANGE;
+    private static volatile long O_RG_TE_SE = -1, O_RG_RANGE = -1,
+            O_RG_SE_ENT = -1;
+    private static volatile boolean RG_VH_FAILED = false;
+    // the removal census counters (racy plain — the b139-fix2 tolerance)
+    public static volatile long rgcRm = 0, rgcRmIn = 0, rgcRmOut = 0,
+            rgcRmNoRange = 0;
+    public static volatile long rgcRmItem = 0, rgcRmMob = 0,
+            rgcRmStand = 0, rgcRmOther = 0;
+    // the distance-ratio buckets: d/range < 0.5, 0.5-1, 1-1.5, 1.5-3, >3
+    public static volatile long rgcRd1 = 0, rgcRd2 = 0, rgcRd3 = 0,
+            rgcRd4 = 0, rgcRd5 = 0;
+
+    public static void setRgcWoven(boolean v) {
+        RGC_WOVEN = v;
+    }
+
+    /** b143(c): the census's own handle init (the ATOMIC publish form;
+     *  the te.range int field — javap 26.3 `private final int range`). */
+    private static synchronized boolean initRgVh() {
+        if (RG_VH_FAILED) return false;
+        if (VH_RG_TE_SE != null) return true;
+        try {
+            Class<?> te = Class.forName(
+                    "net.minecraft.server.level.ChunkMap$TrackedEntity");
+            Class<?> se = Class.forName(
+                    "net.minecraft.server.level.ServerEntity");
+            RefField ts = new RefField(te, "serverEntity");
+            RefField rn = new RefField(te, "range");
+            RefField en = new RefField(se, "entity");
+            VH_RG_TE_SE = ts;
+            VH_RG_RANGE = rn;
+            O_RG_TE_SE = ts.off;
+            O_RG_RANGE = rn.off;
+            O_RG_SE_ENT = en.off;
+            return true;
+        } catch (Throwable t) {
+            RG_VH_FAILED = true;
+            lastError = System.nanoTime();
+            lastErrorText = "rgvh: " + t;
+            return false;
+        }
+    }
+
+    /** b143(c): THE REMOVAL CENSUS — the offset-0 prefix on
+     *  TrackedEntity.removePlayer(receiver, player). One Unsafe chain +
+     *  the geometry compare per removal event (the removals are the rare
+     *  surface — the churn rate ~tens/tick — the b78 per-call cost lesson
+     *  does not apply). Swallow discipline: the vanilla removal stays
+     *  exact, rgcRmNoRange also counts the handle-refusal rows. */
+    public static void rgcRemove(Object te, Object player) {
+        if (!RGCEN_ON) return;
+        try {
+            if (O_RG_TE_SE < 0 && !initRgVh()) {
+                rgcRmNoRange++;
+                return;
+            }
+            rgcRm++;
+            Object se0 = U.getObject(te, O_RG_TE_SE);
+            if (!(se0 instanceof net.minecraft.server.level.ServerEntity)) {
+                rgcRmNoRange++;
+                return;
+            }
+            Entity e = (Entity) U.getObject(se0, O_RG_SE_ENT);
+            if (e == null) {
+                rgcRmNoRange++;
+                return;
+            }
+            // the kind split (the b142 client-kind table)
+            if (e instanceof net.minecraft.world.entity.item.ItemEntity) {
+                rgcRmItem++;
+            } else if (e instanceof net.minecraft.world.entity.Mob) {
+                rgcRmMob++;
+            } else if (e instanceof net.minecraft.world.entity.decoration
+                    .ArmorStand) {
+                rgcRmStand++;
+            } else {
+                rgcRmOther++;
+            }
+            // the geometry: the removal distance vs the entity's own range
+            if (!(player instanceof net.minecraft.world.entity.Entity)) {
+                rgcRmNoRange++;
+                return;
+            }
+            Object pe = e.position();
+            Object pp = ((net.minecraft.world.entity.Entity) player)
+                    .position();
+            double dx = ((net.minecraft.world.phys.Vec3) pp).x
+                    - ((net.minecraft.world.phys.Vec3) pe).x;
+            double dz = ((net.minecraft.world.phys.Vec3) pp).z
+                    - ((net.minecraft.world.phys.Vec3) pe).z;
+            double d = Math.sqrt(dx * dx + dz * dz);
+            int range = U.getInt(te, O_RG_RANGE);
+            if (range <= 0) {
+                rgcRmNoRange++;
+                return;
+            }
+            double d2 = dx * dx + dz * dz;
+            if (d2 <= (double) range * (double) range) {
+                rgcRmIn++; // the IN-RANGE removal — the non-range path
+            } else {
+                rgcRmOut++; // the honest boundary crossing
+            }
+            double r = d / (double) range;
+            if (r < 0.5) rgcRd1++;
+            else if (r < 1.0) rgcRd2++;
+            else if (r < 1.5) rgcRd3++;
+            else if (r < 3.0) rgcRd4++;
+            else rgcRd5++;
+        } catch (Throwable rgFail) {
+            rgcRmNoRange++; // the swallow keeps the vanilla removal exact
+        }
+    }
+
     /** b137: the flush-side census tick (the gameTime latch — once per
      *  real server tick regardless of the flush-call multiplicity) + the
      *  lazy per-slot ledger alloc (the AMASK lazy-alloc lesson). */
     private static void cadkFlushTick(Level level) {
-        if (!CADK_ON && !VLSN_ON) return;
+        if (!CADK_ON && !VLSN_ON && !ISRV_ON) return;
         long gt = level.getLevelData().getGameTime();
         if (gt != CADK_LAST_GT) {
             CADK_LAST_GT = gt;
             cadkTick++;
+        }
+        // b143(b): the IDLE-SERVE tick latch — the fix's OWN clock (the
+        // same gameTime form): the staleness reads are meaningless without
+        // an advancing per-tick counter, and the CADK latch runs only for
+        // the census pins. Single-writer: the flush thread (the boundary
+        // driver runs once per level-tick; the multi-level boots dedup on
+        // the gameTime compare exactly like cadkTick).
+        if (ISRV_ON && gt != ISRV_LAST_GT) {
+            ISRV_LAST_GT = gt;
+            isrvTick++;
         }
         if (CADK_LMV == null) {
             CADK_LMV = new long[ARENA.length];

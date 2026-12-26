@@ -81,6 +81,20 @@ let winKindPos = { i: 0, m: 0, s: 0, o: 0 }
 let winKindStuck = { i: 0, m: 0, s: 0, o: 0 }
 let goneWin = new Map() // id -> the window of the last despawn
 let winRespawnOsc = 0
+// b143(c): THE PER-KIND CHURN SPLIT (the seenBy-range census client side).
+// The b142 verdict named the churn 15x WITHOUT oscillation and the known
+// inflation 35k vs 21.6k — the tracker's range semantics own it — but the
+// spawn/despawn counts were pooled over all kinds. The add events have no
+// cheap server surface (the seenBy adds are inline in updatePlayer's body
+// — a per-call prefix would pay 200k rows/tick), so the client carries the
+// add side: the per-kind spawn/despawn per window + the per-kind respawn
+// window (the id re-spawned within 3 windows of its despawn, per kind).
+//   spw=i:m:s:o  — the spawns per kind this window
+//   dsp=i:m:s:o  — the despawns per kind this window
+//   rsw=i:m:s:o  — the re-spawn-within-3-windows events per kind
+let winKindSpawn = { i: 0, m: 0, s: 0, o: 0 }
+let winKindDespawn = { i: 0, m: 0, s: 0, o: 0 }
+let winKindRespawn = { i: 0, m: 0, s: 0, o: 0 }
 const GAP_CAP = 100000
 
 function kindOf(e) {
@@ -142,6 +156,7 @@ function cadWindowTick() {
     e.moves = 0
   }
   winKindStuck = kindStuck
+  const kindJoin = (t) => t.i + ':' + t.m + ':' + t.s + ':' + t.o
   const pct = (pool, p) => {
     if (!pool.length) return 0
     const s = pool.slice().sort((a, b) => a - b)
@@ -160,7 +175,11 @@ function cadWindowTick() {
     ' igapP50=' + pct(kindGaps.i, 0.5) + ' igapP95=' + pct(kindGaps.i, 0.95) +
     ' mgapP50=' + pct(kindGaps.m, 0.5) + ' mgapP95=' + pct(kindGaps.m, 0.95) +
     ' istuck=' + winKindStuck.i + ' mstuck=' + winKindStuck.m +
-    ' respawn=' + winRespawnOsc)
+    ' respawn=' + winRespawnOsc +
+    // b143(c): the per-kind churn split (the appended fields keep the
+    // BOT_RE prefix match alive — the old parsers survive)
+    ' spw=' + kindJoin(winKindSpawn) + ' dsp=' + kindJoin(winKindDespawn) +
+    ' rsw=' + kindJoin(winKindRespawn))
   winGaps = []
   winPos = 0
   winLook = 0
@@ -170,6 +189,9 @@ function cadWindowTick() {
   winRespawnOsc = 0
   kindGaps = { i: [], m: [], s: [], o: [] }
   winKindPos = { i: 0, m: 0, s: 0, o: 0 }
+  winKindSpawn = { i: 0, m: 0, s: 0, o: 0 }
+  winKindDespawn = { i: 0, m: 0, s: 0, o: 0 }
+  winKindRespawn = { i: 0, m: 0, s: 0, o: 0 }
   // the despawn bookkeeping GC: the entries older than 10 windows die
   for (const [id, w] of goneWin) {
     if (cadWin - w > 10) goneWin.delete(id)
@@ -193,14 +215,20 @@ function cadAttach(bot) {
     if (!entState.has(e.id)) winSpawns++
     const k = kindOf(e)
     entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0, k })
+    winKindSpawn[k]++
     // b142: the seenBy OSCILLATION witness — the id re-spawned within 3
-    // windows of its despawn = the add/remove churn cycle
+    // windows of its despawn = the add/remove churn cycle; b143(c) splits
+    // it per kind (the rsw= token)
     const gw = goneWin.get(e.id)
-    if (gw != null && cadWin - gw <= 3) winRespawnOsc++
+    if (gw != null && cadWin - gw <= 3) {
+      winRespawnOsc++
+      winKindRespawn[k]++
+    }
     if (gw != null) goneWin.delete(e.id)
   })
   bot.on('entityGone', (e) => {
     if (e && e.id != null && entState.has(e.id)) {
+      winKindDespawn[entState.get(e.id).k]++
       entState.delete(e.id)
       winDespawns++
       goneWin.set(e.id, cadWin)

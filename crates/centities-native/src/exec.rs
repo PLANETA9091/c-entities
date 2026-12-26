@@ -1410,8 +1410,9 @@ mod tests {
     }
 
     /// WAVE15: the whole-store census dump shared by the twin family (the
-    /// FNV over the 22 live MobAI words + every goal record, + the
-    /// executor's post-tick stream + the population).
+    /// FNV over the 23 live MobAI words + every goal record, + the
+    /// executor's post-tick stream + the population). b143(a): the wobble
+    /// timer rides the dump (the travel slice's live state).
     fn twin_dump(nt: &NativeTick) -> Vec<u64> {
         let mut h = 0xcbf2_9ce4_8422_2325u64;
         let mut pop = 0u64;
@@ -1444,6 +1445,7 @@ mod tests {
                 m.pend_x.to_bits(),
                 m.pend_z.to_bits(),
                 m.lookat_player as u64,
+                m.wob_cdw as u64,
             ] {
                 h = (h ^ w).wrapping_mul(0x1000_0000_01b3);
             }

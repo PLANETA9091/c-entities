@@ -1181,6 +1181,14 @@ fn arm_module() {
     // the TT/TSK decline state — the first match arm; the stash owns the
     // never-composed case). Must run BEFORE the retransform pass.
     precompute_vlsn_send(loader);
+    // b143(b): THE IDLE-SERVE send needle — the fix's own staleness-ledger
+    // writer stacks on the same slot (the (te, pkt) prefixes compose in
+    // order, the last insert runs first). Must run BEFORE the retransform.
+    precompute_isrv_send(loader);
+    // b143(c): THE seenBy-RANGE census needle — the removePlayer (te,
+    // player) prefix stacks beside the b118 knock (the same method, the
+    // same stack-neutral contract). Must run BEFORE the retransform pass.
+    precompute_rgc_remove(loader);
     precompute_chunkmap(loader);
     precompute_naturalspawner(loader);
     precompute_inventory(loader);
@@ -1890,6 +1898,49 @@ fn arm_module() {
                         ));
                     }
                 }
+                // b143 deferred weaves: the idle-serve send needle + the
+                // range census ride the same class — a post-arm TrackedEntity
+                // load order must not strand either (the same stash/retry
+                // protocol; the compose reads the PRECOMPUTED entry first so
+                // the TT/skip/knock/VLSN weaves survive the stacking).
+                if std::env::var("CE_ISRV").as_deref() == Ok("1")
+                    && !ISRV_SEND_WOVEN.load(Ordering::Acquire)
+                    && (STASH
+                        .lock()
+                        .map(|s| s.contains_key(TRACKED_ENTITY_CLASS))
+                        .unwrap_or(false)
+                        || PRECOMPUTED
+                            .lock()
+                            .map(|pc| pc.contains_key(TRACKED_ENTITY_CLASS))
+                            .unwrap_or(false))
+                {
+                    precompute_isrv_send(loader as jni::jobject);
+                    if ISRV_SEND_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(TRACKED_ENTITY_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred ISRV send needle applied, rc={rc}"
+                        ));
+                    }
+                }
+                if std::env::var("CE_RGCEN").as_deref() == Ok("1")
+                    && !RGC_WOVEN.load(Ordering::Acquire)
+                    && (STASH
+                        .lock()
+                        .map(|s| s.contains_key(TRACKED_ENTITY_CLASS))
+                        .unwrap_or(false)
+                        || PRECOMPUTED
+                            .lock()
+                            .map(|pc| pc.contains_key(TRACKED_ENTITY_CLASS))
+                            .unwrap_or(false))
+                {
+                    precompute_rgc_remove(loader as jni::jobject);
+                    if RGC_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(TRACKED_ENTITY_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred RGC remove needle applied, rc={rc}"
+                        ));
+                    }
+                }
                 // L30 deferred weave: ChunkMap may load post-arm on some
                 // boot orders — same stash/retry protocol as TrackedEntity.
                 if !TTL_WOVEN.load(Ordering::Acquire)
@@ -2345,6 +2396,14 @@ static VLSN_SCHEME_BITS: std::sync::atomic::AtomicI32 =
 /// entry — the verifier's deferred retry owns the post-arm TrackedEntity
 /// load order (the TT/skip retry protocol form).
 static VLSN_SEND_WOVEN: AtomicBool = AtomicBool::new(false);
+/// b143(b): set when the IDLE-SERVE send needle (the isrvSend prefix on
+/// sendToTrackingPlayers) actually landed — the verifier's deferred retry
+/// owns the post-arm TrackedEntity load order. The Java reader refuses
+/// without it (the arm state is part of the gate — setIsrvWoven).
+static ISRV_SEND_WOVEN: AtomicBool = AtomicBool::new(false);
+/// b143(c): set when the seenBy-range census needle (the rgcRemove prefix
+/// on removePlayer) actually landed — the same deferred retry protocol.
+static RGC_WOVEN: AtomicBool = AtomicBool::new(false);
 /// L13: set when the tickListForEach replacement was actually prepared —
 /// gates the patch verifier so a -Dcentities.tickListRaw=false refusal does
 /// not send it chasing a target that will never be woven.
@@ -5299,6 +5358,136 @@ fn precompute_vlsn_send(loader: jni::jobject) {
         _ => {
             cplug_sdk::log::info(
                 "[c-entities] b140 VLSN send census refused — the wire ledger stays off (p3 honest)",
+            );
+        }
+    }
+}
+
+/// b143(b): THE IDLE-SERVE send needle — the offset-0 prefix on
+/// ChunkMap$TrackedEntity.sendToTrackingPlayers passing (receiver, packet)
+/// to CeHooks.isrvSend. The fix's OWN writer for the ISRV_LSEND staleness
+/// ledger (the reader rides trackerDispatch's final fast exit): the two
+/// (te, pkt) prefixes stack (the b140 censusSend needle composed the same
+/// slot — the last insert runs first, both stack-neutral void). Composed ON
+/// TOP of whatever the TT/skip/knock/VLSN stages landed (the same
+/// PRECOMPUTED entry), BEFORE the retransform pass. A refusal keeps the
+/// entry as-is and ISRV_SEND_WOVEN stays clear — the Java reader refuses
+/// (the belt reports arm — honest degradation, the L26 rule). The gate
+/// rides CE_ISRV=1 (unset = the exact pre-b143 shape, parity never sets it
+/// without the extra_env arm).
+fn precompute_isrv_send(loader: jni::jobject) {
+    let _ = loader; // the splice machine is pure bytecode — no env needed
+    if std::env::var("CE_ISRV").as_deref() != Ok("1") {
+        return; // the exact pre-b143 shape
+    }
+    let composed = {
+        let pre = PRECOMPUTED
+            .lock()
+            .ok()
+            .and_then(|pc| pc.get(TRACKED_ENTITY_CLASS).cloned());
+        match pre {
+            Some(b) if !b.is_empty() => Some(b),
+            _ => STASH
+                .lock()
+                .ok()
+                .and_then(|s| s.get(TRACKED_ENTITY_CLASS).cloned()),
+        }
+    };
+    let Some(bytes) = composed else {
+        cplug_sdk::log::info(
+            "[c-entities] b143 ISRV send needle: TrackedEntity bytes absent — the idle-serve ledger stays off",
+        );
+        return;
+    };
+    let res = std::panic::catch_unwind(|| {
+        patch::insert_static_call_at_start(
+            bytes.clone(),
+            "sendToTrackingPlayers",
+            "(Lnet/minecraft/network/protocol/Packet;)V",
+            HOOKS_CLASS,
+            "isrvSend",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        )
+    });
+    match res {
+        Ok(Ok(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(TRACKED_ENTITY_CLASS, b);
+            }
+            ISRV_SEND_WOVEN.store(true, Ordering::Release);
+            let raised = set_java_bool("setIsrvWoven", true);
+            cplug_sdk::log::info(&format!(
+                "[c-entities] b143 ISRV send needle woven (sendToTrackingPlayers prefix, woven-raised={raised})"
+            ));
+        }
+        _ => {
+            cplug_sdk::log::info(
+                "[c-entities] b143 ISRV send needle refused — the idle-serve ledger stays off (arm honest)",
+            );
+        }
+    }
+}
+
+/// b143(c): THE seenBy-RANGE CENSUS needle — the offset-0 prefix on
+/// ChunkMap$TrackedEntity.removePlayer passing (receiver, player) to
+/// CeHooks.rgcRemove. javap 26.3: `public void removePlayer(ServerPlayer)`
+/// — the explicit per-connection removal (the updatePlayer out-of-range
+/// tail, the clearPlayers path, the broadcast death removal — every
+/// subscription death funnels here). Composed ON TOP of the TT/skip/knock/
+/// VLSN/ISRV stages (the b118 knock prefix already rides this method with
+/// the receiver-only form — the (te, player) needle stacks at bc 0, both
+/// run, both stack-neutral). The gate rides CE_RGCEN=1 (unset = the exact
+/// pre-b143 shape).
+fn precompute_rgc_remove(loader: jni::jobject) {
+    let _ = loader; // the splice machine is pure bytecode — no env needed
+    if std::env::var("CE_RGCEN").as_deref() != Ok("1") {
+        return; // the exact pre-b143 shape
+    }
+    let composed = {
+        let pre = PRECOMPUTED
+            .lock()
+            .ok()
+            .and_then(|pc| pc.get(TRACKED_ENTITY_CLASS).cloned());
+        match pre {
+            Some(b) if !b.is_empty() => Some(b),
+            _ => STASH
+                .lock()
+                .ok()
+                .and_then(|s| s.get(TRACKED_ENTITY_CLASS).cloned()),
+        }
+    };
+    let Some(bytes) = composed else {
+        cplug_sdk::log::info(
+            "[c-entities] b143 RGC remove needle: TrackedEntity bytes absent — the range census stays off",
+        );
+        return;
+    };
+    let res = std::panic::catch_unwind(|| {
+        patch::insert_static_call_at_start(
+            bytes.clone(),
+            "removePlayer",
+            "(Lnet/minecraft/server/level/ServerPlayer;)V",
+            HOOKS_CLASS,
+            "rgcRemove",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        )
+    });
+    match res {
+        Ok(Ok(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(TRACKED_ENTITY_CLASS, b);
+            }
+            RGC_WOVEN.store(true, Ordering::Release);
+            let raised = set_java_bool("setRgcWoven", true);
+            cplug_sdk::log::info(&format!(
+                "[c-entities] b143 RGC remove needle woven (removePlayer prefix, woven-raised={raised})"
+            ));
+        }
+        _ => {
+            cplug_sdk::log::info(
+                "[c-entities] b143 RGC remove needle refused — the range census stays off (honest)",
             );
         }
     }

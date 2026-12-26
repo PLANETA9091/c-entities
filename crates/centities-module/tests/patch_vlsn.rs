@@ -636,3 +636,192 @@ fn b140_send_needle_on_real_trackedentity() {
     .unwrap();
     assert_eq!(b2, b2b, "the weave is deterministic");
 }
+
+/// b143(b): THE IDLE-SERVE send needle on the REAL TrackedEntity bytes —
+/// the STACKED composition the precompute chain builds: the censusSend
+/// prefix first (the b140 stage), then the isrvSend prefix composed ON TOP
+/// (the precompute_isrv_send stage). The last insert runs first at offset
+/// 0, so the final code opens with the isrv probe (aload 0; aload 1;
+/// invokestatic isrvSend) followed by the censusSend probe. The structural
+/// contract mirrors the b140 checks.
+#[test]
+fn b143_isrv_needle_stacks_on_real_trackedentity() {
+    let rd = Reader::new(TRACKED_ENTITY);
+    let base_frames =
+        smt_check(TRACKED_ENTITY, &rd, "sendToTrackingPlayers", PKT_DESC);
+
+    // ---- stage 1: the b140 censusSend prefix (the PRECOMPUTED entry) ----
+    let b1 = insert_static_call_at_start(
+        TRACKED_ENTITY.to_vec(),
+        "sendToTrackingPlayers",
+        PKT_DESC,
+        HOOKS,
+        "censusSend",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .expect("the censusSend stage must land on the real 26.3 body");
+
+    // ---- stage 2: the b143 isrvSend prefix composed ON TOP ----
+    let b2 = insert_static_call_at_start(
+        b1,
+        "sendToTrackingPlayers",
+        PKT_DESC,
+        HOOKS,
+        "isrvSend",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .expect("the isrvSend stage must land on the real 26.3 body");
+
+    // ---- the woven bytes must satisfy the same structural contract ----
+    let rd2 = Reader::new(&b2);
+    walk_check(&b2, &rd2, "sendToTrackingPlayers", PKT_DESC);
+    let w_frames =
+        smt_check(&b2, &rd2, "sendToTrackingPlayers", PKT_DESC);
+    assert_eq!(
+        base_frames.len(),
+        w_frames.len(),
+        "frame count must not change"
+    );
+
+    // the code opens with the isrv probe (the LAST insert runs first)
+    let (_, _, cs, ce, _, _) =
+        rd2.find_method(&b2, "sendToTrackingPlayers", PKT_DESC);
+    let code = &b2[cs..ce];
+    assert_eq!(code[0], 0x19, "aload 0 (the isrv receiver)");
+    assert_eq!(code[1], 0x00);
+    assert_eq!(code[2], 0x19, "aload 1 (the isrv packet)");
+    assert_eq!(code[3], 0x01);
+    assert_eq!(code[4], 0xb8, "invokestatic isrvSend");
+    let idx = u16at(code, 5);
+    let (hc, hn, hd) = rd2.mref(&b2, idx);
+    assert_eq!(hc, HOOKS);
+    assert_eq!(hn, "isrvSend");
+    assert_eq!(hd, "(Ljava/lang/Object;Ljava/lang/Object;)V");
+    // the censusSend probe follows immediately (the earlier stage survives)
+    assert_eq!(code[7], 0x19, "aload 0 (the census receiver)");
+    assert_eq!(code[8], 0x00);
+    assert_eq!(code[9], 0x19, "aload 1 (the census packet)");
+    assert_eq!(code[10], 0x01);
+    assert_eq!(code[11], 0xb8, "invokestatic censusSend");
+    let idx2 = u16at(code, 12);
+    let (hc2, hn2, _) = rd2.mref(&b2, idx2);
+    assert_eq!(hc2, HOOKS);
+    assert_eq!(hn2, "censusSend");
+
+    // the deterministic re-weave
+    let b1b = insert_static_call_at_start(
+        TRACKED_ENTITY.to_vec(),
+        "sendToTrackingPlayers",
+        PKT_DESC,
+        HOOKS,
+        "censusSend",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .unwrap();
+    let b2b = insert_static_call_at_start(
+        b1b,
+        "sendToTrackingPlayers",
+        PKT_DESC,
+        HOOKS,
+        "isrvSend",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .unwrap();
+    assert_eq!(b2, b2b, "the stacked weave is deterministic");
+}
+
+/// b143(c): THE seenBy-RANGE census needle on the REAL removePlayer —
+/// the STACKED composition: the b118 knock prefix (the receiver-only
+/// probeTpKnock) first, then the rgcRemove (te, player) prefix composed ON
+/// TOP. javap 26.3 ground truth: `public void removePlayer(ServerPlayer)`.
+#[test]
+fn b143_rgc_needle_on_real_removeplayer() {
+    const RP_DESC: &str = "(Lnet/minecraft/server/level/ServerPlayer;)V";
+    let rd = Reader::new(TRACKED_ENTITY);
+    let base_boundaries = walk_check(TRACKED_ENTITY, &rd, "removePlayer", RP_DESC);
+    assert!(!base_boundaries.is_empty());
+    let base_frames = smt_check(TRACKED_ENTITY, &rd, "removePlayer", RP_DESC);
+
+    // ---- stage 1: the b118 knock (the receiver-only probe) ----
+    let b1 = insert_static_call_at_start(
+        TRACKED_ENTITY.to_vec(),
+        "removePlayer",
+        RP_DESC,
+        HOOKS,
+        "probeTpKnock",
+        "(Ljava/lang/Object;)V",
+        &[(0, b'L')],
+    )
+    .expect("the b118 knock must land on the real 26.3 body");
+
+    // ---- stage 2: the rgcRemove (te, player) needle composed ON TOP ----
+    let b2 = insert_static_call_at_start(
+        b1,
+        "removePlayer",
+        RP_DESC,
+        HOOKS,
+        "rgcRemove",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .expect("the rgcRemove needle must land on the real 26.3 body");
+
+    // ---- the structural contract ----
+    let rd2 = Reader::new(&b2);
+    walk_check(&b2, &rd2, "removePlayer", RP_DESC);
+    let w_frames = smt_check(&b2, &rd2, "removePlayer", RP_DESC);
+    assert_eq!(
+        base_frames.len(),
+        w_frames.len(),
+        "frame count must not change"
+    );
+
+    // the code opens with the rgc probe (the LAST insert runs first)
+    let (_, _, cs, ce, _, _) = rd2.find_method(&b2, "removePlayer", RP_DESC);
+    let code = &b2[cs..ce];
+    assert_eq!(code[0], 0x19, "aload 0 (the rgc receiver)");
+    assert_eq!(code[1], 0x00);
+    assert_eq!(code[2], 0x19, "aload 1 (the rgc player)");
+    assert_eq!(code[3], 0x01);
+    assert_eq!(code[4], 0xb8, "invokestatic rgcRemove");
+    let idx = u16at(code, 5);
+    let (hc, hn, hd) = rd2.mref(&b2, idx);
+    assert_eq!(hc, HOOKS);
+    assert_eq!(hn, "rgcRemove");
+    assert_eq!(hd, "(Ljava/lang/Object;Ljava/lang/Object;)V");
+    // the b118 knock probe follows (aload 0 + invokestatic — 4 bytes)
+    assert_eq!(code[7], 0x19, "aload 0 (the knock receiver)");
+    assert_eq!(code[8], 0x00);
+    assert_eq!(code[9], 0xb8, "invokestatic probeTpKnock");
+    let idx2 = u16at(code, 10);
+    let (hc2, hn2, _) = rd2.mref(&b2, idx2);
+    assert_eq!(hc2, HOOKS);
+    assert_eq!(hn2, "probeTpKnock");
+
+    // the deterministic re-weave
+    let b1b = insert_static_call_at_start(
+        TRACKED_ENTITY.to_vec(),
+        "removePlayer",
+        RP_DESC,
+        HOOKS,
+        "probeTpKnock",
+        "(Ljava/lang/Object;)V",
+        &[(0, b'L')],
+    )
+    .unwrap();
+    let b2b = insert_static_call_at_start(
+        b1b,
+        "removePlayer",
+        RP_DESC,
+        HOOKS,
+        "rgcRemove",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .unwrap();
+    assert_eq!(b2, b2b, "the stacked weave is deterministic");
+}
