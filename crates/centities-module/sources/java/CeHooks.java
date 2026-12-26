@@ -3134,6 +3134,8 @@ public final class CeHooks {
                           + ttwGeoMiss
                           + " ttwg=" + ttwG + "/" + ttwGMob + "/"
                           + ttwGMobTracked + "/" + ttwCn
+                          + " ttwgk=" + ttwGItem + "/" + ttwGStand + "/"
+                          + ttwGOther
                         : "off")
                 // b143(c): THE seenBy-RANGE CENSUS token — rm/decl/In/Out/
                 // NoRange (rm = the TRUE removal events — the player's
@@ -3224,10 +3226,37 @@ public final class CeHooks {
                 + "/" + sitN + "/" + sitNpoison + "/" + SIT_MIRROR_SCHEME
                 // B28: the NM position mirror — belt verdicts / poisons / scheme.
                 + " nmp=" + nmpN + "/" + nmpPoison + "/" + NM_MIRROR_SCHEME
+                // b178: THE ACTIVATION ENTITY-SURFACE SERVE belt (CE_AENT)
+                // — served/refused/inline/fork/bad + the arm state (the
+                // refusal = the vanilla tail for the player, the honest
+                // safety valve; bad = the FATAL latch — the bridge died
+                // the ACTIVE way and the replica serves; both must stay
+                // ZERO on a healthy flight: refused>0 is legal ONLY when
+                // the scan refuses — the ARENA-miss window; bad MUST be 0
+                // — a nonzero bad = the serve aborted mid-pass).
+                + " ae=" + (AENT_ON
+                        ? aeServed + "/" + aeRefused + "/" + aeInline
+                          + "/" + aeFork + "/" + aeBad + "/"
+                          + (AENT_HANDLES_OK ? "ok" : "off")
+                        : "off")
+                // b178: THE REGISTRATION COHORT CENSUS (CE_REG) — the
+                // per-kind ARENA alive totals (i/m/s/o) + the same-instant
+                // pass sums (ttlArn under ttlA=/…/ttlArnSum) + the sampled
+                // stripe: probed/registered/unregistered (i/m/s/o) + the
+                // nearest-player d2 buckets (<64²/<128²/<256²/<512²/>=512²)
+                // + the no-players bucket. off = CE_REG unset.
+                + " reg=" + (REG_ON
+                        ? arItemN + "/" + arMobN + "/" + arStandN + "/"
+                          + arOtherN + "/" + regProbed + "/" + regReg
+                          + "/" + regUn + "/" + regUnI + "/" + regUnM
+                          + "/" + regUnS + "/" + regUnO + "/" + regD1
+                          + "/" + regD2 + "/" + regD3 + "/" + regD4
+                          + "/" + regD5 + "/" + regNoPl
+                        : "off")
                 + " ttlQ=" + ttlQuiet + "/" + ttlQuietBumps + "/" + (TTL_QUIET_ON ? 1 : 0)
                 + "/i0c=" + ttlQuietI0C
                 + " ttlA=" + ttlArena + "/" + AR_N + "/" + (ARENA_TRACKER_ON ? 1 : 0)
-                  + "/" + ttlSizeSum
+                  + "/" + ttlSizeSum + "/" + ttlArnSum
                 + " tlM=" + tlMirrorTicks + "/" + tlMirrorRawTicks + "/" + TL_MIRROR_N
                 + "/" + (TL_MIRROR_BACKFILLED ? 1 : 0) + "/" + (TL_MIRROR_OK ? 1 : 0)
                 + " wl=" + walkLvlCaptures + "/" + walkLvlSkips + "/" + (WALK_LVL_ON ? 1 : 0)
@@ -3792,6 +3821,412 @@ public final class CeHooks {
         AS_ACC[w][1] += miss;
     }
 
+    // ==================================================================
+    // b178 — THE ACTIVATION ENTITY-SURFACE SERVE (CE_AENT). THE QUEUE-178
+    // ITEM (1) DIET — the ROUTER-INVISIBLE form the b117 verdict asked for.
+    //
+    // THE CENSUS (scripts/b178_callers.py on the fresh b177 ON-leg profile,
+    // run 51986248330, the FULL-DEPTH stacks — the jfr print
+    // --stack-depth 64 lesson the b117 session already recorded: the era
+    // censuses read 5-frame-truncated prints): the AABB.intersects family
+    // on the mixed-200k ON leg = 2.35% of samples, and the full depth names
+    // the owners EXACTLY:
+    //   2.25% = ChunkEntitySlices.getEntities <- EntityLookup.getEntities
+    //           <- mirror <- mirrorMaybeTimed <- getEntities$ (the weave)
+    //           <- Level.getEntities <- ActivationRange.activateEntities
+    //           line 161 <- ServerLevel.tick — THE ACTIVATION maxBB QUERY
+    //           riding the mirror route (the b117 census rank-1, verbatim);
+    //   0.10% = Level.getPushableEntities <- LivingEntity.pushEntities
+    //           <- aiStep — the push route (the b94 verdict's 11% residual);
+    //   0.57% = AABB.intersects <- ActivationRange.activateEntity line 184
+    //           <- activateEntities — THE CONSUMER's own per-candidate
+    //           type-box check.
+    // THE b117 CLOSURE: the serve lived INSIDE getEntities (the ref-pin
+    // check + the refusals rode the router's evidence — fastMs 80->1081,
+    // bigbox 0/0->24/594,060, +27 paired) and the direction closed with
+    // "waits for a router-INVISIBLE form". THE FORM: the weave moves OFF
+    // getEntities ONTO ActivationRange.activateEntities ITSELF
+    // (replace_body — the javap 26.3 body pinned below) — the activation
+    // traffic NEVER REACHES the router weave (no getEntities call, no
+    // refuse, no EMA evidence shift for the remaining queries; the
+    // mirror-route counters lose the activation rows only). The scan is
+    // the b95-proven nativeActivationScan (the index half, three flights),
+    // the stamps are the b105-proven fork workers (the EXACT activateEntity
+    // algebra bc 0-53, parity GREEN twice) — both bricks ride UNCHANGED.
+    //
+    // THE VANILLA BODY (javap 26.3, activateEntities(Level) bc 0-545):
+    //   ranges misc/raider/animal/monster/water/flyingMonster/villager
+    //     <- spigotConfig (the 7 iloads);
+    //   wakeupInactiveRemaining{Animals,Villagers,Monsters,Flying}
+    //     = min(current+1, wakeUpInactive{...});   (bc 60-137)
+    //   max = max(max(max(max(max(max(monster,animal),raider),misc),
+    //     flying),water),villager);                (bc 140-189)
+    //   max = min((simulationDistance << 4) - 8, max);  (bc 191-208: the
+    //     SHIFT FIRST, then the subtract — ishl; bipush 8; isub)
+    //   for (Player player : level.players()):
+    //     player.activatedTick = currentTick;      (bc 243-249)
+    //     if (ignoreSpectatorActivation && isSpectator()) continue; (252-270)
+    //     maxBB = bb.inflate(max, getHeight(), max);      (273-296)
+    //     7x ActivationType.<CONST>.boundingBox = bb.inflate(range, h, range)
+    //       in the order MISC RAIDER ANIMAL MONSTER WATER FLYING_MONSTER
+    //       VILLAGER;                             (299-451)
+    //     list = level.getEntities(null, maxBB, lambda$0)  (454-470 — the
+    //       lambda is a CONSTANT TRUE, iconst_1; ireturn — pinned)
+    //     markersTick = paperConfig().entities.markers.tick; (472-485)
+    //     for (Entity e : list) { if (!markersTick && e instanceof Marker)
+    //       continue; activateEntity(e); }        (487-539)
+    // activateEntity(Entity) bc 0-53 (the b105 pin, verbatim): the
+    // currentTick guard; the defaultActivationState stamp; the type-box
+    // intersects stamp.
+    //
+    // THE SERVE: the preamble replicated PLAINLY (every field is public —
+    // javap: the 4 wakeup ints, spigotConfig, activatedTick,
+    // defaultActivationState, activationType); the static maxBB write via
+    // the Unsafe static base/offset (package-private); the 7 type boxes
+    // via the b105 instance offsets (ACT box offs — OWN init, the b78
+    // fix-independence rule: no cross-brick handle dependency); the scan
+    // + flushIfPending (the b95 freshness pattern); n >= 0 = the stamps
+    // (the CE_ASTAMP fork route when the pool is live, else the INLINE
+    // route — the same algebra on the tick thread); n < 0 = the refusal
+    // routes the EXACT vanilla tail for THIS player (the getEntities
+    // weave call — the era behavior — + the consumer loop). The state
+    // writes (activatedTick, boxes, wakeup counters) happen BEFORE the
+    // serve decision — a mid-serve throw CANNOT re-run them (the wakeup
+    // mins and the stamps would double-apply): the throw surfaces as the
+    // b93 FATAL class (lastError + the ACTIVE kill — the getEntities
+    // bridge precedent; the missed stamps self-heal next tick, the
+    // currentTick guard).
+    //
+    // THE PASSIVE-TOKEN CONTRACT: the weave lands UNCONDITIONALLY (the
+    // env gates the serve; unset/0 = the exact vanilla replica — the
+    // observable state identical: the same writes in the same order, the
+    // same query, the same stamps). The parity legs are playerless —
+    // the per-player loop is inert there; the arm rides the extra_env
+    // (the honest b95-era shape). Belt ae=served/refused/inline/fork/bad
+    // + ok/off (the leading-space anchor rule: the token must not shadow
+    // aq=/as=). Kill switch CE_AENT=0 = the exact pre-b178 shape.
+    // ==================================================================
+    public static final boolean AENT_ON =
+            "1".equals(System.getenv("CE_AENT"));
+    public static volatile long aeServed = 0, aeRefused = 0, aeInline = 0,
+            aeFork = 0, aeBad = 0;
+    // the b178 own handles (the fix-independence rule): the ActivationRange
+    // maxBB static base/offset + the 7 ActivationType constants + their
+    // boundingBox instance offsets (the b105 resolved the same shapes —
+    // OWN copies here).
+    private static volatile Object AENT_MAXBB_BASE;
+    private static volatile long AENT_MAXBB_OFF = -1;
+    private static volatile Object[] AENT_TYPES;
+    private static volatile long AENT_BOX_OFF = -1;
+    private static volatile boolean AENT_HANDLES_OK = false;
+    private static final String[] AENT_TYPE_NAMES = {
+        "MISC", "RAIDER", "ANIMAL", "MONSTER", "WATER",
+        "FLYING_MONSTER", "VILLAGER"};
+    // the lambda$activateEntities$0 pin: a CONSTANT TRUE predicate
+    // (javap iconst_1; ireturn) — the tail route passes the same shape.
+    private static final java.util.function.Predicate<Entity> AENT_TRUE =
+            e -> true;
+
+    private static synchronized boolean initAentHandles() {
+        if (AENT_HANDLES_OK) return true;
+        try {
+            Class<?> ar = Class.forName(
+                    "io.papermc.paper.entity.activation.ActivationRange");
+            java.lang.reflect.Field mf = ar.getDeclaredField("maxBB");
+            mf.setAccessible(true);
+            AENT_MAXBB_BASE = U.staticFieldBase(mf);
+            AENT_MAXBB_OFF = U.staticFieldOffset(mf);
+            Class<?> at = Class.forName(
+                    "io.papermc.paper.entity.activation.ActivationType");
+            java.lang.reflect.Field bf = at.getDeclaredField("boundingBox");
+            bf.setAccessible(true);
+            long boff = U.objectFieldOffset(bf);
+            Object[] types = new Object[AENT_TYPE_NAMES.length];
+            for (int i = 0; i < AENT_TYPE_NAMES.length; i++) {
+                java.lang.reflect.Field tf =
+                        at.getDeclaredField(AENT_TYPE_NAMES[i]);
+                tf.setAccessible(true);
+                types[i] = tf.get(null);
+                if (types[i] == null) return false;
+            }
+            if (U == null || AENT_MAXBB_BASE == null || boff < 0) {
+                return false;
+            }
+            AENT_TYPES = types;
+            AENT_BOX_OFF = boff;
+            AENT_HANDLES_OK = true;
+            return true;
+        } catch (Throwable t) {
+            lastError = System.nanoTime();
+            lastErrorText = "initAentHandles: " + t;
+            return false;
+        }
+    }
+
+    /** b178: the replacement body of ActivationRange.activateEntities
+     *  (Level) — the weave calls here with slot 0 = the level. Unset env
+     *  = the exact vanilla replica (the passive-token contract); set =
+     *  the serve. */
+    public static void activateEntities(Level level) {
+        if (!AENT_ON) {
+            activateEntitiesVanilla(level);
+            return;
+        }
+        if (!ACTIVE) {
+            aeBad++;
+            activateEntitiesVanilla(level);
+            return;
+        }
+        try {
+            if (!(level instanceof net.minecraft.server.level.ServerLevel sl)
+                    || !cplugReady || !INDEXING) {
+                aeRefused++;
+                activateEntitiesVanilla(level);
+                return;
+            }
+            int wid = worldId(sl);
+            if (wid < 0 || !initAentHandles()) {
+                aeRefused++;
+                activateEntitiesVanilla(level);
+                return;
+            }
+            activateEntitiesServe(level, sl, wid);
+        } catch (Throwable t) {
+            // the FATAL class (the b93 precedent): the state writes have
+            // begun — NO vanilla re-run (the wakeup mins would double-
+            // apply); the missed stamps self-heal next tick (the
+            // currentTick guard). The bridge dies the getEntities way.
+            lastError = System.nanoTime();
+            lastErrorText = "aent: " + t;
+            aeBad++;
+            ACTIVE = false; // never break the server
+        }
+    }
+
+    /** b178: the serve route — the javap-pinned preamble replicated
+     *  plainly, then the per-player loop with the scan/stamp serve and
+     *  the refusal's vanilla tail. */
+    private static void activateEntitiesServe(Level level,
+            net.minecraft.server.level.ServerLevel sl, int wid) {
+        org.spigotmc.SpigotWorldConfig sc = level.spigotConfig;
+        int misc = sc.miscActivationRange;
+        int raider = sc.raiderActivationRange;
+        int animal = sc.animalActivationRange;
+        int monster = sc.monsterActivationRange;
+        int water = sc.waterActivationRange;
+        int flying = sc.flyingMonsterActivationRange;
+        int villager = sc.villagerActivationRange;
+        // bc 60-137: the four wakeup mins (the same order)
+        level.wakeupInactiveRemainingAnimals = Math.min(
+                level.wakeupInactiveRemainingAnimals + 1,
+                sc.wakeUpInactiveAnimals);
+        level.wakeupInactiveRemainingVillagers = Math.min(
+                level.wakeupInactiveRemainingVillagers + 1,
+                sc.wakeUpInactiveVillagers);
+        level.wakeupInactiveRemainingMonsters = Math.min(
+                level.wakeupInactiveRemainingMonsters + 1,
+                sc.wakeUpInactiveMonsters);
+        level.wakeupInactiveRemainingFlying = Math.min(
+                level.wakeupInactiveRemainingFlying + 1,
+                sc.wakeUpInactiveFlying);
+        // bc 140-208: the max chain + the sim-distance clamp
+        int max = Math.max(monster, animal);
+        max = Math.max(max, raider);
+        max = Math.max(max, misc);
+        max = Math.max(max, flying);
+        max = Math.max(max, water);
+        max = Math.max(max, villager);
+        max = Math.min((sc.simulationDistance << 4) - 8, max);
+        boolean ignoreSpectators = sc.ignoreSpectatorActivation;
+        boolean markersTick = sl.paperConfig().entities.markers.tick;
+        int currTick = net.minecraft.server.MinecraftServer.currentTick;
+        int h = level.getHeight();
+        java.util.List<?> players = level.players();
+        if (players == null || players.isEmpty()) {
+            // the playerless pass: the vanilla loop body never runs (the
+            // iterator is empty); the preamble state writes above ARE the
+            // whole pass. Nothing to serve.
+            return;
+        }
+        Object[] types = AENT_TYPES;
+        long boff = AENT_BOX_OFF;
+        for (Object po : players) {
+            net.minecraft.world.entity.player.Player player =
+                    (net.minecraft.world.entity.player.Player) po;
+            player.activatedTick = currTick; // bc 243-249
+            if (ignoreSpectators && player.isSpectator()) {
+                continue; // bc 252-270
+            }
+            AABB pbb = player.getBoundingBox();
+            AABB maxbb = pbb.inflate(max, h, max); // bc 279-296
+            U.putObject(AENT_MAXBB_BASE, AENT_MAXBB_OFF, maxbb);
+            // bc 299-451: the 7 type boxes, the exact order
+            U.putObject(types[0], boff, pbb.inflate(misc, h, misc));
+            U.putObject(types[1], boff, pbb.inflate(raider, h, raider));
+            U.putObject(types[2], boff, pbb.inflate(animal, h, animal));
+            U.putObject(types[3], boff, pbb.inflate(monster, h, monster));
+            U.putObject(types[4], boff, pbb.inflate(water, h, water));
+            U.putObject(types[5], boff, pbb.inflate(flying, h, flying));
+            U.putObject(types[6], boff, pbb.inflate(villager, h, villager));
+            // THE SERVE: the native index scan (the b95-proven half)
+            flushIfPending();
+            int n = nativeActivationScan(wid, maxbb.minX, maxbb.minY,
+                    maxbb.minZ, maxbb.maxX, maxbb.maxY, maxbb.maxZ, AQ_IDS);
+            if (n < 0) {
+                // the refusal = the EXACT vanilla tail for this player
+                // (the query rides the woven router — the era behavior)
+                aeRefused++;
+                List<Entity> list = level.getEntities((Entity) null, maxbb,
+                        AENT_TRUE);
+                for (int i = 0; i < list.size(); i++) {
+                    Entity e = list.get(i);
+                    if (!markersTick && e instanceof
+                            net.minecraft.world.entity.Marker) {
+                        continue;
+                    }
+                    actEntityVanilla(e, currTick, boff);
+                }
+                continue;
+            }
+            aeServed++;
+            if (CE_ASTAMP && RV_W != null && !AST_LATCH_BAD) {
+                // the b105 fork route: the boxes are WRITTEN (the fork
+                // captures them — the same window the vanilla consumer
+                // would read)
+                rvStampFork(n, currTick, markersTick);
+                aeFork++;
+            } else {
+                // the inline route: the same algebra, the tick thread
+                long stamped = 0, miss = 0;
+                for (int i = 0; i < n; i++) {
+                    long id = AQ_IDS[i];
+                    Entity e = arenaRef(id);
+                    if (e == null
+                            || RM_BIT[(int) (id & 0xFFFF_FFFFL) & AMASK]
+                                    == 1) {
+                        miss++;
+                        continue;
+                    }
+                    if (!markersTick && e instanceof
+                            net.minecraft.world.entity.Marker) {
+                        continue;
+                    }
+                    if (currTick <= e.activatedTick) continue;
+                    if (e.defaultActivationState) {
+                        e.activatedTick = currTick;
+                        stamped++;
+                        continue;
+                    }
+                    Object ty = e.activationType;
+                    AABB tb = (AABB) U.getObject(ty, boff);
+                    if (tb != null && tb.intersects(e.getBoundingBox())) {
+                        e.activatedTick = currTick;
+                        stamped++;
+                    }
+                }
+                asStamped += stamped;
+                asMiss += miss;
+                aeInline++;
+            }
+        }
+    }
+
+    /** b178: the EXACT activateEntity body (javap bc 0-53) for the tail
+     *  route — the type box read rides the same instance offset the
+     *  serve wrote. */
+    private static void actEntityVanilla(Entity e, long currTick,
+            long boff) {
+        if (currTick <= e.activatedTick) return; // bc 0-9
+        if (e.defaultActivationState) {          // bc 12-16
+            e.activatedTick = currTick;          // bc 19-24
+            return;
+        }
+        Object ty = e.activationType;            // bc 28-31
+        AABB tb = (AABB) U.getObject(ty, boff);  // bc 32-34
+        if (tb != null && tb.intersects(e.getBoundingBox())) { // bc 39-42
+            e.activatedTick = currTick;          // bc 45-50
+        }
+    }
+
+    /** b178: the EXACT vanilla replica of activateEntities(Level) — the
+     *  passive-token shape (the env unset/0, the refusal paths' first
+     *  hop, the disarm). Every observable write in the vanilla order;
+     *  the query rides the woven getEntities (the era behavior). */
+    public static void activateEntitiesVanilla(Level level) {
+        org.spigotmc.SpigotWorldConfig sc = level.spigotConfig;
+        int misc = sc.miscActivationRange;
+        int raider = sc.raiderActivationRange;
+        int animal = sc.animalActivationRange;
+        int monster = sc.monsterActivationRange;
+        int water = sc.waterActivationRange;
+        int flying = sc.flyingMonsterActivationRange;
+        int villager = sc.villagerActivationRange;
+        level.wakeupInactiveRemainingAnimals = Math.min(
+                level.wakeupInactiveRemainingAnimals + 1,
+                sc.wakeUpInactiveAnimals);
+        level.wakeupInactiveRemainingVillagers = Math.min(
+                level.wakeupInactiveRemainingVillagers + 1,
+                sc.wakeUpInactiveVillagers);
+        level.wakeupInactiveRemainingMonsters = Math.min(
+                level.wakeupInactiveRemainingMonsters + 1,
+                sc.wakeUpInactiveMonsters);
+        level.wakeupInactiveRemainingFlying = Math.min(
+                level.wakeupInactiveRemainingFlying + 1,
+                sc.wakeUpInactiveFlying);
+        int max = Math.max(monster, animal);
+        max = Math.max(max, raider);
+        max = Math.max(max, misc);
+        max = Math.max(max, flying);
+        max = Math.max(max, water);
+        max = Math.max(max, villager);
+        max = Math.min((sc.simulationDistance << 4) - 8, max);
+        boolean ignoreSpectators = sc.ignoreSpectatorActivation;
+        boolean markersTick = level instanceof
+                net.minecraft.server.level.ServerLevel sl
+                ? sl.paperConfig().entities.markers.tick
+                : false;
+        int currTick = net.minecraft.server.MinecraftServer.currentTick;
+        int h = level.getHeight();
+        Object[] types = AENT_TYPES;
+        long boff = AENT_BOX_OFF;
+        java.util.List<?> players = level.players();
+        if (players == null) return;
+        for (Object po : players) {
+            net.minecraft.world.entity.player.Player player =
+                    (net.minecraft.world.entity.player.Player) po;
+            player.activatedTick = currTick;
+            if (ignoreSpectators && player.isSpectator()) continue;
+            AABB pbb = player.getBoundingBox();
+            AABB maxbb = pbb.inflate(max, h, max);
+            if (AENT_HANDLES_OK && AENT_MAXBB_BASE != null) {
+                // the vanilla putstatic (the serve's handle pair owns the
+                // write; the vanilla body's own bytecode would do the
+                // same — the replica keeps the observable write)
+                U.putObject(AENT_MAXBB_BASE, AENT_MAXBB_OFF, maxbb);
+            }
+            if (AENT_HANDLES_OK && types != null && boff >= 0) {
+                U.putObject(types[0], boff, pbb.inflate(misc, h, misc));
+                U.putObject(types[1], boff, pbb.inflate(raider, h, raider));
+                U.putObject(types[2], boff, pbb.inflate(animal, h, animal));
+                U.putObject(types[3], boff, pbb.inflate(monster, h, monster));
+                U.putObject(types[4], boff, pbb.inflate(water, h, water));
+                U.putObject(types[5], boff, pbb.inflate(flying, h, flying));
+                U.putObject(types[6], boff,
+                        pbb.inflate(villager, h, villager));
+            }
+            List<Entity> list = level.getEntities((Entity) null, maxbb,
+                    AENT_TRUE);
+            for (int i = 0; i < list.size(); i++) {
+                Entity e = list.get(i);
+                if (!markersTick && e instanceof
+                        net.minecraft.world.entity.Marker) {
+                    continue;
+                }
+                actEntityVanilla(e, currTick, boff);
+            }
+        }
+    }
+
     /** L86: the routing/EMA bookkeeping shared by BOTH getEntities weaves
      *  (the entity-typed and the class-typed). Verbatim move of the L4/L4b/
      *  L4d block out of the entity-typed bridge — behavior identical, one
@@ -4272,6 +4707,7 @@ public final class CeHooks {
                 // L174: the arena-tracker coverage counter.
                 if (ARENA[paSlot] == null) {
                     AR_N++;
+                    if (REG_ON) arKindAdd(e); // b178: the per-kind alive totals
                     int wq = paSlot >> 6;
                     if (AR_WORD_CNT[wq]++ == 0) {
                         ARENA_NZ[wq >> 6] |= 1L << (wq & 63);
@@ -4317,6 +4753,7 @@ public final class CeHooks {
                 // L174: the arena-tracker coverage counter — the slot dies here.
                 if (ARENA[prSlot] != null) {
                     AR_N--;
+                    if (REG_ON) arKindRemove(e); // b178: the per-kind alive totals
                     int wq = prSlot >> 6;
                     if (--AR_WORD_CNT[wq] == 0) {
                         ARENA_NZ[wq >> 6] &= ~(1L << (wq & 63));
@@ -5779,6 +6216,7 @@ public final class CeHooks {
                         // (the ARM-time sweep registers the pre-ARM population).
                         if (ARENA[enId & AMASK] == null) {
                             AR_N++;
+                            if (REG_ON) arKindAdd(en); // b178: the per-kind alive totals
                             int wq = enId & AMASK;
                             wq >>= 6;
                             if (AR_WORD_CNT[wq]++ == 0) {
@@ -13914,6 +14352,171 @@ public final class CeHooks {
     // the moonrise$tick walk is tick-thread only)
     public static long ttwCn = 0;
     public static volatile long ttwG = 0, ttwGMob = 0, ttwGMobTracked = 0;
+    // b178: the registered-cohort KIND splits (the stripe's moonrise$tick
+    // calls = the REGISTERED rows — the per-kind per-pass estimate rides
+    // the same x16 sample the ttwGMob read rides)
+    public static volatile long ttwGItem = 0, ttwGStand = 0, ttwGOther = 0;
+
+    // ==================================================================
+    // b178 — THE REGISTRATION COHORT CENSUS (CE_REG). THE QUEUE-178 ITEM
+    // (2): the b177 registration census (ttlSizeSum) named ~33.4k entities
+    // (21.6%) OUTSIDE the moonrise trackers flow (the list ~121,315 rows/
+    // pass vs AR_N 154,702) — the cohort is UNNAMED: kind? chunk status?
+    // THE CENSUS (counters only, the passive-token contract — the
+    // instanceof sites fold at the JIT when unset):
+    //   (a) the per-kind ARENA alive totals — O(1) at the SAME choke
+    //       points AR_N is maintained (probeAdd/probeRemove/backfill):
+    //       ItemEntity/Mob/ArmorStand/other. The unregistered per-kind
+    //       = arKindN - the registered per-kind estimate (ttwg x16).
+    //   (b) the SAME-INSTANT pass sizes: ttlSizeSum (the trackers list)
+    //       + ttlArnSum (AR_N at the pass entry) — the per-pass delta is
+    //       the unregistered cohort count WITHOUT the b177 timing skew
+    //       (the list read and AR_N read at DIFFERENT instants).
+    //   (c) the SAMPLED ARENA stripe (1/64 passes, the deterministic
+    //       rotating seed): per probed live slot — registered?
+    //       (Entity.trackedEntity != null), the kind, and for the
+    //       UNREGISTERED rows the nearest-player distance² buckets
+    //       (<64²/<128²/<256²/<512²/>=512², the no-players-in-level
+    //       bucket separate) — the chunk-status question answers BY
+    //       NUMBERS (the vanilla registration semantics = the
+    //       entity-ticking chunks = the simulation-distance ring around
+    //       a player: an unregistered row NEAR a player names the bug
+    //       class, an unregistered row far from every player is the
+    //       honest chunk-system shape).
+    // Belt: reg=n/ur/i/m/s/o/d1/d2/d3/d4/d5/np + ttlArn= on the pass
+    // sums. off = CE_REG unset.
+    // ==================================================================
+    public static final boolean REG_ON =
+            "1".equals(System.getenv("CE_REG"));
+    // (a) the per-kind ARENA alive totals (the choke points)
+    public static volatile long arItemN = 0, arMobN = 0, arStandN = 0,
+            arOtherN = 0;
+    // (b) the same-instant pass sums
+    public static volatile long ttlArnSum = 0;
+    public static long regPass = 0; // the rotating pass counter (plain —
+                                    // the tick thread only)
+    // (c) the sampled stripe
+    public static volatile long regProbed = 0, regReg = 0, regUn = 0,
+            regUnI = 0, regUnM = 0, regUnS = 0, regUnO = 0,
+            regD1 = 0, regD2 = 0, regD3 = 0, regD4 = 0, regD5 = 0,
+            regNoPl = 0, regSkip = 0;
+
+    /** b178: the per-kind classification at the ARENA choke points —
+     *  the same instanceof order everywhere (the rgc kind-split
+     *  precedent). */
+    private static void arKindAdd(Entity e) {
+        if (e instanceof net.minecraft.world.entity.item.ItemEntity) {
+            arItemN++;
+        } else if (e instanceof net.minecraft.world.entity.Mob) {
+            arMobN++;
+        } else if (e instanceof net.minecraft.world.entity.decoration
+                .ArmorStand) {
+            arStandN++;
+        } else {
+            arOtherN++;
+        }
+    }
+
+    private static void arKindRemove(Entity e) {
+        if (e instanceof net.minecraft.world.entity.item.ItemEntity) {
+            arItemN--;
+        } else if (e instanceof net.minecraft.world.entity.Mob) {
+            arMobN--;
+        } else if (e instanceof net.minecraft.world.entity.decoration
+                .ArmorStand) {
+            arStandN--;
+        } else {
+            arOtherN--;
+        }
+    }
+
+    /** b178: the sampled ARENA stripe — the unregistered cohort's shape.
+     *  1/64 passes; the probed slots ride the deterministic
+     *  (slot & 1023) == seed filter (the CE_TRC precedent — the
+     *  proportions survive). Swallow discipline: the census never breaks
+     *  the pass. */
+    private static void regStripe(net.minecraft.server.level.ServerLevel sl) {
+        try {
+            long[] nz = ARENA_NZ;
+            Entity[] arena = ARENA;
+            if (nz == null || arena == null) {
+                regSkip++;
+                return;
+            }
+            long seed = (regPass / 64) & 1023;
+            java.util.List<?> players = sl.players();
+            boolean hasPl = players != null && !players.isEmpty();
+            double[] px = null, py = null, pz = null;
+            if (hasPl) {
+                int pn = players.size();
+                px = new double[pn];
+                py = new double[pn];
+                pz = new double[pn];
+                for (int i = 0; i < pn; i++) {
+                    Entity pe = (Entity) players.get(i);
+                    px[i] = pe.getX();
+                    py[i] = pe.getY();
+                    pz[i] = pe.getZ();
+                }
+            }
+            for (int w = 0; w < nz.length; w++) {
+                long bits = nz[w];
+                if (bits == 0) continue;
+                int base = w << 6;
+                for (int b = 0; b < 64; b++) {
+                    if ((bits & (1L << b)) == 0) continue;
+                    int slot = base | b;
+                    if ((slot & 1023) != seed) continue;
+                    Entity ent = arena[slot];
+                    if (ent == null) continue;
+                    regProbed++;
+                    Object te = (O_ENT_TRACKED >= 0 && U != null)
+                            ? U.getObject(ent, O_ENT_TRACKED) : null;
+                    boolean registered = te != null;
+                    if (registered) {
+                        regReg++;
+                        continue;
+                    }
+                    regUn++;
+                    if (ent instanceof
+                            net.minecraft.world.entity.item.ItemEntity) {
+                        regUnI++;
+                    } else if (ent instanceof
+                            net.minecraft.world.entity.Mob) {
+                        regUnM++;
+                    } else if (ent instanceof
+                            net.minecraft.world.entity.decoration
+                                    .ArmorStand) {
+                        regUnS++;
+                    } else {
+                        regUnO++;
+                    }
+                    if (!hasPl) {
+                        regNoPl++;
+                        continue;
+                    }
+                    double ex = ent.getX();
+                    double ey = ent.getY();
+                    double ez = ent.getZ();
+                    double best = Double.MAX_VALUE;
+                    for (int i = 0; i < px.length; i++) {
+                        double dx = ex - px[i];
+                        double dy = ey - py[i];
+                        double dz = ez - pz[i];
+                        double d2 = dx * dx + dy * dy + dz * dz;
+                        if (d2 < best) best = d2;
+                    }
+                    if (best < 64 * 64) regD1++;
+                    else if (best < 128 * 128) regD2++;
+                    else if (best < 256 * 256) regD3++;
+                    else if (best < 512 * 512) regD4++;
+                    else regD5++;
+                }
+            }
+        } catch (Throwable probeFail) {
+            // the census never breaks the pass
+        }
+    }
 
     private static synchronized boolean initTtwVh() {
         if (TTW_VH_FAILED) return false;
@@ -13961,6 +14564,18 @@ public final class CeHooks {
             }
             Entity ent = (Entity) U.getObject(se, O_TTW_SE_ENT);
             if (!(ent instanceof net.minecraft.world.entity.Mob)) {
+                // b178: the registered-cohort KIND splits — the stripe's
+                // moonrise$tick calls are the REGISTERED rows; the
+                // per-kind x16 estimate pairs the arKindN choke totals
+                if (ent instanceof
+                        net.minecraft.world.entity.item.ItemEntity) {
+                    ttwGItem++;
+                } else if (ent instanceof
+                        net.minecraft.world.entity.decoration.ArmorStand) {
+                    ttwGStand++;
+                } else {
+                    ttwGOther++;
+                }
                 return;
             }
             ttwGMob++;
@@ -29395,6 +30010,16 @@ public final class CeHooks {
             Entity[] raw = (Entity[]) list.getRawDataUnchecked();
             int size = list.size();
             ttlSizeSum += size; // b177: the registration census (per pass)
+            if (REG_ON) {
+                // b178: the SAME-INSTANT pair (the list size + AR_N at the
+                // pass entry — the b177 skew killed) + the sampled ARENA
+                // stripe (the unregistered cohort's shape)
+                ttlArnSum += AR_N;
+                regPass++;
+                if ((regPass & 63) == 0) {
+                    regStripe(((net.minecraft.server.level.ChunkMap) cmObj).level);
+                }
+            }
             // L63b per-pass hoists: the ON/handles checks ran PER ENTITY
             // inside ttlFastPath before this (a volatile read + three
             // offset compares per entity per tick). All of them are

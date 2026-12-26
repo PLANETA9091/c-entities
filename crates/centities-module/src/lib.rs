@@ -693,6 +693,12 @@ static LOOK_WOVEN: AtomicBool = AtomicBool::new(false);
 static LOOK_DECLINED: AtomicBool = AtomicBool::new(false);
 static ACT_WOVEN: AtomicBool = AtomicBool::new(false);
 static ACT_DECLINED: AtomicBool = AtomicBool::new(false);
+// b178: the ACTIVATION ENTITY-SURFACE SERVE weave state (the second stage
+// of the ActivationRange precompute chain — the checkIfActive guard stays
+// stage 1; the AENT replace_body lands UNCONDITIONALLY — the env gates
+// the serve at runtime, the passive-token contract).
+static AENT_WOVEN: AtomicBool = AtomicBool::new(false);
+static AENT_DECLINED: AtomicBool = AtomicBool::new(false);
 // b22 CT: the boundary-window checkThread pass-through gate state.
 static CT_WOVEN: AtomicBool = AtomicBool::new(false);
 static CT_DECLINED: AtomicBool = AtomicBool::new(false);
@@ -862,46 +868,121 @@ fn precompute_idle_controls(loader: jni::jobject) {
 /// (active) -> vanilla proceeds to entity.tick() -> the Mob.tick guard
 /// already kills that body; `false` -> the vanilla body runs unchanged for
 /// every non-native entity.
+///
+/// b178: the function is now a TWO-STAGE chain on ONE stash take (the
+/// precompute_level chain pattern — a stage refusal keeps the EARLIER
+/// stage's weave):
+///   stage 1 = the N2-M1.8b checkIfActive guard (the era-gated legacy —
+///     natives-only without mob_ai; its decline no longer blocks stage 2);
+///   stage 2 = the QUEUE-178 item (1) AENT replace_body — the
+///     activateEntities(Level) bridge (the ROUTER-INVISIBLE activation
+///     serve; the b117 closure's named form). The stage lands
+///     UNCONDITIONALLY — the CE_AENT env gates the serve at runtime (the
+///     bridge's first line routes the exact vanilla replica when unset),
+///     the passive-token contract (the TT_ON/ISRV_ON precedent). The
+///     PRECOMPUTED entry carries whatever landed — the byte hook serves
+///     it at the retransform and owns the late-load case.
 fn precompute_activation(loader: jni::jobject) {
-    if ACT_WOVEN.load(Ordering::Acquire) || ACT_DECLINED.load(Ordering::Acquire) {
-        return;
-    }
-    let native_mob = read_java_flag("NATIVE_MOB_ON_INIT") == Some(true);
-    let mob_ai = read_java_flag("MOB_AI_ON_INIT") == Some(true);
-    if !native_mob || mob_ai {
-        ACT_DECLINED.store(true, Ordering::Release);
+    let guard_done = ACT_WOVEN.load(Ordering::Acquire)
+        || ACT_DECLINED.load(Ordering::Acquire);
+    let aent_done = AENT_WOVEN.load(Ordering::Acquire)
+        || AENT_DECLINED.load(Ordering::Acquire);
+    if guard_done && aent_done {
         return;
     }
     let Some(bytes) = STASH.lock().ok().and_then(|mut s| s.remove(ACTIVATION_CLASS)) else {
         // not loaded yet — UNDECIDED (the verifier retries on the class load)
         cplug_sdk::log::info(
-            "[c-entities] ActivationRange not stashed yet — activation gate deferred to the verifier",
+            "[c-entities] ActivationRange not stashed yet — activation chain deferred to the verifier",
         );
         return;
     };
-    let spec = cplug_sdk::asm::EarlyReturnGuard {
-        method_name: "checkIfActive",
-        method_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
-        check_class: HOOKS_CLASS,
-        check_name: "nativeMobTracked",
-        check_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
-    };
-    let patched = cplug_sdk::jni_util::with_attached(|env| {
-        cplug_sdk::asm::insert_early_return_guard(env, loader, &bytes, &spec)
-    });
-    match patched {
-        Some(Some(b)) if !b.is_empty() => {
-            if let Ok(mut pc) = PRECOMPUTED.lock() {
-                pc.insert(ACTIVATION_CLASS, b);
-            }
-            ACT_WOVEN.store(true, Ordering::Release);
-            cplug_sdk::log::info("[c-entities] precomputed activation gate (native fast-active)");
-        }
-        _ => {
+    // stage 1: the checkIfActive guard (the era-gated legacy). A decline
+    // FALLS THROUGH to stage 2 (the stash bytes survive — the b178 AENT
+    // weave must land in BOTH era shapes; the early return here was the
+    // b178-rc1 defect: the guard's decline ate the stash and the chain
+    // retried on an empty stash forever — "deferred to the verifier").
+    let mut woven: Option<Vec<u8>> = None;
+    if !guard_done {
+        let native_mob = read_java_flag("NATIVE_MOB_ON_INIT") == Some(true);
+        let mob_ai = read_java_flag("MOB_AI_ON_INIT") == Some(true);
+        if !native_mob || mob_ai {
             ACT_DECLINED.store(true, Ordering::Release);
-            cplug_sdk::log::info(
-                "[c-entities] FAILED to precompute the activation gate — vanilla kept",
-            );
+        } else {
+            let spec = cplug_sdk::asm::EarlyReturnGuard {
+                method_name: "checkIfActive",
+                method_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
+                check_class: HOOKS_CLASS,
+                check_name: "nativeMobTracked",
+                check_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
+            };
+            let patched = cplug_sdk::jni_util::with_attached(|env| {
+                cplug_sdk::asm::insert_early_return_guard(env, loader, &bytes, &spec)
+            });
+            match patched {
+                Some(Some(b)) if !b.is_empty() => {
+                    ACT_WOVEN.store(true, Ordering::Release);
+                    cplug_sdk::log::info(
+                        "[c-entities] precomputed activation gate (native fast-active)",
+                    );
+                    woven = Some(b);
+                }
+                _ => {
+                    ACT_DECLINED.store(true, Ordering::Release);
+                    cplug_sdk::log::info(
+                        "[c-entities] FAILED to precompute the activation gate — vanilla kept",
+                    );
+                }
+            }
+        }
+    }
+    // stage 2: the AENT replace_body — on the GUARDED bytes when stage 1
+    // landed, on the ORIGINAL bytes otherwise (the stash was consumed
+    // once — the chain composes in-place).
+    if !aent_done {
+        let base: Option<Vec<u8>> = match woven.take() {
+            Some(b) => Some(b),
+            None => {
+                // stage 1 declined or already decided: the PRECOMPUTED
+                // bytes (a previous entry's woven shape — the guard may
+                // live inside) beat the stash's ORIGINAL bytes (weaving
+                // on the originals would REPLACE the guard weave — the
+                // silent lose-the-guard class)
+                let pre = PRECOMPUTED
+                    .lock()
+                    .ok()
+                    .and_then(|pc| pc.get(ACTIVATION_CLASS).cloned());
+                match pre {
+                    Some(b) if !b.is_empty() => Some(b),
+                    _ => {
+                        if AENT_DECLINED.load(Ordering::Acquire) {
+                            None
+                        } else {
+                            Some(bytes)
+                        }
+                    }
+                }
+            }
+        };
+        let Some(base) = base else { return };
+        match cplug_sdk::jni_util::with_attached(|env| {
+            cplug_sdk::asm::replace_body(env, loader, &base, &aent_spec())
+        }) {
+            Some(Some(b2)) if !b2.is_empty() => {
+                if let Ok(mut pc) = PRECOMPUTED.lock() {
+                    pc.insert(ACTIVATION_CLASS, b2);
+                }
+                AENT_WOVEN.store(true, Ordering::Release);
+                cplug_sdk::log::info(
+                    "[c-entities] precomputed aent serve (activateEntities -> bridge)",
+                );
+            }
+            _ => {
+                AENT_DECLINED.store(true, Ordering::Release);
+                cplug_sdk::log::info(
+                    "[c-entities] FAILED to precompute the aent serve — vanilla kept",
+                );
+            }
         }
     }
 }
@@ -2070,8 +2151,13 @@ fn arm_module() {
                 // first level entity tick on most boots (post-arm).
                 // b132: the same one-shot diet (the block is dormant while
                 // the arm declines, but the shape was the same latent storm).
+                // b178: the chain's EITHER stage landing licenses the
+                // retransform (the guard AND the aent serve share the
+                // PRECOMPUTED entry — a stage that landed alone still
+                // needs the class rewrite).
                 precompute_activation(loader as jni::jobject);
-                if ACT_WOVEN.load(Ordering::Acquire)
+                if (ACT_WOVEN.load(Ordering::Acquire)
+                    || AENT_WOVEN.load(Ordering::Acquire))
                     && !(vr_diet && act_applied.contains(ACTIVATION_CLASS))
                 {
                     let rc = cplug_sdk::retransform_class(ACTIVATION_CLASS);
@@ -2079,7 +2165,7 @@ fn arm_module() {
                         act_applied.insert(ACTIVATION_CLASS);
                     }
                     cplug_sdk::log::info(&format!(
-                        "[c-entities] verifier: deferred activation gate applied, rc={rc}"
+                        "[c-entities] verifier: deferred activation chain applied, rc={rc}"
                     ));
                 }
             }
@@ -6639,6 +6725,23 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
 // ---------------------------------------------------------------------------
 // byte hooks
 // ---------------------------------------------------------------------------
+
+/// b178: the ActivationRange.activateEntities(Level) replace_body spec —
+/// the QUEUE-178 item (1) DIET, the ROUTER-INVISIBLE form (the b117
+/// closure): the activation maxBB query never reaches the getEntities
+/// weave. The bridge replicates the javap-pinned vanilla body and serves
+/// the scan/stamps natively (the b95/b105-proven halves). The slot-0 arg
+/// is the static method's Level.
+fn aent_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
+    cplug_sdk::asm::ReplaceBody {
+        method_name: "activateEntities",
+        method_desc: "(Lnet/minecraft/world/level/Level;)V",
+        bridge_owner: HOOKS_CLASS,
+        bridge_name: "activateEntities",
+        bridge_desc: "(Lnet/minecraft/world/level/Level;)V",
+        args: &[cplug_sdk::asm::ArgSpec::Local { slot: 0, ty: b'L' }],
+    }
+}
 
 fn level_spec() -> cplug_sdk::asm::ReplaceBody<'static> {
     cplug_sdk::asm::ReplaceBody {

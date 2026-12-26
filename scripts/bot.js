@@ -79,6 +79,8 @@ let cadTimer = null
 let kindGaps = { i: [], m: [], s: [], o: [] }
 let winKindPos = { i: 0, m: 0, s: 0, o: 0 }
 let winKindStuck = { i: 0, m: 0, s: 0, o: 0 }
+// b178: the item stuck split (the stop-atomicity witness)
+let winIstuckA = 0, winIstuckAir = 0, winIstuckU = 0
 let goneWin = new Map() // id -> the window of the last despawn
 let winRespawnOsc = 0
 // b143(c): THE PER-KIND CHURN SPLIT (the seenBy-range census client side).
@@ -126,16 +128,39 @@ const POS_NAMES = new Set([
 ])
 const LOOK_NAMES = new Set(['entity_look', 'entity_head_rotation'])
 
-function cadArrive(id, isTele) {
+function cadArrive(id, isTele, packet) {
   const now = Date.now()
   let e = entState.get(id)
   if (!e) {
-    e = { last: now, moves: 0, prevMoves: 0, k: 'o' }
+    // b178: the position fields ride every entity state (the istuck
+    // atomic/air split reads them; unknown = null until a packet arrives)
+    e = { last: now, moves: 0, prevMoves: 0, k: 'o',
+      px: null, py: null, pz: null, qx: null, qy: null, qz: null }
     entState.set(id, e)
   }
   const gap = now - e.last
   e.last = now
   e.moves++
+  // b178: THE POS-POSITION LEDGER (the istuck split's ground truth): the
+  // absolute coords (sync_entity_position / entity_teleport) replace the
+  // position; the relative deltas (rel_entity_move / entity_move_look —
+  // the 1/4096-block short units) accumulate. The previous position rides
+  // the q-fields — a stuck item whose LAST TWO served positions are
+  // identical stopped ATOMICALLY (the final position WAS served — the
+  // client renders the resting item correctly: NO visual artifact); a
+  // stuck item whose last position differs from the previous froze
+  // MID-FLIGHT (the client interpolates toward a stale point: THE
+  // visual-lag class). The vanilla leg's istuck=0 shape stays the judge.
+  if (packet) {
+    if (packet.x != null) {
+      e.qx = e.px; e.qy = e.py; e.qz = e.pz
+      e.px = packet.x; e.py = packet.y; e.pz = packet.z
+    } else if (packet.dx != null) {
+      e.qx = e.px; e.qy = e.py; e.qz = e.pz
+      e.px += packet.dx / 4096; e.py += packet.dy / 4096
+      e.pz += packet.dz / 4096
+    }
+  }
   winPos++
   if (winGaps.length < 200000) winGaps.push(gap)
   const k = e.k
@@ -159,10 +184,26 @@ function cadWindowTick() {
   const slow500 = n ? g.filter((x) => x > 500).length : 0
   let stuck = 0, stuckMax = 0
   const kindStuck = { i: 0, m: 0, s: 0, o: 0 }
+  // b178: the ITEM stuck split — the freeze cohort decomposed by the
+  // stop-atomicity (the client-side instrument, zero server needles —
+  // the b142 precedent): istuckA = the atomically stopped items (the
+  // final position served — NOT a visual artifact), istuckAir = the
+  // mid-flight freezes (the artifact class the item fix needs),
+  // istuckU = the position ledger not yet primed (honest unknown).
+  let istA = 0, istAir = 0, istU = 0
   for (const [, e] of entState) {
     if (e.prevMoves >= 2 && e.moves === 0) {
       stuck++
       kindStuck[e.k]++
+      if (e.k === 'i') {
+        if (e.px == null || e.qx == null) istU++
+        else {
+          const d = Math.abs(e.px - e.qx) + Math.abs(e.py - e.qy)
+            + Math.abs(e.pz - e.qz)
+          if (d < 0.01) istA++
+          else istAir++
+        }
+      }
       const sil = now - e.last
       if (sil > stuckMax) stuckMax = sil
     }
@@ -170,6 +211,9 @@ function cadWindowTick() {
     e.moves = 0
   }
   winKindStuck = kindStuck
+  winIstuckA = istA
+  winIstuckAir = istAir
+  winIstuckU = istU
   const kindJoin = (t) => t.i + ':' + t.m + ':' + t.s + ':' + t.o
   // b143-fix3: the per-id mob silence scan (the tail-owner instrument)
   winMsp2 = 0
@@ -201,6 +245,10 @@ function cadWindowTick() {
     ' igapP50=' + pct(kindGaps.i, 0.5) + ' igapP95=' + pct(kindGaps.i, 0.95) +
     ' mgapP50=' + pct(kindGaps.m, 0.5) + ' mgapP95=' + pct(kindGaps.m, 0.95) +
     ' istuck=' + winKindStuck.i + ' mstuck=' + winKindStuck.m +
+    // b178: the item stuck split (atomic/air/unknown — the stop-
+    // atomicity witness; istuck = istuckA + istuckAir + istuckU)
+    ' istuckA=' + winIstuckA + ' istuckAir=' + winIstuckAir +
+    ' istuckU=' + winIstuckU +
     ' respawn=' + winRespawnOsc +
     // b143(c): the per-kind churn split (the appended fields keep the
     // BOT_RE prefix match alive — the old parsers survive)
@@ -233,9 +281,12 @@ function cadAttach(bot) {
   cadTimer = setInterval(cadWindowTick, 2000)
   const raw = (name) => (packet) => {
     if (!packet || packet.entityId == null) return
-    if (POS_NAMES.has(name)) cadArrive(packet.entityId,
-      name === 'sync_entity_position' || name === 'entity_teleport')
-    else winLook++
+    if (POS_NAMES.has(name)) {
+      // b178: the packet rides (the pos ledger — the istuck split)
+      cadArrive(packet.entityId,
+        name === 'sync_entity_position' || name === 'entity_teleport',
+        packet)
+    } else winLook++
   }
   for (const name of [...POS_NAMES, ...LOOK_NAMES]) {
     bot._client.on(name, raw(name))
@@ -244,7 +295,14 @@ function cadAttach(bot) {
     if (!e || e.id == null) return
     if (!entState.has(e.id)) winSpawns++
     const k = kindOf(e)
-    entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0, k, id: e.id })
+    // b178: the spawn position seeds the pos ledger (the first rel-move
+    // accumulates from the spawn point — the atomic verdict needs BOTH
+    // positions known)
+    const p0 = e.position || null
+    entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0, k,
+      id: e.id,
+      px: p0 ? p0.x : null, py: p0 ? p0.y : null, pz: p0 ? p0.z : null,
+      qx: null, qy: null, qz: null })
     winKindSpawn[k]++
     // b143-fix3: the per-id spawn counter (the re-spawn witness)
     if (k === 'm') {

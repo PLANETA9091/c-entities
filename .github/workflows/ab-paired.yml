@@ -769,7 +769,7 @@ jobs:
                 CE_WVERD=1 \
                 MEASURE_TICKS="$MEAS" RUN_TIMEOUT="$RTO" XMX='8G' RUN_JFR="$RJFR" RUN_JFR_REVEAL="$RREVEAL" \
                 EXTRA_JVM="$EJVM" \
-                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV CE_NM_ALIVE=0 CE_WFORK=1 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_SVRFY=1 CE_CADK=1 CE_VLSN=1 CE_MVSRV=1 CE_ISRV=1 CE_RGCEN=1 CE_TTW=1 CE_VC_FIELD=0 CE_INSIDE=0" \
+                EXTRA_ENV="$SPFASTENV $PFCENV $QENV $WVENV $TBENV $RENV $TTENV $QMENV CE_STAND_EPOCH=1 CE_QMAP=1 $SPMENV $SRENV $SMENV $R6ENV $WENV $PGENV $AQENV $RGENV $QGCENV $WLENV $RFENV $SEMIRRENV $SLENV $TESECENV $ASTENV CE_NM_ALIVE=0 CE_WFORK=1 $VRDIETENV $SITMENV $SBBENV $SCEENV $TLENV $DRNPENV CE_SVRFY=1 CE_CADK=1 CE_VLSN=1 CE_MVSRV=1 CE_ISRV=1 CE_RGCEN=1 CE_TTW=1 CE_AENT=1 CE_REG=1 CE_VC_FIELD=0 CE_INSIDE=0" \
                 MODULE="$M" \
                 bash scripts/run-baseline.sh
                 if [ "$M" = "on" ]; then
@@ -1588,6 +1588,59 @@ jobs:
                   case "$RAWSNAP" in
                     raw=*) : ;;
                     *) echo "FATAL: raw= snapshot missing or unparsable (r$r $SC snap=$RAWSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b178 — THE ACTIVATION ENTITY-SURFACE SERVE belt (CE_AENT=1
+                  # pinned statically in EXTRA_ENV — the queue-178 item (1)
+                  # diet): the ae= snapshot (served/refused/inline/fork/bad/
+                  # state) must exist and parse on EVERY ON leg. Armed: the
+                  # state MUST be ok (a refused handle pair ships the
+                  # replica-only shape — the silent pre-b178 tax), the bad
+                  # latch MUST be 0 (a nonzero bad = the serve aborted
+                  # mid-pass — the ACTIVE kill; the missed stamps self-heal
+                  # but the flight must not ship an aborted surface), and
+                  # the route partition MUST hold: served == inline + fork
+                  # (every serve rides exactly one route; a gap = a lost
+                  # serve — the tcf= 1:1 invariant class). served>0 on the
+                  # mixed-200k legs (the player-bearing legs — the
+                  # activation loop RUNS there; the b95-era served≈ticks
+                  # witness). refused is shape-only (the scan's honest
+                  # refuse — the ARENA-miss window routes the exact
+                  # vanilla tail).
+                  AESNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " ae=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/(ok|off)" || true)
+                  case "$AESNAP" in
+                    *" ae="*)
+                      # fields with -F'[= /]': $3=served $4=refused $5=inline
+                      # $6=fork $7=bad $8=state
+                      AEJUDGE=$(echo "$AESNAP" | awk -F'[= /]' '{print (($7 == 0) && ($8 == "ok") && ($3 == $5 + $6)) ? "ok" : "bad"}')
+                      [ "$AEJUDGE" = "ok" ] || { echo "FATAL: ae= shape broken (bad latch / handles off / route partition): served != inline + fork (r$r $SC snap=$AESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "$SC" = "mixed-200k" ]; then
+                        echo "$AESNAP" | grep -qE " ae=[1-9][0-9]*/" || { echo "FATAL: ae= served zero on mixed-200k — the activation serve did not fire (r$r $SC snap=$AESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: ae= snapshot missing or unparsable (r$r $SC snap=$AESNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
+                  esac
+                  # b178 — THE REGISTRATION COHORT CENSUS belt (CE_REG=1
+                  # pinned statically — the queue-178 item (2)): the reg=
+                  # snapshot (arItem/arMob/arStand/arOther/probed/regR/un/
+                  # unI/unM/unS/unO/d1/d2/d3/d4/d5/noPl) must exist and
+                  # parse on EVERY ON leg. Armed: probed>0 on the
+                  # mixed-200k legs (the stripe fired — the L185 honor
+                  # rule), and the kind partition MUST hold:
+                  # un == unI + unM + unS + unO (a gap = a lost cohort row
+                  # — the census lied). The kind totals (fields 1-4) are
+                  # shape-only (the populations differ per scenario).
+                  REGSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " reg=-?[0-9]+/-?[0-9]+/-?[0-9]+/-?[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                  case "$REGSNAP" in
+                    *" reg="*)
+                      # fields with -F'[= /]': $3..$6 = the kind totals, $7
+                      # = probed, $8 = regR, $9 = un, $10..$13 = the
+                      # unregistered kind split (the partition: un ==
+                      # unI+unM+unS+unO)
+                      REGJUDGE=$(echo "$REGSNAP" | awk -F'[= /]' '{print (($9 == $10 + $11 + $12 + $13)) ? "ok" : "bad"}')
+                      [ "$REGJUDGE" = "ok" ] || { echo "FATAL: reg= kind partition broken: un != unI+unM+unS+unO (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      if [ "$SC" = "mixed-200k" ]; then
+                        echo "$REGSNAP" | grep -qE " reg=[-0-9]+/[-0-9]+/[-0-9]+/[-0-9]+/[1-9][0-9]*/" || { echo "FATAL: reg= stripe empty on mixed-200k (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                      fi ;;
+                    *) echo "FATAL: reg= snapshot missing or unparsable (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
                   # b49 — the wave15.3 phase-C belt: the tbR= snapshot
                   # (queued/quiet/bulk/svSkips/svHeal/svLeft/sit — the same
