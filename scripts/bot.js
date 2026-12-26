@@ -52,7 +52,7 @@ const port = parseInt(process.env.BOT_PORT || '25565', 10)
 
 // ---- b135: the cadence recorder state (per connection) ----
 let cadWin = 0
-let entState = new Map() // id -> {last: ms, moves: 0, prevMoves: 0}
+let entState = new Map() // id -> {last: ms, moves: 0, prevMoves: 0, k: kind}
 let winGaps = [] // the POS inter-arrival samples in the window
 let winPos = 0
 let winLook = 0
@@ -60,6 +60,37 @@ let winTele = 0
 let winSpawns = 0
 let winDespawns = 0
 let cadTimer = null
+// ---- b142: THE PER-TYPE CLIENT-VIEW SPLIT (the tail-owner instrument).
+// The b141 verdict: the median FIXED (396ms, 2.5x better than vanilla) but
+// the tail gapP95 9564ms + stuck 772 — the idle cohort. The server-side
+// wire-kind split (item=2124.7/t mob=615.6/t) cannot see WHO owns the
+// tail: the client now buckets EVERY entity by its registry name at the
+// spawn and reports the per-kind arrivals/gaps/stuck:
+//   ipos/mpos/spos/oth = the POS arrivals per kind per window
+//     (i = item, m = mob (zombie family), s = armor stand, o = other)
+//   igapP50/igapP95/mgapP50/mgapP95 = the per-kind POS inter-arrival
+//     percentiles (the pooled per-kind gap distribution)
+//   istuck/mstuck = the per-kind stuck cohort (the prevMoves>=2 && the
+//     zero-arrivals entities while still in view)
+//   respawn = the ids RE-SPAWNED within 3 windows of their despawn (the
+//     seenBy add/remove OSCILLATION witness — the module leg spawns 52k
+//     and despawns 17k whole-run vs the vanilla 25k/3.8k: the churn named
+//     the seenBy-hygiene target; the oscillation names the mechanism)
+let kindGaps = { i: [], m: [], s: [], o: [] }
+let winKindPos = { i: 0, m: 0, s: 0, o: 0 }
+let winKindStuck = { i: 0, m: 0, s: 0, o: 0 }
+let goneWin = new Map() // id -> the window of the last despawn
+let winRespawnOsc = 0
+const GAP_CAP = 100000
+
+function kindOf(e) {
+  const nm = (e && (e.name || e.displayName)) || ''
+  if (nm === 'item') return 'i'
+  if (nm === 'armor_stand') return 's'
+  if (e && (e.type === 'mob' || e.type === 'hostile' ||
+            e.type === 'animal' || e.type === 'creature')) return 'm'
+  return 'o'
+}
 
 const POS_NAMES = new Set([
   'rel_entity_move', 'entity_move_look', 'entity_teleport',
@@ -71,7 +102,7 @@ function cadArrive(id, isTele) {
   const now = Date.now()
   let e = entState.get(id)
   if (!e) {
-    e = { last: now, moves: 0, prevMoves: 0 }
+    e = { last: now, moves: 0, prevMoves: 0, k: 'o' }
     entState.set(id, e)
   }
   const gap = now - e.last
@@ -79,6 +110,10 @@ function cadArrive(id, isTele) {
   e.moves++
   winPos++
   if (winGaps.length < 200000) winGaps.push(gap)
+  const k = e.k
+  winKindPos[k]++
+  const pool = kindGaps[k]
+  if (pool.length < GAP_CAP) pool.push(gap)
   if (isTele) winTele++
 }
 
@@ -95,14 +130,22 @@ function cadWindowTick() {
   const slow120 = n ? g.filter((x) => x > 120).length : 0
   const slow500 = n ? g.filter((x) => x > 500).length : 0
   let stuck = 0, stuckMax = 0
+  const kindStuck = { i: 0, m: 0, s: 0, o: 0 }
   for (const [, e] of entState) {
     if (e.prevMoves >= 2 && e.moves === 0) {
       stuck++
+      kindStuck[e.k]++
       const sil = now - e.last
       if (sil > stuckMax) stuckMax = sil
     }
     e.prevMoves = e.moves
     e.moves = 0
+  }
+  winKindStuck = kindStuck
+  const pct = (pool, p) => {
+    if (!pool.length) return 0
+    const s = pool.slice().sort((a, b) => a - b)
+    return s[Math.min(s.length - 1, Math.floor(p * s.length))]
   }
   console.log(
     'BOTCAD w=' + cadWin + ' known=' + known + ' pos=' + winPos +
@@ -111,13 +154,26 @@ function cadWindowTick() {
     ' jit=' + Math.round(jit * 10) / 10 +
     ' slow120=' + slow120 + ' slow500=' + slow500 +
     ' stuck=' + stuck + ' stuckMax=' + stuckMax +
-    ' tele=' + winTele + ' spawns=' + winSpawns + ' despawns=' + winDespawns)
+    ' tele=' + winTele + ' spawns=' + winSpawns + ' despawns=' + winDespawns +
+    ' ipos=' + winKindPos.i + ' mpos=' + winKindPos.m +
+    ' spos=' + winKindPos.s + ' opos=' + winKindPos.o +
+    ' igapP50=' + pct(kindGaps.i, 0.5) + ' igapP95=' + pct(kindGaps.i, 0.95) +
+    ' mgapP50=' + pct(kindGaps.m, 0.5) + ' mgapP95=' + pct(kindGaps.m, 0.95) +
+    ' istuck=' + winKindStuck.i + ' mstuck=' + winKindStuck.m +
+    ' respawn=' + winRespawnOsc)
   winGaps = []
   winPos = 0
   winLook = 0
   winTele = 0
   winSpawns = 0
   winDespawns = 0
+  winRespawnOsc = 0
+  kindGaps = { i: [], m: [], s: [], o: [] }
+  winKindPos = { i: 0, m: 0, s: 0, o: 0 }
+  // the despawn bookkeeping GC: the entries older than 10 windows die
+  for (const [id, w] of goneWin) {
+    if (cadWin - w > 10) goneWin.delete(id)
+  }
 }
 
 function cadAttach(bot) {
@@ -135,12 +191,19 @@ function cadAttach(bot) {
   bot.on('entitySpawn', (e) => {
     if (!e || e.id == null) return
     if (!entState.has(e.id)) winSpawns++
-    entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0 })
+    const k = kindOf(e)
+    entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0, k })
+    // b142: the seenBy OSCILLATION witness — the id re-spawned within 3
+    // windows of its despawn = the add/remove churn cycle
+    const gw = goneWin.get(e.id)
+    if (gw != null && cadWin - gw <= 3) winRespawnOsc++
+    if (gw != null) goneWin.delete(e.id)
   })
   bot.on('entityGone', (e) => {
     if (e && e.id != null && entState.has(e.id)) {
       entState.delete(e.id)
       winDespawns++
+      goneWin.set(e.id, cadWin)
     }
   })
 }
