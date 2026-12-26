@@ -74,7 +74,7 @@ def dispatch():
         print('main @', head)
         r = api('actions/workflows/parity.yml/dispatches', {
             'ref': 'main',
-            'inputs': {'trace_id': 'b141-mvsrv-parity',
+            'inputs': {'trace_id': '-1',
                        'extra_env': 'CE_MVSRV=1'}})
         print(f'dispatch parity: HTTP {r.status}')
         time.sleep(25)
