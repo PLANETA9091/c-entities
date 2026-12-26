@@ -1446,3 +1446,11 @@ more-but-shorter: для p95 окно-спайков выгоднее РЕЖЕ (
 **ЧИСЛА**: (1) съеденные ≈7k/тик = seenBy-пустые untracked (bc 71-94 честен; hasPlayers=!seenBy.isEmpty() — tracked НЕ МОЖЕТ скипнуться; mstuck=0 — никто не голодает); (3) tc-бакеты: 33-64 = tc60-когорта — часы ванильно-верны, «7×-такт» мёртв; механизм был createMovePacket NULL — пофиксен. ttwd identity ✓ точно (11,518/тик = dirty+sync+interp).
 
 **ФИКС-1**: страйп переехал с мёртвой поверхности (newTrackerTick$ disabled: tracker-loop floor OFF, ttlCalls=0) на TT-гард (trackerTickNoOp, 94.7M вызовов): ttwg=g/mob/mobTracked/cn + ttwsb/ttwgeo; skip-когорта = ttwGMob×16 − ttwdEntry арифметикой. Сайты в newTrackerTick$ — для trackerLoop-armed форм. Батарея 176/0. Полёт fix1: [ждёт raw CI логов]. [skip ci]
+
+## §1x(33) — b176-fix1: гейт PASS воспроизведён, очередъ-176 закрыта числами — 2026-12-26
+
+**ГЕЙТ PASS×2**: parity 12/12 + AB-PAIRED (954.16→202.14, 0.212) + пер-типовой G1 1,616 ≤ 2,057 / G2 0 ≤ 88 (полёт-1: 1,340 ≤ 1,641 / 0 ≤ 40). MSPT p50 off 939.75 → on 199.01 (×4.7). Клиент: mgapP95 1,364-1,446, mstuck 0, tele 11.3-12.5k/окно.
+
+**ОЧЕРЕДЬ-176 ЗАКРЫТА**: (1) skipMob ≈ 0 (ttwg 11,314/тик ≈ ttwd 11,318/тик — bc 71-94 не ест моб-строки; алгебра hasPlayers=!seenBy.isEmpty()); NEW: ~8.5k/19.8k зомби вне trackers-потока (регистрация chunk-system — ценз-вопрос очереди-177, не владелец хвоста). (2) seenBy сервер ЧИСТ: одночленные множества (ttwsb 1×378,747, остальные 0), 100% в range (ttwgeo, ноль за 1.5×), rgc 890 честных removals; client known-35k = churn-бухгалтерия. (3) «7×-такт» мёртв (tc-бакеты: 33-64 = tc60-когорта верна); реальный механизм = createMovePacket NULL — пофиксен forceStateResync (tele ×25, хвост ×6, mstuck 0).
+
+**ПОСАДКА**: моб-лаг побит (гейт ×2 PASS, mstuck=0, хвост лучше ванили). Дальше: п50→50 (северная звезда); опционально очередъ-177 (1) trackers-регистрация ~8.5k зомби, (2) item istuck 267 (статичные предметы — tc60-класс, не визуальный лаг). [skip ci]
