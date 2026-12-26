@@ -3055,6 +3055,16 @@ public final class CeHooks {
                           + cadkVsg17_32 + "/" + cadkVsg33_64 + "/"
                           + cadkVsg65p
                         : "off")
+                // b141: THE MOVER-SERVE DRIVER token — stamps/missed + the
+                // state (ok = the handles resolved; BAD = the handle init
+                // failed — the fix silently degraded; off = CE_MVSRV unset).
+                // Passive: the counters never move without CE_MVSRV=1 (the
+                // b85 passive-token contract).
+                + " mvsrv=" + (MVSRV_ON
+                        ? mvSrvStamps + "/" + mvSrvMissed
+                          + (MS_VH_FAILED ? "/BAD"
+                             : O_MS_ENT_TRACKED >= 0 ? "/ok" : "/arm")
+                        : "off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
                 // wakes the ST; parks > joins = the timeout/spurious
@@ -12487,6 +12497,7 @@ public final class CeHooks {
                 if ((bits & 1) != 0) { // MOVED
                     cadMovedApplier++; // b135 v3: the server-side item movement rate
                     e.setPos(outD[o + 3], outD[o + 4], outD[o + 5]);
+                    if (MVSRV_ON) mvSrvStamp(e); // b141: THE PER-MOVE SERVE DRIVER
                     if (CADK_ON) cadkMovedStamp(e, idSlot); // b137: the motion ledger
                 }
                 if (!iapArm && !niaArm) {
@@ -25701,6 +25712,110 @@ public final class CeHooks {
             }
         } catch (Throwable csFail) {
             vBad++; // the swallow keeps the vanilla send exact
+        }
+    }
+
+    // ==================================================================
+    // b141 — THE MOVER-SERVE DRIVER (CE_MVSRV, queue-175 (2) THE MOVEMENT
+    // FIX). THE b140 WIRE CENSUS VERDICT (run 51933754548, SUCCESS):
+    // the wire is CLEAN end-to-end (sync sends 126,871 == client tele
+    // 127,307, 100.3%; the pos-delta carried ~ the client receipts within
+    // the window skew) — the loss is NOT in the wire, it is in the SERVING
+    // CADENCE: the tracked movers' REAL inter-send cadence = 21.97 ticks
+    // (fresh <=4 = 0.3%, 17+ = 77.3%), 65% of the tracked movers wire-
+    // frozen (>6 ticks stale) at any moment, and the moved builds cover
+    // only 771/t of the 2008/t tracked movers (the b140 DV2/DV4/DV5).
+    // THE MECHANISM (javap 26.3 ground truth): the item applier's setPos
+    // rides the 4-arg setPosRaw which REPLACES the position Vec3 holder
+    // (bc 103-115: new Vec3 + putfield position under posLock) — so the
+    // delta at the next serve pass reads the REAL per-move delta and the
+    // vanilla body's move gate (moved17 -> resync -> Pos/PosRot) WOULD
+    // deliver the per-move stream — but the serve pass never comes: the
+    // items are interval-tracked types so setPosRaw never writes
+    // needsSync for them (javap bc 376-388: needsSync=true ONLY IF
+    // !type.hasUpdateInterval()), their serve rides the interval channel
+    // (tc%4) — and on the module shapes the interval channel is DEAD for
+    // the family-covered rows: the ttlFastPath skips never run the body's
+    // tickCount increment (bc 1086) and the L70 mirror that owns the
+    // counter forks (the b137 W8 witness: cadkw2 tcFork) — the interval
+    // fires either never happen or read a frozen counter, the movers'
+    // only remaining streams are the tc60 resync (3-second position
+    // jumps) and the holder-replaced events. THE FIX: the applier's MOVED
+    // rows stamp needsSync=true for the TRACKED movers (seenBy non-empty
+    // — the watched cohort only; the untracked serves would be the
+    // empty-send waste). The vanilla serve gate's needsSync branch
+    // (sendChanges bc 341: ifne 373) serves the row on the NEXT tracker
+    // pass INDEPENDENT of any counter — the delta gate reads the real
+    // holder delta -> moved17 -> the delta encode -> Pos/PosRot with the
+    // per-move delta = THE CLIENT'S PER-MOVE POSITION STREAM. needsSync
+    // is SERVE-STATE ONLY (the body clears it at bc 1074-1078; the sim
+    // streams never read it) — the parity legs stay bit-identical by
+    // construction. THE HANDLES: the fix's OWN lazy one-shot init
+    // (independent of the tracker-loop family handles — those never
+    // resolve on the family-off shapes, the b138 differential lesson;
+    // the b139 initVlsnVh ATOMIC publish form). The swallow keeps the
+    // applier exact; mvSrvMissed = the alarm (the handle init failed —
+    // the fix silently degrades to the pre-b141 shape). CE_MVSRV unset/0
+    // = the exact pre-b141 shape (the stamp never runs; the passive-
+    // token contract).
+    // ==================================================================
+    public static final boolean MVSRV_ON =
+            "1".equals(System.getenv("CE_MVSRV"));
+    private static volatile RefField VH_MS_TE_SE, VH_MS_TRK;
+    private static volatile long O_MS_TE_SE = -1, O_MS_ENT_TRACKED = -1,
+            O_MS_TRK = -1;
+    private static volatile boolean MS_VH_FAILED = false;
+    public static volatile long mvSrvStamps = 0, mvSrvMissed = 0;
+
+    /** b141: the fix's own handle init (the b139 initVlsnVh form — the
+     *  ATOMIC publish: the offsets go live only after all resolve). */
+    private static synchronized boolean initMsVh() {
+        if (MS_VH_FAILED) return false;
+        if (VH_MS_TE_SE != null) return true;
+        try {
+            Class<?> te = Class.forName(
+                    "net.minecraft.server.level.ChunkMap$TrackedEntity");
+            Class<?> se = Class.forName(
+                    "net.minecraft.server.level.ServerEntity");
+            RefField ts = new RefField(te, "serverEntity");
+            RefField tp = new RefField(se, "trackedPlayers");
+            long oet = offOf(Entity.class, "trackedEntity");
+            VH_MS_TE_SE = ts;
+            VH_MS_TRK = tp;
+            O_MS_TE_SE = ts.off;
+            O_MS_TRK = tp.off;
+            O_MS_ENT_TRACKED = oet;
+            return true;
+        } catch (Throwable t) {
+            MS_VH_FAILED = true;
+            lastError = System.nanoTime();
+            lastErrorText = "msvh: " + t;
+            return false;
+        }
+    }
+
+    /** b141: THE MOVER-SERVE STAMP — the per-move serve driver for the
+     *  watched cohort. Runs on the applier thread at every MOVED row (the
+     *  per-entity rows disjoint — the cohort theorem). One Unsafe read
+     *  chain + one boolean store per tracked mover; the untracked movers
+     *  pay exactly one trackedEntity null-read. */
+    private static void mvSrvStamp(Entity e) {
+        if (O_MS_ENT_TRACKED < 0 && !initMsVh()) {
+            mvSrvMissed++;
+            return;
+        }
+        try {
+            Object te0 = U.getObject(e, O_MS_ENT_TRACKED);
+            if (te0 == null) return;
+            Object se0 = U.getObject(te0, O_MS_TE_SE);
+            if (!(se0 instanceof net.minecraft.server.level.ServerEntity)) return;
+            Object trk0 = U.getObject(se0, O_MS_TRK);
+            if (trk0 instanceof java.util.Set<?> ts0 && !ts0.isEmpty()) {
+                e.needsSync = true; // the vanilla serve gate's own driver
+                mvSrvStamps++;
+            }
+        } catch (Throwable msFail) {
+            mvSrvMissed++; // the alarm — the swallow keeps the applier exact
         }
     }
 

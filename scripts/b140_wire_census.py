@@ -75,6 +75,7 @@ CADKVS_RE = re.compile(r' cadkvs=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKVSG_RE = re.compile(r' cadkvsg=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKVG_RE = re.compile(r' cadkvg=(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)')
 CADKVD_RE = re.compile(r' cadkvd=(\d+)/(\d+)/(\d+)')
+MVSRV_RE = re.compile(r' mvsrv=(\d+)/(\d+)/(ok|BAD|arm|off)')
 
 K_BUCKETS = ['1', '2', '3', '4', '5-8', '9-16', '17+']
 K_MID = [1.0, 2.0, 3.0, 4.0, 6.5, 12.5, 25.0]
@@ -118,6 +119,10 @@ def parse_leg(resdir):
                     mm = rx.search(line)
                     if mm:
                         rec[key] = [int(mm.group(i)) for i in range(1, n + 1)]
+                m2 = MVSRV_RE.search(line)
+                if m2:
+                    rec['mvsrv'] = [int(m2.group(1)), int(m2.group(2)),
+                                    m2.group(3)]
                 out['cadkv'].append(rec)
     return out
 
@@ -162,6 +167,8 @@ def v_rates(cadkv):
         if key in first and key in last:
             r[key] = [last[key][i] - first[key][i]
                       for i in range(len(last[key]))]
+    if 'mvsrv' in last:
+        r['mvsrv'] = last['mvsrv']
     r['ticks'] = ticks
     r['arm'] = last['arm']
     return r
@@ -217,6 +224,10 @@ def fmt_leg(name, bot, rates):
     if 'vg' in rates:
         fmt_hist('cadkvg (the GATE cadence, MOVER cohort)',
                  hist_stats(rates['vg'], K_MID), K_BUCKETS)
+    mv = rates.get('mvsrv')
+    if mv:
+        print(f'  MVSRV: stamps={mv[0]} missed={mv[1]} state={mv[2]} '
+              f'({mv[0] / rates["ticks"]:.1f}/t)')
     if 'vd' in rates:
         tot = sum(rates['vd'])
         if tot:
