@@ -1175,6 +1175,12 @@ fn arm_module() {
     // arm order is load-bearing (the skip weaves ON TOP of whatever the
     // TT stage produced, the verifier owns the late-load retry).
     precompute_tracked_skip(loader);
+    // b140: THE WIRE CENSUS send needle — the synchronizer prefix weaves ON
+    // TOP of the composed TrackedEntity bytes (the TT/skip/knock stages),
+    // the same PRECOMPUTED entry (the byte hook serves the entry whatever
+    // the TT/TSK decline state — the first match arm; the stash owns the
+    // never-composed case). Must run BEFORE the retransform pass.
+    precompute_vlsn_send(loader);
     precompute_chunkmap(loader);
     precompute_naturalspawner(loader);
     precompute_inventory(loader);
@@ -1860,6 +1866,30 @@ fn arm_module() {
                         ));
                     }
                 }
+                // b140 deferred weave: the send census rides the same class
+                // — a post-arm TrackedEntity load order must not strand the
+                // wire ledger (the same stash/retry protocol; the compose
+                // reads the PRECOMPUTED entry first so the TT/skip weaves
+                // survive the stacking).
+                if std::env::var("CE_VLSN").as_deref() == Ok("1")
+                    && !VLSN_SEND_WOVEN.load(Ordering::Acquire)
+                    && (STASH
+                        .lock()
+                        .map(|s| s.contains_key(TRACKED_ENTITY_CLASS))
+                        .unwrap_or(false)
+                        || PRECOMPUTED
+                            .lock()
+                            .map(|pc| pc.contains_key(TRACKED_ENTITY_CLASS))
+                            .unwrap_or(false))
+                {
+                    precompute_vlsn_send(loader as jni::jobject);
+                    if VLSN_SEND_WOVEN.load(Ordering::Acquire) {
+                        let rc = cplug_sdk::retransform_class(TRACKED_ENTITY_CLASS);
+                        cplug_sdk::log::info(&format!(
+                            "[c-entities] verifier: deferred VLSN send census applied, rc={rc}"
+                        ));
+                    }
+                }
                 // L30 deferred weave: ChunkMap may load post-arm on some
                 // boot orders — same stash/retry protocol as TrackedEntity.
                 if !TTL_WOVEN.load(Ordering::Acquire)
@@ -2304,6 +2334,17 @@ static MERGE_WOVEN: AtomicBool = AtomicBool::new(false);
 /// instance exists) — the precompute then defers and the patch verifier
 /// completes the weave once the boot hook has stashed the bytes.
 static SE_WOVEN: AtomicBool = AtomicBool::new(false);
+/// b140: the VLSN needle arm bits accumulated across the precompute stages
+/// (bit0 = the ring/base ledger, bit1 = the gate prefix, bit2 = the send
+/// prefix). compose_vlsn_needles stores 0b011; precompute_vlsn_send ORs
+/// bit2 and re-raises the vlsnScheme kernel handoff — the belt reports
+/// 7=ok / 3=p3 (the send needle refused — honest degradation).
+static VLSN_SCHEME_BITS: std::sync::atomic::AtomicI32 =
+    std::sync::atomic::AtomicI32::new(0);
+/// b140: set when the send census needle actually landed in the PRECOMPUTED
+/// entry — the verifier's deferred retry owns the post-arm TrackedEntity
+/// load order (the TT/skip retry protocol form).
+static VLSN_SEND_WOVEN: AtomicBool = AtomicBool::new(false);
 /// L13: set when the tickListForEach replacement was actually prepared —
 /// gates the patch verifier so a -Dcentities.tickListRaw=false refusal does
 /// not send it chasing a target that will never be woven.
@@ -3687,15 +3728,20 @@ fn compose_vlsn_needles(b: Vec<u8>) -> Vec<u8> {
     let mut out = b;
     let mut scheme = 0i32;
     // needle 1: the censusVGate prefix on createMovePacket (the offset-0
-    // form — the PROVEN landing shape)
+    // form — the PROVEN landing shape). b140: the hook ALSO carries the
+    // resync/look flags (slots 4/5 — javap 26.3: resync = moved || tc%60==0
+    // is the 4th arg, look = the rotation-delta flag is the 5th; the
+    // resync60 channel = the ONLY regular motion stream for the alias-zero
+    // cohort, so the build-side moved/tc60/rot-path split names WHERE the
+    // client's motion view comes from) — the desc grows two Z params.
     match patch::insert_static_call_at_start(
         out.clone(),
         "createMovePacket",
         "(Lnet/minecraft/world/entity/PositionPath;BBZZ)Lnet/minecraft/network/protocol/game/MovementPacket;",
         HOOKS_CLASS,
         "censusVGate",
-        "(Lnet/minecraft/server/level/ServerEntity;)V",
-        &[(0, b'L')],
+        "(Lnet/minecraft/server/level/ServerEntity;ZZ)V",
+        &[(0, b'L'), (4, b'Z'), (5, b'Z')],
     ) {
         Ok(x) => {
             out = x;
@@ -3716,6 +3762,13 @@ fn compose_vlsn_needles(b: Vec<u8>) -> Vec<u8> {
     scheme |= 1;
     // the kernel handoff (the sitMirrorScheme form — outside any
     // ClassFileLoadHook callback: this runs in the precompute/verifier path)
+    // b140: the bits MERGE with the Rust static — the send census (bit2)
+    // may have already landed via precompute_vlsn_send at the arm (the
+    // boot-order race the local stand caught: the ServerEntity verifier
+    // path ran AFTER the send needle and its overwrite dropped bit2 —
+    // scheme=4 → 3). fetch_or is the only honest form: whoever runs last
+    // re-raises the merged state.
+    let scheme = VLSN_SCHEME_BITS.fetch_or(scheme, Ordering::AcqRel) | scheme;
     let raised = set_java_int("vlsnScheme", scheme);
     cplug_sdk::log::info(&format!(
         "[c-entities] b139 vlsnScheme={scheme} raised={raised} (the base ledger = the ring-side stamp)"
@@ -5175,6 +5228,80 @@ fn patch_trackedentity(bytes: &[u8]) -> Option<Vec<u8>> {
     std::panic::catch_unwind(|| patch_trackedentity_inner(bytes))
         .ok()
         .flatten()
+}
+
+/// b140: THE WIRE CENSUS send needle — the offset-0 prefix on
+/// ChunkMap$TrackedEntity.sendToTrackingPlayers (the ServerEntity$
+/// Synchronizer impl; javap 26.3: EVERY per-tick entity wire send funnels
+/// through it — the vanilla body's five send sites bc 62/473/913/943/959/
+/// 1062 + the module's own transcriber sends at the direct synchronizer
+/// surface). The prefix passes (receiver, packet) to CeHooks.censusSend —
+/// the send-side ledger: the packet-kind split (Sync/Pos/PosRot/Rot/other),
+/// the seenBy split (what the WIRE CARRIED vs the sends that reached
+/// nobody), the per-slot pos-wire send stamp (the REAL wire cadence —
+/// replaces the structurally-dead base stamp; the b139 alias verdict).
+/// Composed ON TOP of whatever the TT/skip/knock stages landed (the same
+/// PRECOMPUTED entry — the byte hook's first match arm serves it whatever
+/// the TT/TSK decline state), BEFORE the retransform pass. A refusal keeps
+/// the entry as-is and bit2 stays clear (the belt reports p3 — honest
+/// degradation, the L26 rule). The gate rides CE_VLSN=1 (the same census
+/// pin — unset = the exact pre-b140 shape, parity never sets it).
+fn precompute_vlsn_send(loader: jni::jobject) {
+    let _ = loader; // the splice machine is pure bytecode — no env needed
+    if std::env::var("CE_VLSN").as_deref() != Ok("1") {
+        return; // the exact pre-b140 shape
+    }
+    // the source bytes: the current PRECOMPUTED entry (the TT+skip+knock
+    // composition) when present, else the stashed vanilla bytes (the stash
+    // is non-consuming for this class — the b78 lesson).
+    let composed = {
+        let pre = PRECOMPUTED
+            .lock()
+            .ok()
+            .and_then(|pc| pc.get(TRACKED_ENTITY_CLASS).cloned());
+        match pre {
+            Some(b) if !b.is_empty() => Some(b),
+            _ => STASH
+                .lock()
+                .ok()
+                .and_then(|s| s.get(TRACKED_ENTITY_CLASS).cloned()),
+        }
+    };
+    let Some(bytes) = composed else {
+        cplug_sdk::log::info(
+            "[c-entities] b140 VLSN send census: TrackedEntity bytes absent — the send needle stays off",
+        );
+        return;
+    };
+    let res = std::panic::catch_unwind(|| {
+        patch::insert_static_call_at_start(
+            bytes.clone(),
+            "sendToTrackingPlayers",
+            "(Lnet/minecraft/network/protocol/Packet;)V",
+            HOOKS_CLASS,
+            "censusSend",
+            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+            &[(0, b'L'), (1, b'L')],
+        )
+    });
+    match res {
+        Ok(Ok(b)) if !b.is_empty() => {
+            if let Ok(mut pc) = PRECOMPUTED.lock() {
+                pc.insert(TRACKED_ENTITY_CLASS, b);
+            }
+            VLSN_SEND_WOVEN.store(true, Ordering::Release);
+            let bits = VLSN_SCHEME_BITS.fetch_or(4, Ordering::AcqRel) | 4;
+            let raised = set_java_int("vlsnScheme", bits);
+            cplug_sdk::log::info(&format!(
+                "[c-entities] b140 VLSN send census woven (sendToTrackingPlayers prefix, scheme={bits} raised={raised})"
+            ));
+        }
+        _ => {
+            cplug_sdk::log::info(
+                "[c-entities] b140 VLSN send census refused — the wire ledger stays off (p3 honest)",
+            );
+        }
+    }
 }
 
 fn patch_trackedentity_inner(bytes: &[u8]) -> Option<Vec<u8>> {

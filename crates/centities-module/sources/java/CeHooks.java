@@ -3000,7 +3000,8 @@ public final class CeHooks {
                            + cadkVGhost + "/" + vBad + "/"
                            + vDisp + "/" + vBaseStamps + "/"
                            + vGateStamps + "/" + vSlotMiss + "/"
-                           + (VLSN_SCHEME == 3 ? "ok"
+                           + (VLSN_SCHEME == 7 ? "ok"
+                              : VLSN_SCHEME == 3 ? "p3"
                               : VLSN_SCHEME == 2 ? "p2"
                               : VLSN_SCHEME == 1 ? "p1"
                               : VLSN_SCHEME == 0 ? "refused"
@@ -3024,6 +3025,35 @@ public final class CeHooks {
                 // plumbing-drift FATAL class)
                 + " cadkvd=" + (VLSN_ON
                         ? vGateD2z + "/" + vGateMoved + "/" + vGateTiny
+                        : "off")
+                // b140: THE WIRE CENSUS tokens (passive — the counters never
+                // move without CE_VLSN=1). cadkvw= the SEND-side totals
+                // (all/sync/pos/rot/other/empty/players/miss — the packet
+                // kind split + what the WIRE CARRIED); cadkvk= the
+                // build-side resync split + the per-kind pos-wire sends
+                // (syncMoved/syncTc60/rotPath + wire item/mob/other);
+                // cadkvs= the REAL inter-send gap hist (1/2/3/4/5-8/9-16/
+                // 17+); cadkvsg= the wire-frozen age hist (7-10/11-16/
+                // 17-32/33-64/65+).
+                + " cadkvw=" + (VLSN_ON
+                        ? vSendAll + "/" + vSendSync + "/" + vSendPos + "/"
+                          + vSendRot + "/" + vSendOther + "/" + vSendEmpty
+                          + "/" + vSendPlayers + "/" + vSendMiss
+                        : "off")
+                + " cadkvk=" + (VLSN_ON
+                        ? vGateSyncMoved + "/" + vGateSyncTc60 + "/"
+                          + vGateRotPath + "/" + vSendWireItem + "/"
+                          + vSendWireMob + "/" + vSendWireOther
+                        : "off")
+                + " cadkvs=" + (VLSN_ON
+                        ? cadkVs1 + "/" + cadkVs2 + "/" + cadkVs3 + "/"
+                          + cadkVs4 + "/" + cadkVs5_8 + "/" + cadkVs9_16
+                          + "/" + cadkVs17p
+                        : "off")
+                + " cadkvsg=" + (VLSN_ON
+                        ? cadkVsg7_10 + "/" + cadkVsg11_16 + "/"
+                          + cadkVsg17_32 + "/" + cadkVsg33_64 + "/"
+                          + cadkVsg65p
                         : "off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
@@ -25323,10 +25353,24 @@ public final class CeHooks {
     public static final boolean VLSN_ON =
             "1".equals(System.getenv("CE_VLSN"));
     private static long[] CADK_VBASE, CADK_VGATE, CADK_VGAP;
+    // b140: the WIRE send ledger — CADK_VSEND[slot] = the census tick of
+    // the entity's last pos-wire SEND (the synchronizer surface, the
+    // pos-wire = PositionSync + Pos/PosRot reaching ≥1 player),
+    // CADK_SGAP[slot] = that entity's last inter-send gap. Stamped from
+    // censusSend (the send hook — any tracker thread, the per-slot writes
+    // disjoint per the cohort theorem), read at the MOVED rows (the
+    // single-writer applier — the b137 hists license).
+    private static long[] CADK_VSEND, CADK_SGAP;
     private static volatile RefField VH_V_SE_ENT, VH_V_TE_SE, VH_V_SE_TRK;
+    // b140: the seenBy set — the TrackedEntity's OWN field (javap 26.3:
+    // public final Set<ServerPlayerConnection> seenBy; the ServerEntity's
+    // trackedPlayers mirror is the pairing set, the te.seenBy is the
+    // SEND-side truth the synchronizer itself iterates).
+    private static volatile RefField VH_V_TE_SEENBY;
     private static volatile long O_V_SE_ENT = -1, O_V_TE_SE = -1,
             O_V_ENT_TRACKED = -1, O_V_SE_TRK = -1,
-            O_V_SE_CODEC = -1, O_V_CODEC_BASE = -1;
+            O_V_SE_CODEC = -1, O_V_CODEC_BASE = -1,
+            O_TE_SEENBY = -1;
     private static volatile boolean VLSN_VH_FAILED = false;
     public static volatile int VLSN_SCHEME = -1;
     public static volatile long vBad = 0;
@@ -25349,6 +25393,43 @@ public final class CeHooks {
             cadkVg4 = 0, cadkVg5_8 = 0, cadkVg9_16 = 0, cadkVg17p = 0;
     public static volatile long cadkVfz7_10 = 0, cadkVfz11_16 = 0,
             cadkVfz17_32 = 0, cadkVfz33_64 = 0, cadkVfz65p = 0;
+    // b140: THE BUILD-SIDE RESYNC SPLIT (the createMovePacket prefix now
+    // carries the resync/look flags — javap 26.3: resync = moved17 ||
+    // tc%60==0, the 4th arg; look = the rotation-delta flag, the 5th; the
+    // delta path (Pos/PosRot) is reached ONLY at resync=true (bc 73-75:
+    // iload 4; ifeq 174), the resync=false pass sends Rot-or-null — the
+    // resync60 channel is the ONLY regular motion stream for the alias-zero
+    // cohort, so this split names WHERE the client's motion view comes
+    // from). syncMoved = the holder-replaced cohort (moved ⇒ resync by the
+    // body's own math); syncTc60 = the tc60 cadence (the client motion
+    // channel); rotPath = the !resync cohort (Rot-or-null).
+    public static volatile long vGateSyncMoved = 0, vGateSyncTc60 = 0,
+            vGateRotPath = 0;
+    // b140: THE SEND-SIDE WIRE CENSUS (censusSend — the offset-0 prefix on
+    // ChunkMap$TrackedEntity.sendToTrackingPlayers, the Synchronizer impl;
+    // javap 26.3: EVERY per-tick entity wire send funnels through it —
+    // sendChanges bc 62/473/913/943/959/1062 + the module's own transcriber
+    // sends at the direct synchronizer surface). The packet-kind split
+    // (Sync/Pos/PosRot/Rot/other), the seenBy split (empty = the send
+    // reached nobody, players = Σ seenBy.size() = what the WIRE CARRIED),
+    // the identity-gate miss, and the per-kind entity cohort on the pos
+    // wire (sync+pos sends reaching ≥1 player).
+    public static volatile long vSendAll = 0, vSendSync = 0, vSendPos = 0,
+            vSendRot = 0, vSendOther = 0, vSendEmpty = 0, vSendPlayers = 0,
+            vSendMiss = 0;
+    public static volatile long vSendWireItem = 0, vSendWireMob = 0,
+            vSendWireOther = 0;
+    // b140: the WIRE-frozen witness counters (ALL single-writer: the
+    // applier thread reads the send ledger at the MOVED rows — the b137
+    // hists discipline). cadkVs* = the REAL inter-send gap hist (the
+    // resync60 cohort reads ~60 → the 17+ bucket; the fresh interval
+    // cohort reads 1-4); cadkVsg* = the send-stale age hist (the
+    // wire-frozen cohort).
+    public static volatile long cadkVSndFrozen = 0;
+    public static volatile long cadkVs1 = 0, cadkVs2 = 0, cadkVs3 = 0,
+            cadkVs4 = 0, cadkVs5_8 = 0, cadkVs9_16 = 0, cadkVs17p = 0;
+    public static volatile long cadkVsg7_10 = 0, cadkVsg11_16 = 0,
+            cadkVsg17_32 = 0, cadkVsg33_64 = 0, cadkVsg65p = 0;
 
     /** b139: the kernel handoff — the needle arm state from the precompute
      *  (the sitMirrorScheme form; OUTSIDE any ClassFileLoadHook callback). */
@@ -25383,7 +25464,12 @@ public final class CeHooks {
             O_V_SE_CODEC = offOfNoOpen(
                     net.minecraft.server.level.ServerEntity.class,
                     "positionCodec");
-            O_V_CODEC_BASE = ovc;            return true;
+            O_V_CODEC_BASE = ovc;
+            // b140: the send-side seenBy handle (the te field)
+            RefField sb = new RefField(te, "seenBy");
+            VH_V_TE_SEENBY = sb;
+            O_TE_SEENBY = sb.off;
+            return true;
         } catch (Throwable t) {
             VLSN_VH_FAILED = true;
             lastError = System.nanoTime();
@@ -25402,6 +25488,8 @@ public final class CeHooks {
             CADK_VBASE = new long[ARENA.length];
             CADK_VGATE = new long[ARENA.length];
             CADK_VGAP = new long[ARENA.length];
+            CADK_VSEND = new long[ARENA.length];
+            CADK_SGAP = new long[ARENA.length];
         }
         return true;
     }
@@ -25495,7 +25583,8 @@ public final class CeHooks {
         }
     }
 
-    public static void censusVGate(net.minecraft.server.level.ServerEntity se) {
+    public static void censusVGate(net.minecraft.server.level.ServerEntity se,
+            boolean resync, boolean look) {
         if (!VLSN_ON) return;
         if (CADK_VGATE == null && !initVlsnCensus()) return;
         try {
@@ -25523,11 +25612,95 @@ public final class CeHooks {
                         if (d2 < 1.0E-12) vGateD2z++;
                         else if (d2 >= 7.62939453125E-6) vGateMoved++;
                         else vGateTiny++;
+                        // b140: THE BUILD-SIDE RESYNC SPLIT — the body's own
+                        // flag (the 4th arg: moved || tc%60==0). moved ⇒
+                        // resync by the body's own math, so the moved
+                        // cohort rides the syncMoved bucket; the !moved
+                        // resync rows = the tc60 cadence (the client's
+                        // regular motion channel); the !resync rows = the
+                        // rot/null cohort (look=true → the Rot packet,
+                        // look=false → the null return — no send at all).
+                        if (d2 >= 7.62939453125E-6) vGateSyncMoved++;
+                        else if (resync) vGateSyncTc60++;
+                        else vGateRotPath++;
                     }
                 }
             }
         } catch (Throwable vgFail) {
             vBad++; // racy undercount acceptable — the swallow is the alarm
+        }
+    }
+
+    /** b140: THE SEND-SIDE WIRE CENSUS — the offset-0 prefix on
+     *  ChunkMap$TrackedEntity.sendToTrackingPlayers (the Synchronizer
+     *  impl). javap 26.3: EVERY per-tick entity wire send funnels through
+     *  this method (the vanilla body's five send sites + the module's own
+     *  transcriber sends at the direct synchronizer surface). te = the
+     *  receiver (the TrackedEntity), pkt = the outgoing packet. The hook
+     *  counts the packet-kind split, the seenBy split (what the WIRE
+     *  CARRIED vs the sends that reached nobody) and stamps the per-slot
+     *  pos-wire send ledger (the REAL wire cadence — replaces the
+     *  structurally-dead base stamp). Swallow discipline: the vanilla send
+     *  stays exact, vBad = the alarm. */
+    public static void censusSend(Object te, Object pkt) {
+        if (!VLSN_ON) return;
+        if (CADK_VSEND == null && !initVlsnCensus()) return;
+        try {
+            vSendAll++;
+            boolean posWire;
+            if (pkt instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket) {
+                vSendSync++;
+                posWire = true;
+            } else if (pkt instanceof net.minecraft.network.protocol.game.MovementPacket mp) {
+                if (mp.hasPosition()) {
+                    vSendPos++;
+                    posWire = true;
+                } else {
+                    if (mp.hasRotation()) vSendRot++;
+                    else vSendOther++;
+                    posWire = false;
+                }
+            } else {
+                vSendOther++; // SetPassengers/Motion/Bundle/RotateHead/...
+                posWire = false;
+            }
+            // the seenBy split — the SEND-side truth the synchronizer
+            // itself iterates (te.seenBy)
+            int sz = -1;
+            if (O_TE_SEENBY >= 0) {
+                Object sb = U.getObject(te, O_TE_SEENBY);
+                if (sb instanceof java.util.Set<?> set) sz = set.size();
+            }
+            if (sz == 0) vSendEmpty++;      // the send reached nobody
+            else if (sz > 0) vSendPlayers += sz; // Σ the WIRE CARRIED
+            // the pos-wire per-slot ledger + the per-kind cohort (only the
+            // rows that actually reached ≥1 player — the motion the client
+            // can see)
+            if (posWire && sz > 0 && O_V_TE_SE >= 0 && O_V_SE_ENT >= 0) {
+                Object se = U.getObject(te, O_V_TE_SE);
+                if (se instanceof net.minecraft.server.level.ServerEntity) {
+                    Entity e = (Entity) U.getObject(se, O_V_SE_ENT);
+                    if (e != null) {
+                        if (e instanceof net.minecraft.world.entity.item.ItemEntity) vSendWireItem++;
+                        else if (e instanceof net.minecraft.world.entity.LivingEntity) vSendWireMob++;
+                        else vSendWireOther++;
+                        int slot = e.getId() & AMASK;
+                        if (slot >= 0 && slot < ARENA.length
+                                && ARENA[slot] == e) {
+                            long t = cadkTick;
+                            long prev = CADK_VSEND[slot];
+                            CADK_VSEND[slot] = t;
+                            if (prev != 0 && t > prev) {
+                                CADK_SGAP[slot] = t - prev;
+                            }
+                        } else {
+                            vSendMiss++; // the identity gate skipped
+                        }
+                    }
+                }
+            }
+        } catch (Throwable csFail) {
+            vBad++; // the swallow keeps the vanilla send exact
         }
     }
 
@@ -25678,6 +25851,38 @@ public final class CeHooks {
                                 else if (vgp <= 8) cadkVg5_8++;
                                 else if (vgp <= 16) cadkVg9_16++;
                                 else cadkVg17p++;
+                            }
+                            // b140: THE WIRE-FROZEN WITNESS (the send-side
+                            // ledger — the TRUE wire surface). The tracked
+                            // mover whose pos-wire SEND is > 6 ticks stale
+                            // while the applier keeps moving it = the
+                            // serving stop PROVEN AT THE WIRE. Plus the
+                            // REAL inter-send cadence hist (the resync60
+                            // cohort reads ~60 → the 17+ bucket; the fresh
+                            // interval cohort reads 1-4 — the read may lag
+                            // the stamp by ≤1 tick, the documented
+                            // tolerance).
+                            long vs = CADK_VSEND[idSlot];
+                            if (vs != 0) {
+                                long sAge2 = t - vs;
+                                if (sAge2 > 6) {
+                                    cadkVSndFrozen++;
+                                    if (sAge2 <= 10) cadkVsg7_10++;
+                                    else if (sAge2 <= 16) cadkVsg11_16++;
+                                    else if (sAge2 <= 32) cadkVsg17_32++;
+                                    else if (sAge2 <= 64) cadkVsg33_64++;
+                                    else cadkVsg65p++;
+                                }
+                                long sgp = CADK_SGAP[idSlot];
+                                if (sgp > 0) {
+                                    if (sgp <= 1) cadkVs1++;
+                                    else if (sgp == 2) cadkVs2++;
+                                    else if (sgp == 3) cadkVs3++;
+                                    else if (sgp == 4) cadkVs4++;
+                                    else if (sgp <= 8) cadkVs5_8++;
+                                    else if (sgp <= 16) cadkVs9_16++;
+                                    else cadkVs17p++;
+                                }
                             }
                         }
                     }

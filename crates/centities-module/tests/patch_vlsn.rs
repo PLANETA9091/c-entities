@@ -18,6 +18,16 @@
 use centities_module::patch::{insert_call_before_invoke, insert_static_call_at_start};
 
 const SERVER_ENTITY: &[u8] = include_bytes!("fixtures/ServerEntity.class");
+/// b140: the REAL ChunkMap$TrackedEntity.class from the shipped
+/// mojang-mapped Paper 26.3 jar — the Synchronizer impl whose
+/// sendToTrackingPlayers is the single wire surface the send census
+/// prefixes.
+const TRACKED_ENTITY: &[u8] = include_bytes!("fixtures/TrackedEntity.class");
+
+const TE: &str = "net/minecraft/server/level/ChunkMap$TrackedEntity";
+const PKT: &str = "net/minecraft/network/protocol/Packet";
+/// b140: the sendToTrackingPlayers descriptor (javap 26.3 ground truth).
+const PKT_DESC: &str = "(Lnet/minecraft/network/protocol/Packet;)V";
 
 const SE: &str = "net/minecraft/server/level/ServerEntity";
 const VDC: &str = "net/minecraft/network/protocol/game/VecDeltaCodec";
@@ -450,15 +460,16 @@ fn b139_vlsn_needles_on_real_serverentity() {
     .expect("the setBase needle must land on the real 26.3 body");
     assert_eq!(sites, 2, "javap 26.3: sendChanges has TWO setBase sites (bc 503, bc 983)");
 
-    // ---- needle 1: the move-gate prefix ----
+    // ---- needle 1: the move-gate prefix (b140: + the resync/look flags,
+    // slots 4/5 — the hook desc grows two Z params) ----
     let b2 = insert_static_call_at_start(
         b1,
         "createMovePacket",
         "(Lnet/minecraft/world/entity/PositionPath;BBZZ)Lnet/minecraft/network/protocol/game/MovementPacket;",
         HOOKS,
         "censusVGate",
-        "(Lnet/minecraft/server/level/ServerEntity;)V",
-        &[(0, b'L')],
+        "(Lnet/minecraft/server/level/ServerEntity;ZZ)V",
+        &[(0, b'L'), (4, b'Z'), (5, b'Z')],
     )
     .expect("the createMovePacket prefix must land on the real 26.3 body");
 
@@ -517,7 +528,18 @@ fn b139_vlsn_needles_on_real_serverentity() {
         );
     assert_eq!(b2[cs2], 0x19, "aload 0 via the arg-loader (slot 0)");
     assert_eq!(b2[cs2 + 1], 0x00);
-    assert_eq!(b2[cs2 + 2], 0xb8, "invokestatic censusVGate");
+    // b140: the prefix grew to 9 bytes — aload 0 (2) + iload 4 (2) +
+    // iload 5 (2) + invokestatic (3): the resync/look flags ride the hook
+    assert_eq!(b2[cs2 + 2], 0x15, "iload 4 (the resync flag)");
+    assert_eq!(b2[cs2 + 3], 0x04);
+    assert_eq!(b2[cs2 + 4], 0x15, "iload 5 (the look flag)");
+    assert_eq!(b2[cs2 + 5], 0x05);
+    assert_eq!(b2[cs2 + 6], 0xb8, "invokestatic censusVGate");
+    let gidx = u16at(&b2, cs2 + 7);
+    let (gc, gn, gd) = rd2.mref(&b2, gidx);
+    assert_eq!(gc, HOOKS);
+    assert_eq!(gn, "censusVGate");
+    assert_eq!(gd, "(Lnet/minecraft/server/level/ServerEntity;ZZ)V");
 
     // ---- both needles are idempotent-safe to re-run? NO — assert the
     // fresh-bytes path instead: the vanilla bytes re-weave identically ----
@@ -540,8 +562,76 @@ fn b139_vlsn_needles_on_real_serverentity() {
         "(Lnet/minecraft/world/entity/PositionPath;BBZZ)Lnet/minecraft/network/protocol/game/MovementPacket;",
         HOOKS,
         "censusVGate",
-        "(Lnet/minecraft/server/level/ServerEntity;)V",
-        &[(0, b'L')],
+        "(Lnet/minecraft/server/level/ServerEntity;ZZ)V",
+        &[(0, b'L'), (4, b'Z'), (5, b'Z')],
+    )
+    .unwrap();
+    assert_eq!(b2, b2b, "the weave is deterministic");
+}
+
+/// b140: THE SEND-SIDE WIRE CENSUS needle on the REAL TrackedEntity bytes.
+/// The prefix (aload 0; aload 1; invokestatic censusSend — 7 bytes) splices
+/// at offset 0 of sendToTrackingPlayers; the structural contract mirrors
+/// the b139 checks: the walk, the boundaries, the StackMapTable, and the
+/// CP resolution of the probe.
+#[test]
+fn b140_send_needle_on_real_trackedentity() {
+    let rd = Reader::new(TRACKED_ENTITY);
+    // ---- the vanilla ground truth must hold ----
+    let base_boundaries =
+        walk_check(TRACKED_ENTITY, &rd, "sendToTrackingPlayers", PKT_DESC);
+    assert!(!base_boundaries.is_empty());
+    let base_frames =
+        smt_check(TRACKED_ENTITY, &rd, "sendToTrackingPlayers", PKT_DESC);
+
+    // ---- the send prefix ----
+    let b2 = insert_static_call_at_start(
+        TRACKED_ENTITY.to_vec(),
+        "sendToTrackingPlayers",
+        PKT_DESC,
+        HOOKS,
+        "censusSend",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
+    )
+    .expect("the sendToTrackingPlayers prefix must land on the real 26.3 body");
+
+    // ---- the woven bytes must satisfy the same structural contract ----
+    let rd2 = Reader::new(&b2);
+    let w_boundaries =
+        walk_check(&b2, &rd2, "sendToTrackingPlayers", PKT_DESC);
+    let w_frames =
+        smt_check(&b2, &rd2, "sendToTrackingPlayers", PKT_DESC);
+    assert_eq!(
+        base_frames.len(),
+        w_frames.len(),
+        "frame count must not change"
+    );
+
+    // the prefix must be exactly aload 0, aload 1, invokestatic censusSend
+    let (_, _, cs, ce, _, _) =
+        rd2.find_method(&b2, "sendToTrackingPlayers", PKT_DESC);
+    let code = &b2[cs..ce];
+    assert_eq!(code[0], 0x19, "aload 0 via the arg-loader (slot 0)");
+    assert_eq!(code[1], 0x00);
+    assert_eq!(code[2], 0x19, "aload 1 via the arg-loader (slot 1)");
+    assert_eq!(code[3], 0x01);
+    assert_eq!(code[4], 0xb8, "invokestatic censusSend");
+    let hook_idx = u16at(code, 5);
+    let (hc, hn, hd) = rd2.mref(&b2, hook_idx);
+    assert_eq!(hc, HOOKS);
+    assert_eq!(hn, "censusSend");
+    assert_eq!(hd, "(Ljava/lang/Object;Ljava/lang/Object;)V");
+
+    // the deterministic re-weave from the fresh bytes
+    let b2b = insert_static_call_at_start(
+        TRACKED_ENTITY.to_vec(),
+        "sendToTrackingPlayers",
+        PKT_DESC,
+        HOOKS,
+        "censusSend",
+        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+        &[(0, b'L'), (1, b'L')],
     )
     .unwrap();
     assert_eq!(b2, b2b, "the weave is deterministic");
