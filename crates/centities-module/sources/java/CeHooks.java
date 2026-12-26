@@ -3077,18 +3077,22 @@ public final class CeHooks {
                           + (ISRV_WOVEN && isrvTick > 0 ? "/ok"
                              : ISRV_WOVEN ? "/clock" : "/arm")
                         : "off")
-                // b143(c): THE seenBy-RANGE CENSUS token — rm/In/Out/NoRange
-                // (the removal events + the geometry split: the in-range
-                // removal = the non-range-driven path, the mechanism the
-                // census hunts) + the kind split (item/mob/stand/other) +
-                // the distance-ratio buckets (<0.5x/0.5-1x/1-1.5x/1.5-3x/
-                // >3x of the entity's own range). off = CE_RGCEN unset.
+                // b143(c): THE seenBy-RANGE CENSUS token — rm/decl/In/Out/
+                // NoRange (rm = the TRUE removal events — the player's
+                // connection was in seenBy; decl = the decline pair-calls,
+                // removePlayer for a non-member — the b143 flight counted
+                // 5.21M of those with In=0: the calls, not the events; the
+                // in-range removal = the non-range-driven path) + the kind
+                // split (item/mob/stand/other) + the distance-ratio buckets
+                // (<0.5x/0.5-1x/1-1.5x/1.5-3x/>3x of the entity's own
+                // range). off = CE_RGCEN unset.
                 + " rgc=" + (RGCEN_ON
-                        ? rgcRm + "/" + rgcRmIn + "/" + rgcRmOut + "/"
-                          + rgcRmNoRange + "/" + rgcRmItem + "/"
-                          + rgcRmMob + "/" + rgcRmStand + "/"
-                          + rgcRmOther + "/" + rgcRd1 + "/" + rgcRd2 + "/"
-                          + rgcRd3 + "/" + rgcRd4 + "/" + rgcRd5
+                        ? rgcRm + "/" + rgcDecl + "/" + rgcRmIn + "/"
+                          + rgcRmOut + "/" + rgcRmNoRange + "/"
+                          + rgcRmItem + "/" + rgcRmMob + "/"
+                          + rgcRmStand + "/" + rgcRmOther + "/"
+                          + rgcRd1 + "/" + rgcRd2 + "/" + rgcRd3 + "/"
+                          + rgcRd4 + "/" + rgcRd5
                         : "off")
                 // b135: the LATCH-JOIN belt — joins/parks + the shape.
                 // latch = ONE park per join (the last worker's unpark
@@ -19258,6 +19262,25 @@ public final class CeHooks {
                                 || py != ((net.minecraft.world.phys.Vec3) po).y
                                 || pz != ((net.minecraft.world.phys.Vec3) po).z)) {
                         m.setPos(px, py, pz); // the probe clears the bit inside
+                        // b143-fix1: THE PER-MOVE SERVE FOR THE MOB FAMILY —
+                        // the b143 flight (run 51954989762) verdict: the
+                        // wobble (a) gave the at-range chasers real per-tick
+                        // movement but the mob wire stayed at ~18.6 pos/tick
+                        // (cadkvk wireMob 483,417 whole-run over ~2.2k
+                        // tracked mobs = the mean inter-send ~118 ticks):
+                        // the b141 stamp lives ONLY in the item applier's
+                        // MOVED branch — the mob boundary applier's
+                        // position-change rows never stamped needsSync, so
+                        // the wobble's movement served at the dead interval
+                        // cadence instead of per-move. THE FIX: the same
+                        // b141 driver (CE_MVSRV, the same handle set) rides
+                        // the mob applier's MOVED rows: setPos replaced the
+                        // position holder (the delta reads REAL after any
+                        // move), the tracked mover's needsSync drives the
+                        // vanilla serve gate on the NEXT tracker pass — the
+                        // client's PER-MOVE POSITION STREAM for the mob
+                        // family, exactly like the items since b141.
+                        if (MVSRV_ON) mvSrvStamp(m);
                     }
                     // the restamp: setPos landed the native truth, or the
                     // compare passed (java == native, proven by po+finite+equal).
@@ -25967,7 +25990,14 @@ public final class CeHooks {
      *  stream); the passengers/metadata/equipment sends do NOT reset the
      *  staleness (they are not the motion stream). The seenBy gate: a
      *  send that reached nobody is not a wire event. Swallow discipline:
-     *  the vanilla send stays exact, isrvMissed = the alarm. */
+     *  the vanilla send stays exact, isrvMissed = the alarm.
+     *  b143-fix1: THE HANDLE INIT RIDES FIRST — the b143 flight (run
+     *  51954989762) landed isrv=0/0/0/ok: the writer checked
+     *  O_IS_TE_SEENBY < 0 BEFORE the lazy init, the offset starts at -1,
+     *  initIsVh lived only inside the ledger alloc BELOW that check — the
+     *  writer returned at every send, the ledger never allocated, the
+     *  reader never stamped (the chicken-and-egg deadlock — the mvSrvStamp
+     *  init-first form is the contract). */
     public static void isrvSend(Object te, Object pkt) {
         if (!ISRV_ON) return;
         try {
@@ -25981,7 +26011,15 @@ public final class CeHooks {
             } else {
                 return;
             }
-            if (!motion || O_IS_TE_SEENBY < 0) return;
+            if (!motion) return;
+            // b143-fix1: the handle init BEFORE any offset read (the
+            // mvSrvStamp form) — the offsets start at -1, the writer owns
+            // its own bring-up
+            if ((O_IS_TE_SEENBY < 0 || O_IS_TE_SE < 0 || O_IS_SE_ENT < 0)
+                    && !initIsVh()) {
+                isrvMissed++;
+                return;
+            }
             Object sb0 = U.getObject(te, O_IS_TE_SEENBY);
             if (!(sb0 instanceof java.util.Set<?> sbs) || sbs.isEmpty()) {
                 return; // the send reached nobody — not a wire event
@@ -25990,10 +26028,6 @@ public final class CeHooks {
             if (ls == null) {
                 synchronized (CeHooks.class) {
                     if (ISRV_LSEND == null) {
-                        if (!initIsVh()) {
-                            isrvMissed++;
-                            return;
-                        }
                         ISRV_LSEND = new long[ARENA.length];
                     }
                 }
@@ -26074,13 +26108,19 @@ public final class CeHooks {
     public static final boolean RGCEN_ON =
             "1".equals(System.getenv("CE_RGCEN"));
     public static volatile boolean RGC_WOVEN = false;
-    private static volatile RefField VH_RG_TE_SE, VH_RG_RANGE;
+    private static volatile RefField VH_RG_TE_SE, VH_RG_RANGE,
+            VH_RG_TE_SEENBY, VH_RG_SP_CONN;
     private static volatile long O_RG_TE_SE = -1, O_RG_RANGE = -1,
-            O_RG_SE_ENT = -1;
+            O_RG_SE_ENT = -1, O_RG_TE_SEENBY = -1, O_RG_SP_CONN = -1;
     private static volatile boolean RG_VH_FAILED = false;
     // the removal census counters (racy plain — the b139-fix2 tolerance)
-    public static volatile long rgcRm = 0, rgcRmIn = 0, rgcRmOut = 0,
-            rgcRmNoRange = 0;
+    // b143-fix1: rm = the TRUE removal events (the player's connection was
+    // in te.seenBy — the subscription death); decl = the decline pair-calls
+    // (removePlayer for a non-member — the updatePlayer body's per-pass
+    // out-of-range tail; the b143 flight counted 5.21M of those with In=0:
+    // the census v1 counted the CALLS, not the events)
+    public static volatile long rgcRm = 0, rgcDecl = 0, rgcRmIn = 0,
+            rgcRmOut = 0, rgcRmNoRange = 0;
     public static volatile long rgcRmItem = 0, rgcRmMob = 0,
             rgcRmStand = 0, rgcRmOther = 0;
     // the distance-ratio buckets: d/range < 0.5, 0.5-1, 1-1.5, 1.5-3, >3
@@ -26092,7 +26132,9 @@ public final class CeHooks {
     }
 
     /** b143(c): the census's own handle init (the ATOMIC publish form;
-     *  the te.range int field — javap 26.3 `private final int range`). */
+     *  the te.range int field — javap 26.3 `private final int range`; the
+     *  seenBy set + the ServerPlayer.connection — the b143-fix1 membership
+     *  filter's handles, the fix's OWN bring-up). */
     private static synchronized boolean initRgVh() {
         if (RG_VH_FAILED) return false;
         if (VH_RG_TE_SE != null) return true;
@@ -26103,12 +26145,20 @@ public final class CeHooks {
                     "net.minecraft.server.level.ServerEntity");
             RefField ts = new RefField(te, "serverEntity");
             RefField rn = new RefField(te, "range");
+            RefField sb = new RefField(te, "seenBy");
             RefField en = new RefField(se, "entity");
+            Class<?> sp = Class.forName(
+                    "net.minecraft.server.level.ServerPlayer");
+            RefField cn = new RefField(sp, "connection");
             VH_RG_TE_SE = ts;
             VH_RG_RANGE = rn;
+            VH_RG_TE_SEENBY = sb;
+            VH_RG_SP_CONN = cn;
             O_RG_TE_SE = ts.off;
             O_RG_RANGE = rn.off;
             O_RG_SE_ENT = en.off;
+            O_RG_TE_SEENBY = sb.off;
+            O_RG_SP_CONN = cn.off;
             return true;
         } catch (Throwable t) {
             RG_VH_FAILED = true;
@@ -26120,15 +26170,34 @@ public final class CeHooks {
 
     /** b143(c): THE REMOVAL CENSUS — the offset-0 prefix on
      *  TrackedEntity.removePlayer(receiver, player). One Unsafe chain +
-     *  the geometry compare per removal event (the removals are the rare
-     *  surface — the churn rate ~tens/tick — the b78 per-call cost lesson
-     *  does not apply). Swallow discipline: the vanilla removal stays
-     *  exact, rgcRmNoRange also counts the handle-refusal rows. */
+     *  the geometry compare per TRUE removal event (the removals are the
+     *  rare surface — the churn rate ~tens/tick — the b78 per-call cost
+     *  lesson does not apply).
+     *  b143-fix1: THE TRUE-EVENT FILTER — the b143 flight (run
+     *  51954989762) counted 5,214,108 removePlayer calls with In=0 and
+     *  100% at d/range 1-1.5x: the vanilla updatePlayer body calls
+     *  removePlayer for EVERY out-of-range pair per pass (the removal of
+     *  a non-member = a no-op), so the census v1 counted the CALLS, not
+     *  the subscription deaths. The membership check (the player's
+     *  connection in te.seenBy) splits rgcRm (the TRUE events — the churn
+     *  the b142 client witness named) from rgcDecl (the decline pair-
+     *  calls). The handle init rides FIRST (the mvSrvStamp form). Swallow
+     *  discipline: the vanilla removal stays exact, rgcRmNoRange counts
+     *  the handle-refusal rows. */
     public static void rgcRemove(Object te, Object player) {
         if (!RGCEN_ON) return;
         try {
-            if (O_RG_TE_SE < 0 && !initRgVh()) {
+            if ((O_RG_TE_SE < 0 || O_RG_TE_SEENBY < 0 || O_RG_SP_CONN < 0)
+                    && !initRgVh()) {
                 rgcRmNoRange++;
+                return;
+            }
+            Object seen = U.getObject(te, O_RG_TE_SEENBY);
+            Object conn = U.getObject(player, O_RG_SP_CONN);
+            boolean member = seen instanceof java.util.Set<?> ss
+                    && conn != null && ss.contains(conn);
+            if (!member) {
+                rgcDecl++; // the decline pair-call — not a subscription death
                 return;
             }
             rgcRm++;
@@ -26158,13 +26227,10 @@ public final class CeHooks {
                 rgcRmNoRange++;
                 return;
             }
-            Object pe = e.position();
-            Object pp = ((net.minecraft.world.entity.Entity) player)
-                    .position();
-            double dx = ((net.minecraft.world.phys.Vec3) pp).x
-                    - ((net.minecraft.world.phys.Vec3) pe).x;
-            double dz = ((net.minecraft.world.phys.Vec3) pp).z
-                    - ((net.minecraft.world.phys.Vec3) pe).z;
+            double dx = ((net.minecraft.world.entity.Entity) player).getX()
+                    - e.getX();
+            double dz = ((net.minecraft.world.entity.Entity) player).getZ()
+                    - e.getZ();
             double d = Math.sqrt(dx * dx + dz * dz);
             int range = U.getInt(te, O_RG_RANGE);
             if (range <= 0) {
