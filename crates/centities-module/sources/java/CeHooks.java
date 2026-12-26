@@ -3084,6 +3084,55 @@ public final class CeHooks {
                           + (ISRV_WOVEN && isrvTick > 0 ? "/ok"
                              : ISRV_WOVEN ? "/clock" : "/arm")
                         : "off")
+                // b176: the ISRV fix witnesses — fsr = the stamps that
+                // carried the full-resync latch (the packet-selection fix;
+                // every stamp must carry one — a gap = the se/handle miss),
+                // tele = the PositionSync sends (the full-resync serve
+                // stream — the fix's own wire witness), tc = the tickCount
+                // advance buckets at the motion sends (0: <=0, 1: 1-4,
+                // 2: 5-8, 3: 9-16, 4: 17-32, 5: 33-64, 6: 65+; miss = the
+                // first sightings) — the queue-176 item (3) tc-clock
+                // witness. off = CE_ISRV unset.
+                + " isrv2=" + (ISRV_ON
+                        ? isrvFsr + "/" + isrvTele + "/" + isrvTc0 + "/"
+                          + isrvTc1 + "/" + isrvTc2 + "/" + isrvTc3 + "/"
+                          + isrvTc4 + "/" + isrvTc5 + "/" + isrvTc6 + "/"
+                          + isrvTcMiss
+                        : "off")
+                // b176: THE ABOVE-DISPATCH SERVE-CHAIN CENSUS (CE_TTW) —
+                // ttw = the raw-loop sampled stripe (x16 = per-tick):
+                // r/q/c/fe/fp/n/moon/skip/send/bulk (the row fates: quiet
+                // skip, cached hit, fast exit, fast path, te-null, the
+                // vanilla moonrise$tick route, the bc 71-94 skip, the
+                // sendChanges call, the native bulk-paid);
+                // ttwm = the Mob splits: mob/moonMob/skipMob/sendMob/
+                // moonMobTracked/sendMobTracked/skipMobTracked (the FATAL
+                // invariant: skipMobTracked MUST stay ZERO);
+                // ttwd = the dispatch per-exit mob ledger: entry/sem/empty/
+                // dirty/sync/hard/interp/pax/set/resync/interval/stamp/full
+                // (the identity: entry == sum(exits));
+                // ttwsb = the seenBy membership histogram + sum (1/2-5/
+                // 6-20/21+/sum, x16); ttwgeo = the far-ring ratio buckets
+                // (<0.5x/0.5-1x/1-1.5x/1.5-3x/>3x/miss). off = CE_TTW unset.
+                + " ttw=" + (TTW_ON
+                        ? ttwR + "/" + ttwRQ + "/" + ttwRC + "/" + ttwRF + "/"
+                          + ttwRFp + "/" + ttwRN + "/" + ttwRMoon + "/"
+                          + ttwRSkip + "/" + ttwRSend + "/" + ttwRBulk
+                          + " ttwm=" + ttwRMob + "/" + ttwRMoonMob + "/"
+                          + ttwRSkipMob + "/" + ttwRSendMob + "/"
+                          + ttwRMobTracked + "/" + ttwRSendMobTracked + "/"
+                          + ttwRSkipMobTracked
+                          + " ttwd=" + ttwDEntry + "/" + ttwDSem + "/"
+                          + ttwDEmpty + "/" + ttwDDirty + "/" + ttwDSync + "/"
+                          + ttwDHard + "/" + ttwDInterp + "/" + ttwDPax + "/"
+                          + ttwDSet + "/" + ttwDResync + "/" + ttwDInterval
+                          + "/" + ttwDStamp + "/" + ttwDFull
+                          + " ttwsb=" + ttwSb1 + "/" + ttwSb2 + "/" + ttwSb3
+                          + "/" + ttwSb4 + "/" + ttwSbSum
+                          + " ttwgeo=" + ttwGeo1 + "/" + ttwGeo2 + "/"
+                          + ttwGeo3 + "/" + ttwGeo4 + "/" + ttwGeo5 + "/"
+                          + ttwGeoMiss
+                        : "off")
                 // b143(c): THE seenBy-RANGE CENSUS token — rm/decl/In/Out/
                 // NoRange (rm = the TRUE removal events — the player's
                 // connection was in seenBy; decl = the decline pair-calls,
@@ -10796,6 +10845,18 @@ public final class CeHooks {
                 throw new IllegalStateException(neverWithSetAccessible);
             }
         }
+        // b176: the 1-byte boolean WRITE — the getBool mirror (putByte, the
+        // L33 1-byte rule: a putInt would straddle the adjacent field).
+        void setBool(Object o, boolean v) {
+            if (off >= 0) { U.putByte(o, off, (byte) (v ? 1 : 0)); return; }
+            VarHandle h = vh;
+            if (h != null) { h.set(o, v); return; }
+            try {
+                f.setBoolean(o, v);
+            } catch (IllegalAccessException neverWithSetAccessible) {
+                throw new IllegalStateException(neverWithSetAccessible);
+            }
+        }
         float getFloat(Object o) {
             if (off >= 0) return U.getFloat(o, off);
             VarHandle h = vh;
@@ -13780,6 +13841,213 @@ public final class CeHooks {
         }
     }
 
+    // ==================================================================
+    // b176 — THE ABOVE-DISPATCH SERVE-CHAIN CENSUS (CE_TTW). THE QUEUE-176
+    // ITEM (1) INSTRUMENT. THE FIX3 READING WAS WRONG BY ARITHMETIC: the
+    // ЛЕТОПИСЬ-186 line divided isrvInterp 7,222,757 by ~26,000 (a phantom
+    // tick count) and derived "~278 mob rows/tick reach dispatch, ~1.9k
+    // eaten above"; the REAL tracker-pass count is ttlCalls 793 (the belt
+    // prints T658/T758/T858 — the run is ~858 ticks, the tracker starts at
+    // ~65), so isrvInterp = 9,107 mob rows/TICK reach the interp gate and
+    // the eaten cohort is ~7k/tick of the 19,827 zombies — the
+    // seenBy-EMPTY rows the VANILLA newTrackerTick gate (bc 71-94: sendChanges
+    // iff moonrise$hasPlayers() OR the chunk is entity-ticking) skips
+    // HONESTLY (no subscribers = no wire). THE CENSUS DECIDES IT BY
+    // NUMBERS: a 1/16 sampled stripe (the CE_TRC precedent —
+    // deterministic, the proportions survive) counts every row fate in
+    // newTrackerTick$'s raw loop (quiet/cached/fastExit/fastPath/vanilla,
+    // the moonrise$tick call, the hasPlayers skip, the sendChanges call,
+    // the Mob + tracked splits) and trackerDispatch counts EVERY mob exit
+    // (the per-exit ledger above). THE IDENTITIES the verdict reads:
+    //   rows = quiet + cached + fastExit + teNull + fastPath + moon
+    //   moon = skip + send   (send x16 ≈ ttwDEntry — the cross-check)
+    //   moonMobTracked <= moonMob;  skipMobTracked MUST stay ZERO (a
+    //   tracked row skipped by the seenBy-empty gate = the FATAL bug).
+    // THE ITEM (2) RIDE: the seenBy membership census on the same sampled
+    // Mob rows (the size histogram + the sum — the trend across the belt
+    // prints names the ADD rate: adds-per-window = deltaSum + rgcRm) and
+    // the far-ring geometry (the FIRST member's d2 vs te.range — the rgc
+    // ratio buckets: <0.5x/0.5-1x/1-1.5x/1.5-3x/>3x — the known-35k
+    // inflation cohort's shape). THE ITEM (3) RIDE: the isrvSend
+    // tc-clock witness (the tickCount advance buckets at the motion
+    // sends). CE_TTW unset/0 = the exact pre-b176 shape (the counters
+    // never move, the instanceof sites fold at the JIT — the passive-
+    // token contract; the parity flight arms it via the extra_env — the
+    // honest bit-exactness proof: the census touches counters only).
+    // ==================================================================
+    public static final boolean TTW_ON =
+            "1".equals(System.getenv("CE_TTW"));
+    // the raw-loop sampled stripe (x16 = the per-tick estimate)
+    public static volatile long ttwR = 0, ttwRQ = 0, ttwRC = 0,
+            ttwRF = 0, ttwRFp = 0, ttwRN = 0, ttwRMoon = 0,
+            ttwRSkip = 0, ttwRSend = 0, ttwRBulk = 0;
+    // the Mob splits of the sampled stripe
+    public static volatile long ttwRMob = 0, ttwRMoonMob = 0,
+            ttwRSkipMob = 0, ttwRSendMob = 0, ttwRMobTracked = 0,
+            ttwRSendMobTracked = 0, ttwRSkipMobTracked = 0;
+    // the dispatch per-exit mob census (trackerDispatch above)
+    public static volatile long ttwDEntry = 0, ttwDSem = 0, ttwDEmpty = 0,
+            ttwDDirty = 0, ttwDSync = 0, ttwDHard = 0, ttwDInterp = 0,
+            ttwDPax = 0, ttwDSet = 0, ttwDResync = 0, ttwDInterval = 0,
+            ttwDStamp = 0, ttwDFull = 0;
+    // the seenBy membership census (the sampled tracked Mob rows)
+    public static volatile long ttwSb1 = 0, ttwSb2 = 0, ttwSb3 = 0,
+            ttwSb4 = 0, ttwSbSum = 0;
+    // the far-ring geometry (d/range squared buckets, the rgc precedent)
+    public static volatile long ttwGeo1 = 0, ttwGeo2 = 0, ttwGeo3 = 0,
+            ttwGeo4 = 0, ttwGeo5 = 0, ttwGeoMiss = 0;
+    // the census's OWN handle: the te.range int (the rgc census owns its
+    // own copy under CE_RGCEN — the fix-independence rule: the census
+    // bring-up never leans on another brick's handles)
+    private static volatile RefField VH_TTW_RANGE;
+    private static volatile long O_TTW_RANGE = -1;
+    private static volatile boolean TTW_VH_FAILED = false;
+
+    private static synchronized boolean initTtwVh() {
+        if (TTW_VH_FAILED) return false;
+        if (VH_TTW_RANGE != null) return true;
+        try {
+            Class<?> te = Class.forName(
+                    "net.minecraft.server.level.ChunkMap$TrackedEntity");
+            RefField rn = new RefField(te, "range");
+            VH_TTW_RANGE = rn;
+            O_TTW_RANGE = rn.off;
+            return true;
+        } catch (Throwable t) {
+            TTW_VH_FAILED = true;
+            lastError = System.nanoTime();
+            lastErrorText = "ttwvh: " + t;
+            return false;
+        }
+    }
+
+    /** b176: the far-ring geometry probe — the FIRST member's squared
+     *  distance vs the entity's OWN tracking range (javap 26.3
+     *  `private final int range`), the rgc ratio buckets. The sampled
+     *  tracked Mob rows only (~hundreds/tick — the census-only cost).
+     *  Swallow discipline: the counter is the alarm, the row is untouched. */
+    private static void ttwGeoProbe(Entity ent, Object te) {
+        try {
+            if ((O_TTW_RANGE < 0 && !initTtwVh()) || O_TTW_RANGE < 0) {
+                ttwGeoMiss++;
+                return;
+            }
+            Object seen = U.getObject(te, O_TE_SEEN);
+            if (!(seen instanceof java.util.Set<?> ss) || ss.isEmpty()) {
+                ttwGeoMiss++;
+                return;
+            }
+            java.util.Iterator<?> it = ss.iterator();
+            if (!it.hasNext()) {
+                ttwGeoMiss++;
+                return;
+            }
+            Object member = it.next();
+            net.minecraft.server.level.ServerPlayer p =
+                    member instanceof net.minecraft.server.network
+                            .ServerPlayerConnection spc
+                    ? spc.getPlayer() : null;
+            int range = U.getInt(te, O_TTW_RANGE);
+            if (p == null || range <= 0) {
+                ttwGeoMiss++;
+                return;
+            }
+            double dx = ent.getX() - p.getX();
+            double dz = ent.getZ() - p.getZ();
+            double d2 = dx * dx + dz * dz;
+            double r2 = (double) range * (double) range;
+            if (d2 < 0.25 * r2) {
+                ttwGeo1++;
+            } else if (d2 < r2) {
+                ttwGeo2++;
+            } else if (d2 < 2.25 * r2) {
+                ttwGeo3++;
+            } else if (d2 < 9.0 * r2) {
+                ttwGeo4++;
+            } else {
+                ttwGeo5++;
+            }
+        } catch (Throwable geoFail) {
+            ttwGeoMiss++;
+        }
+    }
+
+    /** b176: the sampled-stripe moonrise$tick census — the Mob/tracked
+     *  classification + the membership histogram + the far-ring probe at
+     *  the ONE site the vanilla chain crosses (the raw loop's
+     *  moonrise$tick call). The caller sampled the stripe ((i & 15) == 0).
+     *  Swallow discipline: the census cannot break the tracker pass. */
+    private static void ttwMoonProbe(Entity ent, Object te) {
+        try {
+            ttwRMoon++;
+            if (!(ent instanceof net.minecraft.world.entity.Mob)) {
+                return;
+            }
+            ttwRMoonMob++;
+            Object seen = (O_TE_SEEN > 0 && U != null)
+                    ? U.getObject(te, O_TE_SEEN) : null;
+            int sz = seen instanceof java.util.Set<?> ss ? ss.size() : -1;
+            if (sz > 0) {
+                ttwRMobTracked++;
+                ttwSbSum += sz;
+                if (sz == 1) {
+                    ttwSb1++;
+                } else if (sz <= 5) {
+                    ttwSb2++;
+                } else if (sz <= 20) {
+                    ttwSb3++;
+                } else {
+                    ttwSb4++;
+                }
+                ttwGeoProbe(ent, te);
+            }
+        } catch (Throwable probeFail) {
+            // the census never breaks the pass
+        }
+    }
+
+    /** b176: the sampled sendChanges census — the send half of the
+     *  vanilla bc 71-94 gate (moonrise$hasPlayers() OR entity-ticking).
+     *  The mob/tracked splits ride here; ttwRSendMobTracked x16 pairs
+     *  with ttwDEntry (the dispatch entries) and with isrvW (the wire). */
+    private static void ttwSendProbe(Entity ent, Object te) {
+        try {
+            ttwRSend++;
+            if (ent instanceof net.minecraft.world.entity.Mob) {
+                ttwRSendMob++;
+                Object seen = (O_TE_SEEN > 0 && U != null)
+                        ? U.getObject(te, O_TE_SEEN) : null;
+                if (seen instanceof java.util.Set<?> ss && !ss.isEmpty()) {
+                    ttwRSendMobTracked++;
+                }
+            }
+        } catch (Throwable sendFail) {
+            // the census never breaks the pass
+        }
+    }
+
+    /** b176: the sampled SKIP census — the rows the vanilla bc 71-94 gate
+     *  declines WITHOUT sendChanges (no subscribers AND an entity-ticking
+     *  chunk). THE FATAL INVARIANT: ttwRSkipMobTracked MUST stay ZERO —
+     *  a tracked (seenBy non-empty) row skipped here = a subscriber
+     *  starving on the wire (the tail-owner candidate the census hunts;
+     *  a non-zero reading names the moonrise-level eater BY NUMBERS). */
+    private static void ttwSkipProbe(Entity ent, Object te) {
+        try {
+            ttwRSkip++;
+            if (ent instanceof net.minecraft.world.entity.Mob) {
+                ttwRSkipMob++;
+                Object seen = (O_TE_SEEN > 0 && U != null)
+                        ? U.getObject(te, O_TE_SEEN) : null;
+                if (seen instanceof java.util.Set<?> ss && !ss.isEmpty()) {
+                    ttwRSkipMobTracked++;
+                }
+            }
+        } catch (Throwable skipFail) {
+            // the census never breaks the pass
+        }
+    }
+
     public static boolean trackerDispatch(ServerEntity se) {
         // L15b: volatile increment per entity per tick = 100k lock-xadds/tick
         // on items-100k (~1-2ms) — plain like the other hot-path counters
@@ -13813,6 +14081,11 @@ public final class CeHooks {
                             && snoD[semSid] == 1 && stpD[semSid] == 1) {
                         semTpHits++;
                         semNoopHits++;
+                        if (TTW_ON && e instanceof net.minecraft.world.entity.Mob) {
+                            ttwDSem++; // b176: the mob sem-mirror exit (the
+                                       // mirror never holds mobs — np=2 —
+                                       // the counter must stay ZERO)
+                        }
                         if (e.moonrise$isHardColliding() || e.syncVelocity) {
                             return false;
                         }
@@ -13868,6 +14141,21 @@ public final class CeHooks {
                 trk = VH_SE_TRACKED_PLAYERS.getObj(se);
                 interp = VH_SE_INTERP.getObj(se);
             }
+            // b176: THE DISPATCH PER-EXIT MOB CENSUS (CE_TTW) — the mob flag
+            // hoists ONCE per entry (one instanceof per sendChanges entry —
+            // the instrument-flight cost; the gate legs fold at the JIT:
+            // TTW_ON is a clinit-final read). The exits below split the
+            // sendChanges fate per kind: which rows the module serves
+            // WITHOUT the body (sem/empty/full) vs which rows reach the
+            // vanilla body (every decline) — the serve-chain ledger the
+            // queue-176 item (1) reads; ttwDEntry must pair with the
+            // raw-loop census's ttwRSendMob (the ×16 sampling cross-check)
+            // and the declines must pair with the body's wire stream
+            // (isrvW). The identity: entry == sum(exits) — a gap = an
+            // uncounted exit (the FATAL census bug class).
+            final boolean ttwMob = TTW_ON
+                    && e instanceof net.minecraft.world.entity.Mob;
+            if (ttwMob) ttwDEntry++;
             // L24a — the empty-tracking fast exit. javap 26.3 (doc 31): with
             // trackedPlayers EMPTY the vanilla sendChanges body cannot send
             // anything — every emit rides sendToTrackingPlayers(AndSelf)
@@ -13893,6 +14181,9 @@ public final class CeHooks {
                     && interp == net.minecraft.world.entity.InterpolationTracker.NO_OP
                     && !e.moonrise$isHardColliding()
                     && !e.syncVelocity) {
+                if (ttwMob) ttwDEmpty++; // b176: the empty-tracking exit
+                                         // (mobs never — the real SIT —
+                                         // must stay ZERO for the kind)
                 e.updateDataBeforeSync();                       // bc 19-23
                 if (SE_DIRECT_ON && O_SE_TICKCOUNT >= 0) {
                     U.putInt(se, O_SE_TICKCOUNT, U.getInt(se, O_SE_TICKCOUNT) + 1);
@@ -13911,10 +14202,20 @@ public final class CeHooks {
             // propagates with zero state changed either way. This full gate
             // now serves only the entities that HAVE trackers (or hit a fast
             // exit reject): the exact vanilla-order mirror.
-            if (e.getEntityData().isDirty()) return false;      // bc 384-390
-            if (e.syncPosition || e.syncVelocity || e.needsSync) return false; // bc 312-346
+            if (e.getEntityData().isDirty()) {
+                if (ttwMob) ttwDDirty++; // b176: the dirty decline — the body
+                return false;      // bc 384-390
+            }
+            if (e.syncPosition || e.syncVelocity || e.needsSync) {
+                if (ttwMob) ttwDSync++; // b176: the mover decline — the body
+                                        // (the mvSrv cohort serves HERE)
+                return false; // bc 312-346
+            }
             // bc 0-16: hard-colliding entities own the teleportDelay path
-            if (e.moonrise$isHardColliding()) return false;
+            if (e.moonrise$isHardColliding()) {
+                if (ttwMob) ttwDHard++;
+                return false;
+            }
             // bc 302-311: the snapshot only matters for real trackers; the
             // NO_OP implementation (javap'd) is an empty body — skipping its
             // trackingPosition() Vec3 allocation is exact
@@ -13930,23 +14231,43 @@ public final class CeHooks {
                         && e instanceof net.minecraft.world.entity.Mob) {
                     isrvInterp++;
                 }
+                if (ttwMob) ttwDInterp++; // b176: the interp decline — the
+                                          // body (cross-check isrvInterp)
                 return false;
             }
             // bc 34-44: passengers changed → vanilla (writes lastPassengers,
             // emits ClientboundSetPassengersPacket)
             Object pax = e.getPassengers();
-            if (!pax.equals(VH_SE_LAST_PAX.getObj(se))) return false;
+            if (!pax.equals(VH_SE_LAST_PAX.getObj(se))) {
+                if (ttwMob) ttwDPax++;
+                return false;
+            }
             // bc 107-116: non-empty tracking → ItemFrame map tick + emit paths
             java.util.Set<?> tracked =
                     (java.util.Set<?>) VH_SE_TRACKED_PLAYERS.getObj(se);
-            if (tracked == null || !tracked.isEmpty()) return false;
+            if (tracked == null || !tracked.isEmpty()) {
+                if (ttwMob) ttwDSet++; // b176: THE TRACKED-SET gate — every
+                                       // TRACKED row declines HERE (the body
+                                       // runs) — the idle cohort's dispatch
+                                       // exit (the interval/idle-stamp tail
+                                       // below serves UNTRACKED rows only)
+                return false;
+            }
             // bc 347: forceStateResync → the full resync body
-            if (VH_SE_RESYNC.getObj(se) == Boolean.TRUE) return false;
+            if (VH_SE_RESYNC.getObj(se) == Boolean.TRUE) {
+                if (ttwMob) ttwDResync++; // b176: the force-resync decline —
+                                          // the body (the b176 stamp cohort's
+                                          // serve entry: the tele packet)
+                return false;
+            }
             // bc 364-377: updateInterval.test is PURE (n % period == 0)
             net.minecraft.world.entity.UpdateInterval interval =
                     (net.minecraft.world.entity.UpdateInterval) VH_SE_INTERVAL.getObj(se);
             int tickCount = VH_SE_TICK_COUNT.getInt(se);
-            if (interval == null || interval.test(tickCount)) return false;
+            if (interval == null || interval.test(tickCount)) {
+                if (ttwMob) ttwDInterval++;
+                return false;
+            }
             // b143(b): THE IDLE-SERVE STAMP — the tracked mob row whose
             // wire send is stale > 6 ticks gets needsSync=true and the
             // vanilla body runs (the rot-delta + tc60 streams reach the
@@ -13957,11 +14278,16 @@ public final class CeHooks {
             // gate is part of the contract: without the send needle the
             // ledger reads never-sent for every row and the stamp would
             // spin the body for the whole tracked population.
-            if (ISRV_ON && ISRV_WOVEN && isrvIdleStamp(e)) {
+            if (ISRV_ON && ISRV_WOVEN && isrvIdleStamp(e, se)) {
+                if (ttwMob) ttwDStamp++; // b176: the idle-stamp exit — the
+                                         // body (the stamp fired)
                 return false;
             }
             // ALL conditions passed: this tick emits nothing. Reproduce the
             // unconditional effects in vanilla order:
+            if (ttwMob) ttwDFull++; // b176: the full fast exit — NO body
+                                    // (untracked rows only — the tracked-set
+                                    // gate above declines every tracked row)
             e.updateDataBeforeSync();                       // bc 19-23
             VH_SE_TICK_COUNT.setInt(se, tickCount + 1);     // bc 1106-1113
             if (!RV_CNT_MODE) trackerFast++;
@@ -25978,6 +26304,9 @@ public final class CeHooks {
     // it at ~0.3ms/tick and the body's rot/tc60 streams still deliver
     // within the same window).
     private static long[] ISRV_LSEND, ISRV_LSTAMP;
+    // b176: the tc-clock witness ledger (the ServerEntity.tickCount at the
+    // row's last motion send — one int per slot, the writer's own alloc)
+    private static int[] ISRV_LTC;
     // the handle set: te -> serverEntity, te -> seenBy, se -> entity
     private static volatile RefField VH_IS_TE_SE, VH_IS_TE_SEENBY;
     private static volatile long O_IS_TE_SE = -1, O_IS_TE_SEENBY = -1,
@@ -25992,6 +26321,19 @@ public final class CeHooks {
             isrvThrottled = 0, isrvNoLedger = 0,
             isrvW = 0, isrvWStamp = 0, isrvWEmpty = 0,
             isrvQ1 = 0, isrvOK1 = 0, isrvInterp = 0;
+    // b176: the force-resync stamp witness (the packet-selection fix — the
+    // stamps that carried the full-resync latch) + the tele-split of the
+    // writer (the PositionSync sends = the FULL-RESYNC serve stream — the
+    // fix's own wire witness, free: the motion check already did the
+    // instanceof) + the tc-clock witness buckets (the tickCount advance
+    // between consecutive motion sends of the same row — the queue-176
+    // item (3) "7×-такт" theory settles by numbers: the body's tickCount++
+    // (bc 1086-1093) + the fast-exit reproduction bump every
+    // trackerDispatch pass — a row reaching the body every tick advances
+    // 1/tick; the deltas name the REAL clock rate per cohort).
+    public static volatile long isrvFsr = 0, isrvTele = 0,
+            isrvTc0 = 0, isrvTc1 = 0, isrvTc2 = 0, isrvTc3 = 0,
+            isrvTc4 = 0, isrvTc5 = 0, isrvTc6 = 0, isrvTcMiss = 0;
 
     public static void setIsrvWoven(boolean v) {
         ISRV_WOVEN = v;
@@ -26048,6 +26390,7 @@ public final class CeHooks {
             if (pkt instanceof net.minecraft.network.protocol.game
                     .ClientboundEntityPositionSyncPacket) {
                 motion = true;
+                isrvTele++; // b176: the FULL-RESYNC serve stream witness
             } else if (pkt instanceof net.minecraft.network.protocol.game
                     .MovementPacket) {
                 motion = true; // the pos/posrot/rot delta family
@@ -26074,6 +26417,7 @@ public final class CeHooks {
                     if (ISRV_LSEND == null) {
                         ISRV_LSEND = new long[ARENA.length];
                         ISRV_LSTAMP = new long[ARENA.length];
+                        ISRV_LTC = new int[ARENA.length];
                     }
                 }
                 ls = ISRV_LSEND;
@@ -26088,6 +26432,47 @@ public final class CeHooks {
             if (slot >= 0 && slot < ARENA.length && ARENA[slot] == e) {
                 ls[slot] = isrvTick;
                 isrvWStamp++; // b143-fix2: the writer's own witness
+                // b176: THE TC-CLOCK WITNESS (the queue-176 item (3)) — the
+                // ServerEntity.tickCount advance between the row's
+                // consecutive motion sends. The vanilla clock: tickCount++
+                // rides EVERY sendChanges run (the body tail bc 1086-1093 +
+                // the module's fast-exit reproduction bc 1106-1113), so a
+                // row reaching sendChanges every tick advances 1/tick and
+                // the tc60 resync (the delta path's tc%60 leg, bc 713-728)
+                // fires every 60 ticks = the vanilla 3s cadence. The buckets
+                // name the REAL per-row clock rate: a 60-bucket dominant
+                // distribution = the vanilla-faithful tc60 stream (the
+                // "7×-такт" theory dies); a heavy 0/1 bucket = the clock
+                // faster than the staleness window (the resyncs can't lag);
+                // a tail beyond 64 = the clock slowed (the eaten cohort).
+                // The TC ledger rides the writer's own alloc (one int per
+                // slot; the read-before-write per send — one array touch,
+                // the census-only cost, CE_TTW-gated).
+                if (TTW_ON && O_SE_TICKCOUNT >= 0) {
+                    int[] ltc = ISRV_LTC;
+                    if (ltc != null) {
+                        int tcNow = U.getInt(se0, O_SE_TICKCOUNT);
+                        int d = tcNow - ltc[slot];
+                        if (ltc[slot] == 0 && tcNow != 0) {
+                            isrvTcMiss++; // the first sighting — no prior clock
+                        } else if (d <= 0) {
+                            isrvTc0++;
+                        } else if (d <= 4) {
+                            isrvTc1++;
+                        } else if (d <= 8) {
+                            isrvTc2++;
+                        } else if (d <= 16) {
+                            isrvTc3++;
+                        } else if (d <= 32) {
+                            isrvTc4++;
+                        } else if (d <= 64) {
+                            isrvTc5++;
+                        } else {
+                            isrvTc6++;
+                        }
+                        ltc[slot] = tcNow;
+                    }
+                }
             }
         } catch (Throwable isFail) {
             isrvMissed++; // the swallow keeps the vanilla send exact
@@ -26119,8 +26504,29 @@ public final class CeHooks {
      *  per row (the spin guard: without it an idle mob between look
      *  bursts pays the body EVERY tick — 2.2k rows x ~25 body runs per
      *  look cycle = the fatal 55k body runs/tick; throttled it is
-     *  ~0.3ms/tick and the rot look-latency stays <= 7 ticks). */
-    private static boolean isrvStampCore(Entity e, int sid, long[] ls) {
+     *  ~0.3ms/tick and the rot look-latency stays <= 7 ticks).
+     *  b176: THE PACKET-SELECTION FIX — the stamp now writes the vanilla
+     *  FULL-RESYNC latch alongside needsSync (the onPlayerAdd form,
+     *  javap 26.3 ServerEntity: onPlayerAdd sets forceStateResync=true;
+     *  the body clears BOTH latches — needsSync bc 1074-1078,
+     *  forceStateResync bc 1081-1083 — one serve per stamp, no spin).
+     *  THE FIX3 DEFECT THE FIX NAMES: javap createMovePacket bc 0-206 —
+     *  the packet SELECTION ignores needsSync: with moved=false (the
+     *  26.3 ctor-alias — the codec base ≡ the position holder — the
+     *  delta reads identity-zero for a standing row) and !tc%60 the
+     *  delta path routes the rot-only tail (bc 174-206) which returns
+     *  NULL (bc 205) when the packed rotation is unchanged — the
+     *  b143/fix2/fix3 needsSync stamps were CONSUMED with ZERO wire
+     *  events (the fix3 flight: 671k stamps vs the client look stream
+     *  dead at 3/window and the tele stream at the vanilla tc60 rate
+     *  only). forceStateResync=true routes createMovePacket's FORCE
+     *  path (bc 0-4 fails -> bc 48-72) = the FULL
+     *  ClientboundEntityPositionSyncPacket REGARDLESS of the delta —
+     *  the standing row's position reaches the wire per stamp (the
+     *  mgap tail = the tc60-only stream at 60 ticks — the fix drops it
+     *  to the stamp cadence ~6-13 ticks). */
+    private static boolean isrvStampCore(Entity e, Object se, int sid,
+            long[] ls) {
         long t = isrvTick;
         long last = ls[sid];
         if (t - last > 6) { // the b140 DV5 wire-frozen bound
@@ -26134,6 +26540,15 @@ public final class CeHooks {
                 st[sid] = t;
             }
             e.needsSync = true; // the vanilla serve gate's own driver
+            // b176: the full-resync latch — the packet-selection fix (the
+            // 1-byte boolean write, the RefField.setBool L36 protocol; the
+            // VH_SE_RESYNC handle is the tracker set's OWN forceStateResync
+            // RefField — the same field bc 327 reads).
+            if (se instanceof net.minecraft.server.level.ServerEntity
+                    && VH_SE_RESYNC != null) {
+                VH_SE_RESYNC.setBool(se, true);
+                isrvFsr++;
+            }
             isrvStamps++;
             return true;
         }
@@ -26186,7 +26601,7 @@ public final class CeHooks {
             if (fl != null && (fl[sid * 2] & TT_OK) != 0) {
                 isrvOK1++;
             }
-            if (isrvStampCore(e, sid, ls)) {
+            if (isrvStampCore(e, se0, sid, ls)) {
                 isrvApplier++;
             }
         } catch (Throwable isFail) {
@@ -26203,7 +26618,7 @@ public final class CeHooks {
      *  returns false and the vanilla body reproduces them itself (the
      *  exact vanilla order; the stamp must sit BEFORE the reproduction or
      *  the tickCount++ would run twice). */
-    private static boolean isrvIdleStamp(Entity e) {
+    private static boolean isrvIdleStamp(Entity e, Object se) {
         if (!(e instanceof net.minecraft.world.entity.Mob)) return false;
         long[] ls = ISRV_LSEND;
         if (ls == null) {
@@ -26215,7 +26630,7 @@ public final class CeHooks {
             if (sid < 0 || sid >= ARENA.length || ARENA[sid] != e) {
                 return false;
             }
-            if (isrvStampCore(e, sid, ls)) {
+            if (isrvStampCore(e, se, sid, ls)) {
                 isrvDispatch++;
                 return true;
             }
@@ -30026,6 +30441,10 @@ public final class CeHooks {
             }
             for (int i = 0; i < size; i++) {
                 Entity ent = raw[i];
+                // b176: the sampled stripe — every 16th row carries the
+                // serve-chain census (the CE_TRC precedent: deterministic,
+                // the proportions survive; x16 = the per-tick estimate).
+                if (TTW_ON && (i & 15) == 0) ttwR++;
                 // moonrise$getTrackedEntity is a one-field final read — the
                 // direct offset when resolved, the interface call otherwise.
                 // L63b/L72: the cached path first (ONE array-read identity
@@ -30058,12 +30477,14 @@ public final class CeHooks {
                         if (TT_FLAT != null
                                 && (TT_FLAT[m0 * 2] & TT_SIT) != 0) {
                             if (rawSitServe(ent, m0)) {
+                                if (TTW_ON && (i & 15) == 0) ttwRBulk++;
                                 continue;
                             }
                             // a decline: fall through to the vanilla
                             // chain (the exact cached-path-false
                             // semantics; the mirror order untouched)
                         } else {
+                            if (TTW_ON && (i & 15) == 0) ttwRBulk++;
                             continue; // quiet/bulk: paid natively
                         }
                     }
@@ -30090,10 +30511,12 @@ public final class CeHooks {
                         int lb0 = m0 * 2;
                         flb[lb0 + 1] = flb[lb0 + 1] + 1;
                     }
+                    if (TTW_ON && (i & 15) == 0) ttwRQ++;
                     continue;
                 }
                     if (ttlCachedPath(ent, m0, tmTick)) {
                         ttlFuse++;
+                        if (TTW_ON && (i & 15) == 0) ttwRC++;
                         continue;
                     }
                 }
@@ -30102,7 +30525,10 @@ public final class CeHooks {
                                 ? PP_ENT_TRACKED.get(ent) : U.getObject(ent, O_ENT_TRACKED))
                         : (Object) ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) ent)
                                 .moonrise$getTrackedEntity();
-                if (te == null) continue;                     // vanilla bc 46-51
+                if (te == null) {
+                    if (TTW_ON && (i & 15) == 0) ttwRN++;
+                    continue;                     // vanilla bc 46-51
+                }
                 if (cacheArm) {
                     // L151: the exact sendChanges fast-exit — the seen,
                     // static, non-dirty, off-interval population (stands,
@@ -30115,12 +30541,14 @@ public final class CeHooks {
                     int m = entId(ent) & AMASK;
                     if (trackerFastExit(ent, te, m)) {
                         ttlExit++;
+                        if (TTW_ON && (i & 15) == 0) ttwRF++;
                         continue;
                     }
                     Object chunk = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                             .moonrise$getChunkData().nearbyPlayers;
                     if (ttlFastPath(ent, te, chunk, m, -1)) { // the slot already paid — the mirror rides free
                         ttlFuse++;
+                        if (TTW_ON && (i & 15) == 0) ttwRFp++;
                         // L190c: the warm-slot gate — the raw-loop twin of the
                         // sweep's gate above; same license, the slot rides m.
                         Object[] rff0 = TT_REF;
@@ -30187,6 +30615,10 @@ public final class CeHooks {
                     if (TPAR_N == 0) {
                         ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                                 .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                        // b176: the sampled moonrise$tick census (the mob/
+                        // tracked classification + the membership histogram +
+                        // the far-ring probe)
+                        if (TTW_ON && (i & 15) == 0) ttwMoonProbe(ent, te);
                         // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
                         // entity's chunk is entity-ticking — NO negation (the
                         // first weave shipped with an inverted !hasPlayers();
@@ -30197,10 +30629,13 @@ public final class CeHooks {
                                 || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                         .moonrise$getChunkStatus()
                                         .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                            if (TTW_ON && (i & 15) == 0) ttwSendProbe(ent, te);
                             Object vBase0 = vlsnBasePre(te); // b139-fix6: the ring-side pre-read
                             ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                                     .sendChanges();
                             if (vBase0 != null) vlsnBasePost(te, vBase0, m); // b139-fix6: the post-compare stamp
+                        } else {
+                            if (TTW_ON && (i & 15) == 0) ttwSkipProbe(ent, te);
                         }
                         // L70: the decline tick ran the REAL sendChanges (its own
                         // tickCount++ inside — the L26 fast exit or the vanilla
@@ -30229,11 +30664,14 @@ public final class CeHooks {
                         .moonrise$getChunkData().nearbyPlayers;
                 if (ttlFastPath(ent, te, chunk, -1, -1)) { // b112: no slot in scope here — the exact raw read (fail-closed)
                     ttlFuse++;
+                    if (TTW_ON && (i & 15) == 0) ttwRFp++;
                     continue;
                 }
                 if (TPAR_N == 0) {
                     ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity) te)
                             .moonrise$tick((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk);
+                    // b176: the sampled moonrise$tick census (the plain route)
+                    if (TTW_ON && (i & 15) == 0) ttwMoonProbe(ent, te);
                     // vanilla bc 71-94: sendChanges iff hasPlayers() OR the
                     // entity's chunk is entity-ticking — NO negation (the first
                     // weave shipped with an inverted !hasPlayers(); players
@@ -30244,10 +30682,13 @@ public final class CeHooks {
                             || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                                     .moonrise$getChunkStatus()
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
+                        if (TTW_ON && (i & 15) == 0) ttwSendProbe(ent, te);
                         Object vBase0 = vlsnBasePre(te); // b139-fix6: the ring-side pre-read
                         ((net.minecraft.server.level.ServerEntity) VH_TE_SERVERENT.getObj(te))
                                 .sendChanges();
                         if (vBase0 != null) vlsnBasePost(te, vBase0, -1); // b139-fix6: the raw plain rows carry no slot
+                    } else {
+                        if (TTW_ON && (i & 15) == 0) ttwSkipProbe(ent, te);
                     }
                 } else {
                     // b81: the fork — the raw plain site owns no recapture.

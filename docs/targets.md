@@ -1426,3 +1426,15 @@ more-but-shorter: для p95 окно-спайков выгоднее РЕЖЕ (
 **ЧЕСТНЫЙ FAIL**: mgapP95 7694 (лимит 1727), mstuck 507 (ваниль 59). Механизм локализован: ~1.9k/тик tracked моб-строк съедаются ВЫШЕ sendChanges (isrvInterp 278/тик = только достигшие; isrvQ1/OK1=0 — НЕ quiet НЕ cached); тело-серва для достигших работает (tc60 4.6/тик ≈ sync 3.5/тик); хвост-когорта = инфляционное дальнее кольцо (known 35k vs 21.6k) с мёртвыми rot/tc60 потоками + дубликатные ADD (спавн 182/вин vs деспавн 10.5/вин при серверных 1003 истинных removals).
 
 **ОЧЕРЕДЬ-176**: (1) выше-dispatch инструмент (moonrise$tick TT-гард: вход/decline для моб-строк); (2) seenBy-гигиена (дубликатные ADD, range-семантика — rgc-данные: 100% removals на 1-1.5x range); (3) tc-часы штамп-когорты (троттл 7×-замедление tc60). [skip ci]
+
+## §1x(31) — b176: очередь-176 — арифметика 186 исправлена, хвост назван байт-точно, ценза + force-resync фикс — 2026-12-26
+
+**АРИФМЕТИКА**: ttlCalls=793 (не 26k) — isrvInterp ≈ 9,107 моб-строк/тик доходят до dispatch (не 278); «1.9k съедаются выше» умерло. Реальные не-дошедшие ≈ 7k/тик из 19.8k зомби = seenBy-пустые — ванильный bc 71-94 гейт скипает честно (нет подписчиков = нет провода). CE_TTW решает числами: skipMobTracked MUST = 0.
+
+**ГРУНД 26.3**: moonrise$tick = только seenBy-членство; sendChanges зовёт ТОЛЬКО newTrackerTick (bc 97-102); createMovePacket: force-путь (forceStateResync) = полный PositionSync всегда; стоящая строка (moved=false — ctor-алиас identity-zero; !tc%60) → rot-only хвост → **NULL (bc 205)**. mgapP95 6,941мс = 60 тиков × 115мс = tc60-каденс в wall-времени (та же ванильная семантика, растянутая TPS).
+
+**ФИКС**: idle-штамп пишет forceStateResync=true (onPlayerAdd-форма; тело чистит оба люча — один tele на штамп, без спина) → хвост 60 тиков → ~6-13 тиков (каденция штампа); провод ~850 tele/тик (isrvTele). RefField.setBool (L36 putByte).
+
+**ЦЕНЗА CE_TTW**: (1) сэмпл-страйп 1/16 raw loop — row-fate ttw=/ttwm= (skipMobTracked=0 — FATAL-инвариант); (2) пер-exit леджер ttwd= (entry==sum(exits)); (3) seenBy-гигиена ttwsb=/ttwgeo= (тренд = adds−removals; дальнее-кольцо d2/range²); (4) tc-часы isrv2= (дельта tickCount на motion-send — «7×-такт» решается числами).
+
+**КРЕПЕЖ**: CE_TTW=1 статический пин ab-paired; parity ARMED extra_env «CE_MVSRV=1 CE_ISRV=1 CE_RGCEN=1 CE_TTW=1»; b176_dispatch.py. БАТАРЕЯ 176 passed 0 failed 1 ignored (27 bins), BUILD_EXIT=0. ЛОКАЛЬНЫЙ ПРУФ: стенд rc=0 (Done 13.2s), обе иглы woven-raised=true, ноль VerifyError. Гейт пер-типовой: G1 mgapP95(on) ≤ off×1.10, G2 mstuck(on) ≤ off. Полёт: [ждёт raw CI логов]. [skip ci]
