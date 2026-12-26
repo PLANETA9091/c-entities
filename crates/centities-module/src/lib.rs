@@ -860,35 +860,46 @@ fn precompute_idle_controls(loader: jni::jobject) {
     }
 }
 
-/// N2-M1.8b: the activation-gate weave — natives-only (the same gate as the
-/// zombie family: CE_NATIVE_MOB=1 without centities.mobAi). One op-4 guard
-/// at the head of `checkIfActive(Entity)Z`: `nativeMobTracked(Entity)Z` is a
-/// PURE NmMap probe (no classification, no counters — the sight semantics
-/// stay pinned to the tick route). `true` -> the method returns `true`
-/// (active) -> vanilla proceeds to entity.tick() -> the Mob.tick guard
-/// already kills that body; `false` -> the vanilla body runs unchanged for
-/// every non-native entity.
-///
-/// b178: the function is now a TWO-STAGE chain on ONE stash take (the
-/// precompute_level chain pattern — a stage refusal keeps the EARLIER
-/// stage's weave):
-///   stage 1 = the N2-M1.8b checkIfActive guard (the era-gated legacy —
-///     natives-only without mob_ai; its decline no longer blocks stage 2);
-///   stage 2 = the QUEUE-178 item (1) AENT replace_body — the
-///     activateEntities(Level) bridge (the ROUTER-INVISIBLE activation
-///     serve; the b117 closure's named form). The stage lands
-///     UNCONDITIONALLY — the CE_AENT env gates the serve at runtime (the
-///     bridge's first line routes the exact vanilla replica when unset),
-///     the passive-token contract (the TT_ON/ISRV_ON precedent). The
-///     PRECOMPUTED entry carries whatever landed — the byte hook serves
-///     it at the retransform and owns the late-load case.
+/// N2-M1.8b legacy note: the checkIfActive guard (one op-4 head insert,
+/// natives-only) is RETIRED from this chain by the b178-rc2 evidence — the
+/// era's retransform never applied it (rc=-5 INVALID_CLASS on EVERY wire
+/// flight of the b140-b177 era; the shipped wire behavior ran the vanilla
+/// checkIfActive all along). The chain below weaves the QUEUE-178 item (1)
+/// AENT replace_body ALONE (the b178-rc2 verdict): the activateEntities
+/// (Level) bridge — the ROUTER-INVISIBLE activation serve; the b117
+/// closure's named form. The weave lands UNCONDITIONALLY — the CE_AENT env
+/// gates the serve at runtime (the bridge's first line routes the exact
+/// vanilla replica when unset), the passive-token contract (the TT_ON/
+/// ISRV_ON precedent). The PRECOMPUTED entry carries the woven bytes — the
+/// byte hook serves them at the retransform and owns the late-load case.
 fn precompute_activation(loader: jni::jobject) {
+    // b178-rc2: THE CHAIN IS THE AENT WEAVE ALONE. THE rc2 EVIDENCE (the
+    // raw era logs): the legacy N2-M1.8b checkIfActive guard NEVER APPLIED
+    // on a single wire flight of the era — "activation gate applied, rc=-5"
+    // (RetransformClasses: INVALID_CLASS) on EVERY flight (b140: 80
+    // attempts, b176: 79, b177: 61) — the weave precomputed but the class
+    // rewrite NEVER landed; the shipped wire behavior ran the VANILLA
+    // checkIfActive all along (the parity gate is blind to this class — a
+    // failed retransform routes the vanilla shape, which is bit-identical
+    // by construction: the guard's early-return is the vanilla path). The
+    // rc2 chain experiment (guard -> aent AND aent -> guard, the local
+    // CE_NATIVE_MOB=1 boots + the rc1 wire flight) reproduces the SAME
+    // INVALID_CLASS for the guard-bearing chain; the aent-ALONE weave is
+    // PROVEN rc=0 (the b178-rc1 local boot). The chain verdict: the guard
+    // stage is RETIRED from the chain (declined, the honest log) — the
+    // wire behavior stays era-identical (vanilla checkIfActive) and the
+    // AENT serve lands live. The ChainVerify.java offline tool proves all
+    // four byte shapes (the chained pair included) DEFINE OK in a fresh
+    // loader — the failure is the RETRANSFORM-time state of the
+    // guard-bearing shapes, not the bytes; the retirement is the honest
+    // least-risk shape until the runtime-side cause is named.
     let guard_done = ACT_WOVEN.load(Ordering::Acquire)
         || ACT_DECLINED.load(Ordering::Acquire);
-    let aent_done = AENT_WOVEN.load(Ordering::Acquire)
-        || AENT_DECLINED.load(Ordering::Acquire);
-    if guard_done && aent_done {
-        return;
+    if !guard_done {
+        ACT_DECLINED.store(true, Ordering::Release);
+        cplug_sdk::log::info(
+            "[c-entities] checkIfActive guard RETIRED from the b178 chain (the era gate never applied: rc=-5 on every era flight — vanilla checkIfActive is the era behavior)",
+        );
     }
     let Some(bytes) = STASH.lock().ok().and_then(|mut s| s.remove(ACTIVATION_CLASS)) else {
         // not loaded yet — UNDECIDED (the verifier retries on the class load)
@@ -897,76 +908,10 @@ fn precompute_activation(loader: jni::jobject) {
         );
         return;
     };
-    // stage 1: the checkIfActive guard (the era-gated legacy). A decline
-    // FALLS THROUGH to stage 2 (the stash bytes survive — the b178 AENT
-    // weave must land in BOTH era shapes; the early return here was the
-    // b178-rc1 defect: the guard's decline ate the stash and the chain
-    // retried on an empty stash forever — "deferred to the verifier").
-    let mut woven: Option<Vec<u8>> = None;
-    if !guard_done {
-        let native_mob = read_java_flag("NATIVE_MOB_ON_INIT") == Some(true);
-        let mob_ai = read_java_flag("MOB_AI_ON_INIT") == Some(true);
-        if !native_mob || mob_ai {
-            ACT_DECLINED.store(true, Ordering::Release);
-        } else {
-            let spec = cplug_sdk::asm::EarlyReturnGuard {
-                method_name: "checkIfActive",
-                method_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
-                check_class: HOOKS_CLASS,
-                check_name: "nativeMobTracked",
-                check_desc: "(Lnet/minecraft/world/entity/Entity;)Z",
-            };
-            let patched = cplug_sdk::jni_util::with_attached(|env| {
-                cplug_sdk::asm::insert_early_return_guard(env, loader, &bytes, &spec)
-            });
-            match patched {
-                Some(Some(b)) if !b.is_empty() => {
-                    ACT_WOVEN.store(true, Ordering::Release);
-                    cplug_sdk::log::info(
-                        "[c-entities] precomputed activation gate (native fast-active)",
-                    );
-                    woven = Some(b);
-                }
-                _ => {
-                    ACT_DECLINED.store(true, Ordering::Release);
-                    cplug_sdk::log::info(
-                        "[c-entities] FAILED to precompute the activation gate — vanilla kept",
-                    );
-                }
-            }
-        }
-    }
-    // stage 2: the AENT replace_body — on the GUARDED bytes when stage 1
-    // landed, on the ORIGINAL bytes otherwise (the stash was consumed
-    // once — the chain composes in-place).
-    if !aent_done {
-        let base: Option<Vec<u8>> = match woven.take() {
-            Some(b) => Some(b),
-            None => {
-                // stage 1 declined or already decided: the PRECOMPUTED
-                // bytes (a previous entry's woven shape — the guard may
-                // live inside) beat the stash's ORIGINAL bytes (weaving
-                // on the originals would REPLACE the guard weave — the
-                // silent lose-the-guard class)
-                let pre = PRECOMPUTED
-                    .lock()
-                    .ok()
-                    .and_then(|pc| pc.get(ACTIVATION_CLASS).cloned());
-                match pre {
-                    Some(b) if !b.is_empty() => Some(b),
-                    _ => {
-                        if AENT_DECLINED.load(Ordering::Acquire) {
-                            None
-                        } else {
-                            Some(bytes)
-                        }
-                    }
-                }
-            }
-        };
-        let Some(base) = base else { return };
+    let aent_declined = AENT_DECLINED.load(Ordering::Acquire);
+    if !aent_declined {
         match cplug_sdk::jni_util::with_attached(|env| {
-            cplug_sdk::asm::replace_body(env, loader, &base, &aent_spec())
+            cplug_sdk::asm::replace_body(env, loader, &bytes, &aent_spec())
         }) {
             Some(Some(b2)) if !b2.is_empty() => {
                 if let Ok(mut pc) = PRECOMPUTED.lock() {

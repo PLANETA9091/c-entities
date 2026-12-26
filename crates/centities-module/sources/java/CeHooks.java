@@ -3240,18 +3240,18 @@ public final class CeHooks {
                           + (AENT_HANDLES_OK ? "ok" : "off")
                         : "off")
                 // b178: THE REGISTRATION COHORT CENSUS (CE_REG) — the
-                // per-kind ARENA alive totals (i/m/s/o) + the same-instant
-                // pass sums (ttlArn under ttlA=/…/ttlArnSum) + the sampled
-                // stripe: probed/registered/unregistered (i/m/s/o) + the
-                // nearest-player d2 buckets (<64²/<128²/<256²/<512²/>=512²)
-                // + the no-players bucket. off = CE_REG unset.
+                // sampled ARENA stripe: probed/registered/unregistered
+                // (i/m/s/o) + the nearest-player d2 buckets (<64²/<128²/
+                // <256²/<512²/>=512²) + the no-players bucket. The rc1
+                // per-kind choke totals are RETIRED (the ARENA has more
+                // writers than the probe choke points — the totals lied).
+                // off = CE_REG unset.
                 + " reg=" + (REG_ON
-                        ? arItemN + "/" + arMobN + "/" + arStandN + "/"
-                          + arOtherN + "/" + regProbed + "/" + regReg
-                          + "/" + regUn + "/" + regUnI + "/" + regUnM
-                          + "/" + regUnS + "/" + regUnO + "/" + regD1
-                          + "/" + regD2 + "/" + regD3 + "/" + regD4
-                          + "/" + regD5 + "/" + regNoPl
+                        ? regProbed + "/" + regReg + "/" + regUn + "/"
+                          + regUnI + "/" + regUnM + "/" + regUnS + "/"
+                          + regUnO + "/" + regD1 + "/" + regD2 + "/"
+                          + regD3 + "/" + regD4 + "/" + regD5 + "/"
+                          + regNoPl
                         : "off")
                 + " ttlQ=" + ttlQuiet + "/" + ttlQuietBumps + "/" + (TTL_QUIET_ON ? 1 : 0)
                 + "/i0c=" + ttlQuietI0C
@@ -4707,7 +4707,6 @@ public final class CeHooks {
                 // L174: the arena-tracker coverage counter.
                 if (ARENA[paSlot] == null) {
                     AR_N++;
-                    if (REG_ON) arKindAdd(e); // b178: the per-kind alive totals
                     int wq = paSlot >> 6;
                     if (AR_WORD_CNT[wq]++ == 0) {
                         ARENA_NZ[wq >> 6] |= 1L << (wq & 63);
@@ -4753,7 +4752,6 @@ public final class CeHooks {
                 // L174: the arena-tracker coverage counter — the slot dies here.
                 if (ARENA[prSlot] != null) {
                     AR_N--;
-                    if (REG_ON) arKindRemove(e); // b178: the per-kind alive totals
                     int wq = prSlot >> 6;
                     if (--AR_WORD_CNT[wq] == 0) {
                         ARENA_NZ[wq >> 6] &= ~(1L << (wq & 63));
@@ -6216,7 +6214,6 @@ public final class CeHooks {
                         // (the ARM-time sweep registers the pre-ARM population).
                         if (ARENA[enId & AMASK] == null) {
                             AR_N++;
-                            if (REG_ON) arKindAdd(en); // b178: the per-kind alive totals
                             int wq = enId & AMASK;
                             wq >>= 6;
                             if (AR_WORD_CNT[wq]++ == 0) {
@@ -14388,62 +14385,39 @@ public final class CeHooks {
     // ==================================================================
     public static final boolean REG_ON =
             "1".equals(System.getenv("CE_REG"));
-    // (a) the per-kind ARENA alive totals (the choke points)
-    public static volatile long arItemN = 0, arMobN = 0, arStandN = 0,
-            arOtherN = 0;
     // (b) the same-instant pass sums
     public static volatile long ttlArnSum = 0;
     public static long regPass = 0; // the rotating pass counter (plain —
                                     // the tick thread only)
-    // (c) the sampled stripe
+    // (c) the sampled stripe — the stride sample over the slot space
+    // (slot = seed, seed+1024, ... — the honest unbiased sample of the
+    // live ARENA rows; the rc1 word-bits walk misread the two-level
+    // bit indirection and probed the WORD indices instead of the slots —
+    // the rc1 flight's probed=47 was the broken shape, FIXED HERE). The
+    // per-kind ALIVE totals at the choke points are GONE (the rc1 flight
+    // printed NEGATIVE totals: the ARENA has MORE writers than the
+    // probeAdd/probeRemove choke points — the native item/mob wires
+    // upsert slots directly — the totals lied; the stripe's own kind
+    // split is the honest cohort data).
     public static volatile long regProbed = 0, regReg = 0, regUn = 0,
             regUnI = 0, regUnM = 0, regUnS = 0, regUnO = 0,
             regD1 = 0, regD2 = 0, regD3 = 0, regD4 = 0, regD5 = 0,
             regNoPl = 0, regSkip = 0;
 
-    /** b178: the per-kind classification at the ARENA choke points —
-     *  the same instanceof order everywhere (the rgc kind-split
-     *  precedent). */
-    private static void arKindAdd(Entity e) {
-        if (e instanceof net.minecraft.world.entity.item.ItemEntity) {
-            arItemN++;
-        } else if (e instanceof net.minecraft.world.entity.Mob) {
-            arMobN++;
-        } else if (e instanceof net.minecraft.world.entity.decoration
-                .ArmorStand) {
-            arStandN++;
-        } else {
-            arOtherN++;
-        }
-    }
-
-    private static void arKindRemove(Entity e) {
-        if (e instanceof net.minecraft.world.entity.item.ItemEntity) {
-            arItemN--;
-        } else if (e instanceof net.minecraft.world.entity.Mob) {
-            arMobN--;
-        } else if (e instanceof net.minecraft.world.entity.decoration
-                .ArmorStand) {
-            arStandN--;
-        } else {
-            arOtherN--;
-        }
-    }
-
     /** b178: the sampled ARENA stripe — the unregistered cohort's shape.
-     *  1/64 passes; the probed slots ride the deterministic
-     *  (slot & 1023) == seed filter (the CE_TRC precedent — the
-     *  proportions survive). Swallow discipline: the census never breaks
-     *  the pass. */
+     *  1/64 passes; the stride sample slots seed, seed+1024, ... over the
+     *  WHOLE 2^22 slot space (the deterministic rotating seed — the
+     *  CE_TRC precedent; ~4k slot loads + ~150 live-row classifications
+     *  per sampled pass — the tax amortized ~sub-microsecond per tick).
+     *  Swallow discipline: the census never breaks the pass. */
     private static void regStripe(net.minecraft.server.level.ServerLevel sl) {
         try {
-            long[] nz = ARENA_NZ;
             Entity[] arena = ARENA;
-            if (nz == null || arena == null) {
+            if (arena == null) {
                 regSkip++;
                 return;
             }
-            long seed = (regPass / 64) & 1023;
+            int seed = (int) ((regPass / 64) & 1023);
             java.util.List<?> players = sl.players();
             boolean hasPl = players != null && !players.isEmpty();
             double[] px = null, py = null, pz = null;
@@ -14459,59 +14433,51 @@ public final class CeHooks {
                     pz[i] = pe.getZ();
                 }
             }
-            for (int w = 0; w < nz.length; w++) {
-                long bits = nz[w];
-                if (bits == 0) continue;
-                int base = w << 6;
-                for (int b = 0; b < 64; b++) {
-                    if ((bits & (1L << b)) == 0) continue;
-                    int slot = base | b;
-                    if ((slot & 1023) != seed) continue;
-                    Entity ent = arena[slot];
-                    if (ent == null) continue;
-                    regProbed++;
-                    Object te = (O_ENT_TRACKED >= 0 && U != null)
-                            ? U.getObject(ent, O_ENT_TRACKED) : null;
-                    boolean registered = te != null;
-                    if (registered) {
-                        regReg++;
-                        continue;
-                    }
-                    regUn++;
-                    if (ent instanceof
-                            net.minecraft.world.entity.item.ItemEntity) {
-                        regUnI++;
-                    } else if (ent instanceof
-                            net.minecraft.world.entity.Mob) {
-                        regUnM++;
-                    } else if (ent instanceof
-                            net.minecraft.world.entity.decoration
-                                    .ArmorStand) {
-                        regUnS++;
-                    } else {
-                        regUnO++;
-                    }
-                    if (!hasPl) {
-                        regNoPl++;
-                        continue;
-                    }
-                    double ex = ent.getX();
-                    double ey = ent.getY();
-                    double ez = ent.getZ();
-                    double best = Double.MAX_VALUE;
-                    for (int i = 0; i < px.length; i++) {
-                        double dx = ex - px[i];
-                        double dy = ey - py[i];
-                        double dz = ez - pz[i];
-                        double d2 = dx * dx + dy * dy + dz * dz;
-                        if (d2 < best) best = d2;
-                    }
-                    if (best < 64 * 64) regD1++;
-                    else if (best < 128 * 128) regD2++;
-                    else if (best < 256 * 256) regD3++;
-                    else if (best < 512 * 512) regD4++;
-                    else regD5++;
+            for (int slot = seed; slot < arena.length; slot += 1024) {
+                Entity ent = arena[slot];
+                if (ent == null) continue;
+                regProbed++;
+                Object te = (O_ENT_TRACKED >= 0 && U != null)
+                        ? U.getObject(ent, O_ENT_TRACKED) : null;
+                boolean registered = te != null;
+                if (registered) {
+                    regReg++;
+                    continue;
                 }
+                regUn++;
+                if (ent instanceof
+                        net.minecraft.world.entity.item.ItemEntity) {
+                    regUnI++;
+                } else if (ent instanceof
+                        net.minecraft.world.entity.Mob) {
+                    regUnM++;
+                } else if (ent instanceof
+                        net.minecraft.world.entity.decoration
+                                .ArmorStand) {
+                    regUnS++;
+                } else {
+                    regUnO++;
+                }
+                if (!hasPl) {
+                    regNoPl++;
+                    continue;
+                }
+                double ex = ent.getX();
+                double ey = ent.getY();
+                double ez = ent.getZ();
+                double best = Double.MAX_VALUE;
+                for (int i = 0; i < px.length; i++) {
+                    double dx = ex - px[i];
+                    double dy = ey - py[i];
+                    double dz = ez - pz[i];
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 < best) best = d2;
+                }
+                if (best < 64 * 64) regD1++;
+                else if (best < 128 * 128) regD2++;
+                else if (best < 256 * 256) regD3++;
+                else if (best < 512 * 512) regD4++;
+                else regD5++;
             }
         } catch (Throwable probeFail) {
             // the census never breaks the pass

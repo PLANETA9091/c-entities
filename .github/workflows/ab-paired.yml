@@ -1628,17 +1628,20 @@ jobs:
                   # un == unI + unM + unS + unO (a gap = a lost cohort row
                   # — the census lied). The kind totals (fields 1-4) are
                   # shape-only (the populations differ per scenario).
-                  REGSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " reg=-?[0-9]+/-?[0-9]+/-?[0-9]+/-?[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
+                  REGSNAP=$(grep "hooks@" "$LOG" | tail -1 | grep -oE " reg=[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+/[0-9]+" || true)
                   case "$REGSNAP" in
                     *" reg="*)
-                      # fields with -F'[= /]': $3..$6 = the kind totals, $7
-                      # = probed, $8 = regR, $9 = un, $10..$13 = the
-                      # unregistered kind split (the partition: un ==
-                      # unI+unM+unS+unO)
-                      REGJUDGE=$(echo "$REGSNAP" | awk -F'[= /]' '{print (($9 == $10 + $11 + $12 + $13)) ? "ok" : "bad"}')
+                      # fields with -F'[= /]': $3 = probed, $4 = regR, $5 =
+                      # un, $6..$9 = the unregistered kind split (the
+                      # partition: un == unI+unM+unS+unO). The rc1
+                      # per-kind choke totals are RETIRED (they lied —
+                      # the ARENA has more writers than the choke points).
+                      REGJUDGE=$(echo "$REGSNAP" | awk -F'[= /]' '{print (($5 == $6 + $7 + $8 + $9)) ? "ok" : "bad"}')
                       [ "$REGJUDGE" = "ok" ] || { echo "FATAL: reg= kind partition broken: un != unI+unM+unS+unO (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       if [ "$SC" = "mixed-200k" ]; then
-                        echo "$REGSNAP" | grep -qE " reg=[-0-9]+/[-0-9]+/[-0-9]+/[-0-9]+/[1-9][0-9]*/" || { echo "FATAL: reg= stripe empty on mixed-200k (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        echo "$REGSNAP" | grep -qE " reg=[0-9]+/[0-9]+/[0-9]+/" || { echo "FATAL: reg= unparsable (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
+                        PROBED=$(echo "$REGSNAP" | awk -F'[= /]' '{print $3}')
+                        [ "$PROBED" -gt 0 ] || { echo "FATAL: reg= stripe empty on mixed-200k (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1; }
                       fi ;;
                     *) echo "FATAL: reg= snapshot missing or unparsable (r$r $SC snap=$REGSNAP)"; grep "hooks@" "$LOG" | tail -1; exit 1 ;;
                   esac
