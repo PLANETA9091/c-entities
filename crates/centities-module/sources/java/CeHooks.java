@@ -3079,7 +3079,8 @@ public final class CeHooks {
                           + isrvDispatch + "/" + isrvThrottled + "/"
                           + isrvMissed + "/" + isrvNever + "/"
                           + isrvNoLedger + "/" + isrvW + "/"
-                          + isrvWStamp + "/" + isrvWEmpty
+                          + isrvWStamp + "/" + isrvWEmpty + "/"
+                          + isrvQ1 + "/" + isrvOK1 + "/" + isrvInterp
                           + (ISRV_WOVEN && isrvTick > 0 ? "/ok"
                              : ISRV_WOVEN ? "/clock" : "/arm")
                         : "off")
@@ -13919,6 +13920,16 @@ public final class CeHooks {
             // trackingPosition() Vec3 allocation is exact
             if (VH_SE_INTERP.getObj(se)
                     != net.minecraft.world.entity.InterpolationTracker.NO_OP) {
+                // b143-fix3: the interp-gate mob witness — the LivingEntity
+                // rows carry the REAL SteppedInterpolationTracker, so EVERY
+                // mob row declines HERE and the vanilla body runs for it
+                // every tick (the body-run witness for the idle cohort —
+                // the fix2 flight's streams did not move and this gate is
+                // the prime suspect for where the mob rows actually go).
+                if (ISRV_ON && ISRV_WOVEN
+                        && e instanceof net.minecraft.world.entity.Mob) {
+                    isrvInterp++;
+                }
                 return false;
             }
             // bc 34-44: passengers changed → vanilla (writes lastPassengers,
@@ -25979,7 +25990,8 @@ public final class CeHooks {
     public static volatile long isrvStamps = 0, isrvMissed = 0,
             isrvNever = 0, isrvApplier = 0, isrvDispatch = 0,
             isrvThrottled = 0, isrvNoLedger = 0,
-            isrvW = 0, isrvWStamp = 0, isrvWEmpty = 0;
+            isrvW = 0, isrvWStamp = 0, isrvWEmpty = 0,
+            isrvQ1 = 0, isrvOK1 = 0, isrvInterp = 0;
 
     public static void setIsrvWoven(boolean v) {
         ISRV_WOVEN = v;
@@ -26158,6 +26170,21 @@ public final class CeHooks {
             int sid = entId(e) & AMASK;
             if (sid < 0 || sid >= ARENA.length || ARENA[sid] != e) {
                 return;
+            }
+            // b143-fix3: THE SERVE-CHAIN WITNESSES — the fix2 flight proved
+            // the stamps fire (662k) but the body's streams did not move
+            // (vSendRot 132, vSendSync ~3.5/tick): the needsSync -> body
+            // chain breaks somewhere between the applier and the body. The
+            // witnesses: the row's TT_QUIET bit (the persistent quiet skip
+            // would eat the stamped row upstream) and the TT_OK shape word
+            // (the cached-path fill state).
+            long[] tq = TT_QUIET;
+            if (tq != null && (tq[sid >> 6] & (1L << (sid & 63))) != 0) {
+                isrvQ1++;
+            }
+            long[] fl = TT_FLAT;
+            if (fl != null && (fl[sid * 2] & TT_OK) != 0) {
+                isrvOK1++;
             }
             if (isrvStampCore(e, sid, ls)) {
                 isrvApplier++;

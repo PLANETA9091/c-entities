@@ -52,7 +52,7 @@ const port = parseInt(process.env.BOT_PORT || '25565', 10)
 
 // ---- b135: the cadence recorder state (per connection) ----
 let cadWin = 0
-let entState = new Map() // id -> {last: ms, moves: 0, prevMoves: 0, k: kind}
+let entState = new Map() // id -> {last: ms, moves: 0, prevMoves: 0, k: kind, id}
 let winGaps = [] // the POS inter-arrival samples in the window
 let winPos = 0
 let winLook = 0
@@ -95,6 +95,20 @@ let winRespawnOsc = 0
 let winKindSpawn = { i: 0, m: 0, s: 0, o: 0 }
 let winKindDespawn = { i: 0, m: 0, s: 0, o: 0 }
 let winKindRespawn = { i: 0, m: 0, s: 0, o: 0 }
+// b143-fix3: THE PER-ID MOB SILENCE WITNESS (the tail-owner instrument).
+// The fix2 flight proved the server stamps fire but the tail stood — the
+// silent cohort's identity is unknown (the stroll-waiters? the far ring
+// from the known inflation? the re-spawn churn?). The client now tracks
+// per mob id: the spawn count (the re-spawned ids = the duplicate-ADD
+// witness), the total silence (the id's current pos-silence ms), and the
+// window aggregates:
+//   msp2    — the mob ids with >=2 spawns seen (the re-spawn witness)
+//   msil10  — the mob ids whose pos-silence exceeded 10s at the window tick
+//   msilMax — the longest current mob silence in the window (ms)
+let mobIdState = new Map() // id -> { spawns, lastArrive }
+let winMsp2 = 0
+let winMsil10 = 0
+let winMsilMax = 0
 const GAP_CAP = 100000
 
 function kindOf(e) {
@@ -157,6 +171,18 @@ function cadWindowTick() {
   }
   winKindStuck = kindStuck
   const kindJoin = (t) => t.i + ':' + t.m + ':' + t.s + ':' + t.o
+  // b143-fix3: the per-id mob silence scan (the tail-owner instrument)
+  winMsp2 = 0
+  winMsil10 = 0
+  winMsilMax = 0
+  for (const [, es] of entState) {
+    if (es.k !== 'm') continue
+    const st0 = mobIdState.get(es.id)
+    if (st0 && st0.spawns >= 2) winMsp2++
+    const sil = now - es.last
+    if (sil > winMsilMax) winMsilMax = sil
+    if (sil > 10000) winMsil10++
+  }
   const pct = (pool, p) => {
     if (!pool.length) return 0
     const s = pool.slice().sort((a, b) => a - b)
@@ -179,7 +205,8 @@ function cadWindowTick() {
     // b143(c): the per-kind churn split (the appended fields keep the
     // BOT_RE prefix match alive — the old parsers survive)
     ' spw=' + kindJoin(winKindSpawn) + ' dsp=' + kindJoin(winKindDespawn) +
-    ' rsw=' + kindJoin(winKindRespawn))
+    ' rsw=' + kindJoin(winKindRespawn) +
+    ' msp2=' + winMsp2 + ' msil10=' + winMsil10 + ' msilMax=' + winMsilMax)
   winGaps = []
   winPos = 0
   winLook = 0
@@ -192,6 +219,9 @@ function cadWindowTick() {
   winKindSpawn = { i: 0, m: 0, s: 0, o: 0 }
   winKindDespawn = { i: 0, m: 0, s: 0, o: 0 }
   winKindRespawn = { i: 0, m: 0, s: 0, o: 0 }
+  winMsp2 = 0
+  winMsil10 = 0
+  winMsilMax = 0
   // the despawn bookkeeping GC: the entries older than 10 windows die
   for (const [id, w] of goneWin) {
     if (cadWin - w > 10) goneWin.delete(id)
@@ -214,8 +244,17 @@ function cadAttach(bot) {
     if (!e || e.id == null) return
     if (!entState.has(e.id)) winSpawns++
     const k = kindOf(e)
-    entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0, k })
+    entState.set(e.id, { last: Date.now(), moves: 0, prevMoves: 0, k, id: e.id })
     winKindSpawn[k]++
+    // b143-fix3: the per-id spawn counter (the re-spawn witness)
+    if (k === 'm') {
+      let st0 = mobIdState.get(e.id)
+      if (!st0) {
+        st0 = { spawns: 0 }
+        mobIdState.set(e.id, st0)
+      }
+      st0.spawns++
+    }
     // b142: the seenBy OSCILLATION witness — the id re-spawned within 3
     // windows of its despawn = the add/remove churn cycle; b143(c) splits
     // it per kind (the rsw= token)
@@ -230,6 +269,7 @@ function cadAttach(bot) {
     if (e && e.id != null && entState.has(e.id)) {
       winKindDespawn[entState.get(e.id).k]++
       entState.delete(e.id)
+      mobIdState.delete(e.id)
       winDespawns++
       goneWin.set(e.id, cadWin)
     }
