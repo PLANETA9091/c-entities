@@ -3065,15 +3065,21 @@ public final class CeHooks {
                           + (MS_VH_FAILED ? "/BAD"
                              : O_MS_ENT_TRACKED >= 0 ? "/ok" : "/arm")
                         : "off")
-                // b143(b): THE IDLE-SERVE DRIVER token — stamps/missed/never
-                // (the never-sent cohort = the rows stamped with a zero
-                // ledger entry) + the state: ok = the send needle woven +
-                // the clock live; arm = CE_ISRV=1 but the needle not woven
-                // (the reader refuses — the passive-token contract holds);
-                // off = CE_ISRV unset. Passive: the counters never move
-                // without CE_ISRV=1.
+                // b143(b): THE IDLE-SERVE DRIVER token — st/ap/dp/thr +
+                // miss/never/nol + w/ws/we + the state (b143-fix2: the
+                // surfaces split — ap = the applier stamps, dp = the
+                // dispatch stamps, thr = the throttle-blocked, nol = the
+                // no-ledger misses, w/ws/we = the writer's entry/ledger-
+                // stamp/empty-seenBy witnesses; the fix1 flights were
+                // blind — the writer had no counters). ok = the needle
+                // woven + the clock live; arm = CE_ISRV=1 but the needle
+                // not woven; off = CE_ISRV unset.
                 + " isrv=" + (ISRV_ON
-                        ? isrvStamps + "/" + isrvMissed + "/" + isrvNever
+                        ? isrvStamps + "/" + isrvApplier + "/"
+                          + isrvDispatch + "/" + isrvThrottled + "/"
+                          + isrvMissed + "/" + isrvNever + "/"
+                          + isrvNoLedger + "/" + isrvW + "/"
+                          + isrvWStamp + "/" + isrvWEmpty
                           + (ISRV_WOVEN && isrvTick > 0 ? "/ok"
                              : ISRV_WOVEN ? "/clock" : "/arm")
                         : "off")
@@ -19293,6 +19299,17 @@ public final class CeHooks {
                         nb0[ms] = 1;
                     }
                 }
+                // b143-fix2: THE IDLE-SERVE STAMP AT THE APPLIER SURFACE —
+                // the tracked mob whose wire send is stale > 6 ticks gets
+                // needsSync=true (the throttle-bounded form, see
+                // isrvStampCore): the next tracker pass's native
+                // classification reads the bit, routes the row PAID, and
+                // the vanilla body's rot/tc60 streams reach the wire. The
+                // primary surface — the quiet cohort never reaches
+                // trackerDispatch (the fix1 verdict).
+                if (ISRV_ON && ISRV_WOVEN) {
+                    isrvIdleStampMob(m);
+                }
                 nmApplies++;
             }
             for (int i = 0; i < NM_DEAD_N; i++) {
@@ -25941,15 +25958,28 @@ public final class CeHooks {
     public static volatile long isrvTick = 0;
     // the send-side ledger: ISRV_LSEND[slot] = isrvTick of the entity's
     // last motion-wire send (the lazy alloc — the AMASK lesson; the
-    // writer allocates once, the reader never allocates)
-    private static long[] ISRV_LSEND;
+    // writer allocates once, the reader never allocates). ISRV_LSTAMP =
+    // b143-fix2's STAMP THROTTLE ledger: the tick of the row's last
+    // needsSync stamp — the stamp fires at most once per 6 ticks per row
+    // (the b143 flight's spin math: an idle mob between look bursts would
+    // otherwise pay the vanilla body EVERY tick — 2.2k rows x 25 body runs
+    // per look cycle = the fatal 55k body runs/tick; the throttle bounds
+    // it at ~0.3ms/tick and the body's rot/tc60 streams still deliver
+    // within the same window).
+    private static long[] ISRV_LSEND, ISRV_LSTAMP;
     // the handle set: te -> serverEntity, te -> seenBy, se -> entity
     private static volatile RefField VH_IS_TE_SE, VH_IS_TE_SEENBY;
     private static volatile long O_IS_TE_SE = -1, O_IS_TE_SEENBY = -1,
             O_IS_SE_ENT = -1;
     private static volatile boolean IS_VH_FAILED = false;
+    // b143-fix2: the counters split by the surface + the writer witnesses
+    // (the b143/fix1 flights were blind: the belt carried ONLY the reader's
+    // stamps and the writer had no counters at all — the isrv=0 verdict
+    // could not distinguish the writer-dead from the reader-blocked).
     public static volatile long isrvStamps = 0, isrvMissed = 0,
-            isrvNever = 0;
+            isrvNever = 0, isrvApplier = 0, isrvDispatch = 0,
+            isrvThrottled = 0, isrvNoLedger = 0,
+            isrvW = 0, isrvWStamp = 0, isrvWEmpty = 0;
 
     public static void setIsrvWoven(boolean v) {
         ISRV_WOVEN = v;
@@ -26001,6 +26031,7 @@ public final class CeHooks {
     public static void isrvSend(Object te, Object pkt) {
         if (!ISRV_ON) return;
         try {
+            isrvW++; // b143-fix2: the writer's entry witness
             boolean motion;
             if (pkt instanceof net.minecraft.network.protocol.game
                     .ClientboundEntityPositionSyncPacket) {
@@ -26022,6 +26053,7 @@ public final class CeHooks {
             }
             Object sb0 = U.getObject(te, O_IS_TE_SEENBY);
             if (!(sb0 instanceof java.util.Set<?> sbs) || sbs.isEmpty()) {
+                isrvWEmpty++; // b143-fix2: the empty-seenBy witness
                 return; // the send reached nobody — not a wire event
             }
             long[] ls = ISRV_LSEND;
@@ -26029,6 +26061,7 @@ public final class CeHooks {
                 synchronized (CeHooks.class) {
                     if (ISRV_LSEND == null) {
                         ISRV_LSEND = new long[ARENA.length];
+                        ISRV_LSTAMP = new long[ARENA.length];
                     }
                 }
                 ls = ISRV_LSEND;
@@ -26042,33 +26075,121 @@ public final class CeHooks {
             int slot = entId(e) & AMASK;
             if (slot >= 0 && slot < ARENA.length && ARENA[slot] == e) {
                 ls[slot] = isrvTick;
+                isrvWStamp++; // b143-fix2: the writer's own witness
             }
         } catch (Throwable isFail) {
             isrvMissed++; // the swallow keeps the vanilla send exact
         }
     }
 
-    /** b143(b): THE READER — the trackerDispatch final fast exit's idle
-     *  stamp (see the block comment above). The caller guarantees: the
-     *  row is TRACKED (the empty-tracking exit ran earlier), every other
-     *  fast-exit condition passed, and the unconditional effects have NOT
-     *  been reproduced yet — a stamped row returns false and the vanilla
-     *  body reproduces them itself (the exact vanilla order; the stamp
-     *  must sit BEFORE the reproduction or the tickCount++ would run
-     *  twice). */
+    /** b143(b): THE READER CORE — the idle-stamp verdict shared by the two
+     *  surfaces (the mob applier — b143-fix2's primary surface; the
+     *  trackerDispatch final fast exit — the secondary). THE b143/fix1
+     *  FLIGHT VERDICT (run 51959684783): isrv=0/0/0/ok while the mob wire
+     *  stayed 11s-tailed — the TRACKED IDLE MOB ROWS NEVER REACH
+     *  trackerDispatch AT ALL: the native tracker batch's quiet
+     *  classification skips the whole sendChanges chain for the rows
+     *  whose per-tick work is nothing (no needsSync, no dirty, no
+     *  movement) — the idle cohort is exactly that cohort, so the body
+     *  never runs for it and BOTH of its streams stay dead at the wire
+     *  (the rot stream: vSendRot=158 whole-run vs the vanilla client's
+     *  2.49M look arrivals; the tc60 stream: vSendSync ~3.5/tick over
+     *  ~2.2k tracked mobs = one PositionSync per ~32s per mob — the 11s
+     *  client gap tail). THE APPLIER SURFACE: the mob boundary read-back
+     *  runs EVERY mob EVERY tick (the one Java surface the quiet rows
+     *  still cross) — the stamp rides there: tracked (seenBy non-empty,
+     *  the mvSrvStamp handle chain) + send-stale > 6 + the throttle > 6
+     *  ticks since the row's last stamp -> needsSync=true; the next
+     *  tracker pass's native classification reads the needsSync bit and
+     *  routes the row PAID -> sendChanges -> trackerDispatch -> the
+     *  needsSync gate -> the vanilla body -> the rot/tc60 streams reach
+     *  the wire. THE THROTTLE: the stamp fires at most once per 6 ticks
+     *  per row (the spin guard: without it an idle mob between look
+     *  bursts pays the body EVERY tick — 2.2k rows x ~25 body runs per
+     *  look cycle = the fatal 55k body runs/tick; throttled it is
+     *  ~0.3ms/tick and the rot look-latency stays <= 7 ticks). */
+    private static boolean isrvStampCore(Entity e, int sid, long[] ls) {
+        long t = isrvTick;
+        long last = ls[sid];
+        if (t - last > 6) { // the b140 DV5 wire-frozen bound
+            if (last == 0) isrvNever++; // the never-sent cohort
+            long[] st = ISRV_LSTAMP;
+            if (st != null) {
+                if (t - st[sid] <= 6) {
+                    isrvThrottled++; // the spin guard held the body back
+                    return false;
+                }
+                st[sid] = t;
+            }
+            e.needsSync = true; // the vanilla serve gate's own driver
+            isrvStamps++;
+            return true;
+        }
+        return false;
+    }
+
+    /** b143-fix2: THE APPLIER-SURFACE STAMP — the primary idle-serve
+     *  driver. Runs on the tick thread at every mob in the boundary
+     *  read-back (the per-mob rows disjoint — the cohort theorem). The
+     *  tracked gate rides the b141 mvSrvStamp handle chain (the OWN
+     *  bring-up, the init-first form); the untracked mobs pay exactly
+     *  one trackedEntity null-read. */
+    private static void isrvIdleStampMob(Entity e) {
+        long[] ls = ISRV_LSEND;
+        if (ls == null) {
+            isrvNoLedger++; // the writer has not run yet — the honest miss
+            return;
+        }
+        try {
+            if (O_MS_ENT_TRACKED < 0 && !initMsVh()) {
+                isrvMissed++;
+                return;
+            }
+            Object te0 = U.getObject(e, O_MS_ENT_TRACKED);
+            if (te0 == null) return;
+            Object se0 = U.getObject(te0, O_MS_TE_SE);
+            if (!(se0 instanceof net.minecraft.server.level.ServerEntity)) {
+                return;
+            }
+            Object trk0 = U.getObject(se0, O_MS_TRK);
+            if (!(trk0 instanceof java.util.Set<?> ts0) || ts0.isEmpty()) {
+                return; // the untracked idle rows have no wire to serve
+            }
+            int sid = entId(e) & AMASK;
+            if (sid < 0 || sid >= ARENA.length || ARENA[sid] != e) {
+                return;
+            }
+            if (isrvStampCore(e, sid, ls)) {
+                isrvApplier++;
+            }
+        } catch (Throwable isFail) {
+            isrvMissed++; // the alarm — the swallow keeps the applier exact
+        }
+    }
+
+    /** b143(b): THE DISPATCH-SURFACE STAMP — the secondary surface (the
+     *  rows that DO reach the trackerDispatch final fast exit; the quiet
+     *  cohort never does — see the core's verdict). The caller
+     *  guarantees: the row is TRACKED (the empty-tracking exit ran
+     *  earlier), every other fast-exit condition passed, and the
+     *  unconditional effects have NOT been reproduced yet — a stamped row
+     *  returns false and the vanilla body reproduces them itself (the
+     *  exact vanilla order; the stamp must sit BEFORE the reproduction or
+     *  the tickCount++ would run twice). */
     private static boolean isrvIdleStamp(Entity e) {
         if (!(e instanceof net.minecraft.world.entity.Mob)) return false;
         long[] ls = ISRV_LSEND;
-        if (ls == null) return false; // no wire events yet — the honest miss
+        if (ls == null) {
+            isrvNoLedger++; // the writer has not run yet — the honest miss
+            return false;
+        }
         try {
             int sid = entId(e) & AMASK;
             if (sid < 0 || sid >= ARENA.length || ARENA[sid] != e) {
                 return false;
             }
-            if (isrvTick - ls[sid] > 6) { // the b140 DV5 wire-frozen bound
-                if (ls[sid] == 0) isrvNever++; // the never-sent cohort
-                e.needsSync = true; // the vanilla serve gate's own driver
-                isrvStamps++;
+            if (isrvStampCore(e, sid, ls)) {
+                isrvDispatch++;
                 return true;
             }
             return false;

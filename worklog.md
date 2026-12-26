@@ -13384,3 +13384,13 @@ bot.js only (коммит 0d18f46, полёт 51943300235 SUCCESS): kindOf() б�
 Клиент-странность зафиксирована как данные: on-leg spw мобов 145/вин при dsp 7.5 — асимметрия спавн/деспавн событий (дубликатные ADD-пакеты или клиентский GC) — ценза v2 с фильтром назовёт серверную правду.
 
 **БАТАРЕЯ**: cargo test --workspace --release 176 passed 0 failed 1 ignored, BUILD_EXIT=0. **ЛОКАЛЬНЫЙ ПРУФ**: обе иглы woven-raised=true, Done (14.305s), ноль VerifyError. Полёт fix1: [ждёт raw CI логов].
+
+## 185 — 2026-12-26 — b143-fix2: quiet-когорта названа — штамп на applier-поверхности + троттл
+
+ПОЛЁТ fix1 (parity 51959645640 SUCCESS + wire 51959684783 SUCCESS): PARITY-A-B-GATE PASS + AB-PAIRED-GATE PASS (950.62/164.05, ratio 0.173). Пер-типовой гейт: **mgapP50 547→194.5мс (ваниль 988 — в 5× лучше!) и mpos 8932→19143/win (×2.14) — MOB PER-MOVE SERVE РАБОТАЕТ** — но mgapP95 11045 (лимит 2026) и mstuck 387 — хвост стоит, isrv=0/0/0/ok (штампы опять 0 — уже с починенным дедлоком).
+
+**МЕХАНИЗМ НАЗВАН ПОЯСАМИ**: tracked idle-моб строки НЕ ДОХОДЯТ до trackerDispatch ВООБЩЕ — нативный tracker-batch (b42) классифицирует их quiet (per-tick работа пуста: нет needsSync/дёрти/движения) и скипает ВСЮ sendChanges-цепь; idle-когорта = ровно эта когорта → тело не бежит → ОБА потока мертвы на проводе: rot-поток vSendRot=158 за ран (ванильный клиент: 2.49M look arrivals), tc60 vSendSync ~3.5/тик на ~2.2k tracked мобов = один PositionSync на моба каждые ~32с = хвост 11с. Штамп на trackerDispatch недостижим для quiet-когорты в принципе (fix1-поверхность неправильная).
+
+**FIX2**: (1) **штамп на MOB APPLIER** (nativeMobBoundary — единственная per-tick Java-поверхность, которую проходят ВСЕ мобы, включая quiet): tracked (mvSrvStamp-хэндлы, init-first) + send-stale >6 + троттл >6 тиков с последнего штампа → needsSync=true → следующий проход нативной классификации читает бит, роутит строку PAID → sendChanges → needsSync-гейт → тело → rot/tc60 доходят. (2) **СТРОГ-ГВАРД**: штамп не чаще 6 тиков на строку (спин-математика: idle-моб между look-бёрстами платил бы телом КАЖДЫЙ тик — 2.2k × ~25 тел = 55k body runs/тик — фатально; с троттлом ~0.3мс/тик, look-латентность ≤7 тиков, tc60 ≤3с). (3) **писательские свидетели** (fix1-полёты были слепы — у писателя ноль счётчиков): isrvW/isrvWStamp/isrvWEmpty; поверхности разделены ap/dp, троттл thr, no-ledger nol; belt isrv=st/ap/dp/thr/miss/never/nol/w/ws/we+state.
+
+**БАТАРЕЯ**: 176 passed 0 failed 1 ignored, BUILD_EXIT=0. **ЛОКАЛЬНЫЙ ПРУФ**: обе иглы woven, Done (14.125s), ноль VerifyError. Полёт fix2: [ждёт raw CI логов].
