@@ -3487,9 +3487,19 @@ public final class CeHooks {
     private static volatile java.lang.invoke.MethodHandle MH_MAXBB;
     private static volatile boolean ACTQ_HANDLE_OK;
     public static long actQServed = 0, actQRefused = 0, actQMiss = 0;
-    /** b95: the activation-serve candidate buffer (the goal-scale
-     *  candidates ~4.4k; the overflow refuses — the vanilla body). */
-    public static final long[] AQ_IDS = new long[32768];
+    /** b95: the activation-serve candidate buffer. THE b179b GROW (the
+     *  b179a census, wire 52029453510: aeR=0/0/492/0 — ALL 492 refusals
+     *  were the OVERFLOW (the index lock 0, the empty-index 0, the box 0)
+     *  — the 32k buffer could not hold the spawn-phase ring (the 200k
+     *  field's fill phase packs the candidates above 32,768; the steady
+     *  ring rides ~30-40k — the served/refused alternation followed the
+     *  field's density, NOT the lock). 262,144 longs = 2MB — the WHOLE
+     *  200k population fits (the worst case = every entity inside the
+     *  maxBB); the overflow refuse stays the honest safety valve (the
+     *  vanilla body serves beyond the cap). The served calls' algebra is
+     *  IDENTICAL (the same scan, the same trim, the same stamps) — only
+     *  the coverage grows. */
+    public static final long[] AQ_IDS = new long[262144];
 
     private static synchronized void initActQ() {
         if (ACTQ_HANDLE_OK) return;
