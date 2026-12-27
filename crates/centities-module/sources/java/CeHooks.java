@@ -3238,6 +3238,8 @@ public final class CeHooks {
                         ? aeServed + "/" + aeRefused + "/" + aeInline
                           + "/" + aeFork + "/" + aeBad + "/"
                           + (AENT_HANDLES_OK ? "ok" : "off")
+                          + " aeR=" + aeRefBox + "/" + aeRefLock + "/"
+                          + aeRefOvf + "/" + aeRefEmpty
                         : "off")
                 // b178: THE REGISTRATION COHORT CENSUS (CE_REG) — the
                 // sampled ARENA stripe: probed/registered/unregistered
@@ -3910,6 +3912,13 @@ public final class CeHooks {
             "1".equals(System.getenv("CE_AENT"));
     public static volatile long aeServed = 0, aeRefused = 0, aeInline = 0,
             aeFork = 0, aeBad = 0;
+    // b179a: the refusal-REASON split (the native's distinct negative
+    // returns: -1 box, -2 index-lock-busy, -5 overflow, -6 empty-index) —
+    // the rc2 flight read refused=492 of 833 calls (59%, the b95-era
+    // invariant shape) with the reason UNKNOWN — the census names the
+    // owner before any retry/lock rung (the artifact-first rule)
+    public static volatile long aeRefBox = 0, aeRefLock = 0,
+            aeRefOvf = 0, aeRefEmpty = 0;
     // the b178 own handles (the fix-independence rule): the ActivationRange
     // maxBB static base/offset + the 7 ActivationType constants + their
     // boundingBox instance offsets (the b105 resolved the same shapes —
@@ -4074,8 +4083,14 @@ public final class CeHooks {
                     maxbb.minZ, maxbb.maxX, maxbb.maxY, maxbb.maxZ, AQ_IDS);
             if (n < 0) {
                 // the refusal = the EXACT vanilla tail for this player
-                // (the query rides the woven router — the era behavior)
+                // (the query rides the woven router — the era behavior);
+                // the distinct negative codes name the reason (the b179a
+                // census — the tail route is identical for every negative)
                 aeRefused++;
+                if (n == -1) aeRefBox++;
+                else if (n == -2) aeRefLock++;
+                else if (n == -5) aeRefOvf++;
+                else aeRefEmpty++;
                 List<Entity> list = level.getEntities((Entity) null, maxbb,
                         AENT_TRUE);
                 for (int i = 0; i < list.size(); i++) {

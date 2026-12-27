@@ -3211,10 +3211,26 @@ pub extern "system" fn n_activation_scan(
     static AQ_RAW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static AQ_TRIM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static AQ_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    // b179a: THE REFUSAL-REASON CENSUS — the refusal codes reach the Java
+    // bridge as DISTINCT negative returns (-1 box, -2 lock-busy, -5
+    // overflow, -6 empty-index); the tail route is IDENTICAL for every
+    // negative (the vanilla body serves — the b95 contract), only the
+    // Java-side per-reason counters read the code. The AQ_* statics keep
+    // their per-which split for the future Rust-side readers.
+    static AQ_R1: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static AQ_R2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static AQ_R5: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static AQ_R6: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let refused = |which: usize| -> i32 {
         AQ_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let _ = which;
-        -1
+        use std::sync::atomic::Ordering::Relaxed as R;
+        let code: i32 = match which {
+            1 => { AQ_R1.fetch_add(1, R); -1 }
+            2 => { AQ_R2.fetch_add(1, R); -2 }
+            5 => { AQ_R5.fetch_add(1, R); -5 }
+            _ => { AQ_R6.fetch_add(1, R); -6 }
+        };
+        code
     };
     if wid < 0 || wid >= 8 || !(x1 > x0) || !(y1 > y0) || !(z1 > z0) {
         return refused(1);
