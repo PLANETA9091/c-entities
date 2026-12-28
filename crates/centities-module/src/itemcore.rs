@@ -3251,23 +3251,9 @@ pub extern "system" fn n_activation_scan(
     }
     AQ_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let qbox = centities_core::Aabb::new(x0, y0, z0, x1, y1, z1);
-    let mut cands: Vec<i64> = Vec::with_capacity(64);
-    cst.idx.query(wid as u16, &qbox, &mut cands);
-    AQ_RAW.fetch_add(cands.len() as u64, std::sync::atomic::Ordering::Relaxed);
-    // the L119 EXACT VIEW TRIM: the index answers a PROVABLE SUPERSET
-    // (the f32 store's rounding + the margin prefilter); the stored boxes
-    // ARE the scan-time view — trim with the vanilla strict f64
-    // AABB.intersects on the stored boxes.
-    cands.retain(|&cid| {
-        match cst.idx.box_of(wid as u16, cid) {
-            Some(b) => {
-                b[3] > qbox.x0 && b[0] < qbox.x1
-                    && b[4] > qbox.y0 && b[1] < qbox.y1
-                    && b[5] > qbox.z0 && b[2] < qbox.z1
-            }
-            None => false,
-        }
-    });
+    let cands = &mut cst.activation_ids;
+    let raw_count = cst.idx.query_activation(wid as u16, &qbox, cands);
+    AQ_RAW.fetch_add(raw_count as u64, std::sync::atomic::Ordering::Relaxed);
     AQ_TRIM.fetch_add(cands.len() as u64, std::sync::atomic::Ordering::Relaxed);
     unsafe {
         let e = JniEnv::from_raw(env);
@@ -3275,13 +3261,14 @@ pub extern "system" fn n_activation_scan(
         let vt = *raw;
         let out_len = ((*vt).GetArrayLength)(raw, out) as usize;
         if cands.len() > out_len {
-            // the overflow refuse: the vanilla body serves (the honest
-            // safety valve — the activation candidates at the goal scale
-            // ~4.4k sit far below the 32k buffer).
+            // Refuse before touching Java memory and release oversized scratch.
+            *cands = Vec::new();
             return refused(5);
         }
-        for (i, &cid) in cands.iter().enumerate() {
-            ((*vt).SetLongArrayRegion)(raw, out, i as jni::jsize, 1, &cid);
+        // GetArrayLength bounds the jsize conversion. JNI copies the
+        // contiguous i64 slice synchronously while INDEX owns the buffer.
+        if !cands.is_empty() {
+            ((*vt).SetLongArrayRegion)(raw, out, 0, cands.len() as jni::jsize, cands.as_ptr());
         }
         cands.len() as i32
     }

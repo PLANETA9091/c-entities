@@ -662,6 +662,12 @@ const QUAD_MIN: usize = 16;
 /// range, every member's exact f64 test fails on that axis — the member
 /// cannot survive, so skipping the tile drops nothing.
 struct Quad {
+    // Equal keys interleave by tile number in the merge, which can differ
+    // from the parent layout. Only bypass it for strictly increasing keys.
+    parent_ordered: bool,
+    // Largest lower faces, smallest upper faces (cell-relative XZ).
+    // If all six strict comparisons pass, every row intersects.
+    faces: [f32; 6],
     mh: [f64; 16],    // per-tile max stored half-span (f64 from f32s)
     nb: [u32; 16],    // candidates per tile
     off: [u32; 16],   // id offset into ids/keys
@@ -999,6 +1005,40 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
     /// streams survivors in the vanilla order and the concatenated stream
     /// across the chunkZ-major cell walk is bit-identical to vanilla's.
     pub fn query(&mut self, world: u16, b: &Aabb, out: &mut Vec<i64>) {
+        self.query_impl::<false>(world, b, out);
+    }
+
+    /// Activation needs strict stored-box intersections in query order.
+    /// Return the pre-trim count for the JNI census and storm guard.
+    pub fn query_activation(&mut self, world: u16, b: &Aabb, out: &mut Vec<i64>) -> usize {
+        if self.oversize.is_empty() {
+            return self.query_impl::<true>(world, b, out);
+        }
+        // Keep the global oversize sort before trimming, including ties.
+        self.query(world, b, out);
+        let raw = out.len();
+        self.trim_stored(world, b, out, 0);
+        raw
+    }
+
+    fn trim_stored(&self, world: u16, b: &Aabb, out: &mut Vec<i64>, start: usize) {
+        let mut dst = start;
+        for i in start..out.len() {
+            let id = out[i];
+            if let Some([x0, y0, z0, x1, y1, z1]) = self.box_of(world, id) {
+                if Aabb::new(x0, y0, z0, x1, y1, z1).intersects(b) {
+                    out[dst] = id;
+                    dst += 1;
+                }
+            }
+        }
+        out.truncate(dst);
+    }
+
+    fn query_impl<const ACTIVATION: bool>(
+        &mut self, world: u16, b: &Aabb, out: &mut Vec<i64>,
+    ) -> usize {
+        let mut raw = 0;
         out.clear();
         // L60 SCAN-BOUNDS SPLIT. `ex` expands ONLY the cell WALK (which
         // cells host a box that can reach the query: a homed entity's box
@@ -1044,10 +1084,44 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
                 self.ensure_cell_order(cid as u32);
                 let (ox, oz) = cell_origin(cx, cz);
                 let out_before_cell = out.len();
-                if out.len() > OUT_STORM_CAP {
+                if (if ACTIVATION { raw } else { out.len() }) > OUT_STORM_CAP {
                     QUERY_STORM.store(true, std::sync::atomic::Ordering::Relaxed);
                     out.clear();
-                    return;
+                    return 0;
+                }
+                // A wide activation query touches many tiles. Stream the
+                // already ordered parent once instead of merging 16 runs
+                // and probing idmap for each survivor. exact_keep applies
+                // strict XZ and the original margin-expanded Y test. Only
+                // Y needs a second comparison against the f64 bounds.
+                if ACTIVATION && self.cell_quad[cid].as_ref().is_none_or(|q| q.parent_ordered)
+                    && key_coords(key) == (cx, cz)
+                {
+                    if let Some(q) = &self.cell_quad[cid] {
+                        let [x0, y0, z0, x1, y1, z1] = q.faces;
+                        if x0 as f64 + ox < b.x1 && x1 as f64 + ox > b.x0
+                            && z0 as f64 + oz < b.z1 && z1 as f64 + oz > b.z0
+                            && y0 < my1 && y1 > my0
+                            && (y0 as f64) < b.y1 && (y1 as f64) > b.y0
+                        {
+                            raw += n;
+                            out.extend_from_slice(&self.cell_ids[cid]);
+                            continue;
+                        }
+                    }
+                    let bx = &self.cell_box[cid];
+                    out.reserve(n);
+                    for (i, &id) in self.cell_ids[cid].iter().enumerate() {
+                        if simd::exact_keep(bx, i, ox, oz, b.x0, b.x1, b.z0, b.z1, my0, my1) {
+                            raw += 1;
+                            if (simd::box_at(bx, i, 1) as f64) < b.y1
+                                && (simd::box_at(bx, i, 4) as f64) > b.y0
+                            {
+                                out.push(id);
+                            }
+                        }
+                    }
+                    continue;
                 }
                 // QUADRANT SUB-PARTITION (doc 37): dense cells scan only the
                 // 2x2 XZ sub-stores the margin-expanded box can touch — a
@@ -1171,7 +1245,14 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
                         simd::scan_cells(bx, ids, n, ox, oz, b.x0, b.x1, b.z0, b.z1, my0, my1, out);
                     }
                 }
+                if ACTIVATION {
+                    raw += out.len() - out_before_cell;
+                    self.trim_stored(world, b, out, out_before_cell);
+                }
             }
+        }
+        if ACTIVATION {
+            return raw;
         }
         let mut any_ov = false;
         for o in &self.oversize {
@@ -1196,6 +1277,7 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
             out.clear();
             out.extend(keyed.into_iter().map(|(_, _, id)| id));
         }
+        out.len()
     }
 
     /// The two-long vanilla order key of `id` — ka = (chunkZ biased)<<22 |
@@ -1254,9 +1336,13 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
                     | (self.seq[slot] & 0xFFFF_FFFF);
                 rows.push((slot as u32, kb));
             }
-            rows.sort_unstable_by(|a, b| a.1.cmp(&b.1));
-            let order: Vec<u32> = rows.into_iter().map(|(s, _)| s).collect();
-            self.write_cell_layout(c, &order);
+            // Box-only moves dirty the tile partition but usually leave
+            // the parent sorted. Avoid repacking every box in that case.
+            if !rows.windows(2).all(|pair| pair[0].1 <= pair[1].1) {
+                rows.sort_unstable_by(|a, b| a.1.cmp(&b.1));
+                let order: Vec<u32> = rows.into_iter().map(|(s, _)| s).collect();
+                self.write_cell_layout(c, &order);
+            }
         }
         let v = self.cell_vers[c] & 0xFFFF_FFFF;
         self.cell_vers[c] = v | (v << 32);
@@ -1319,6 +1405,10 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
         let mut qkeys = vec![0i64; run_id];
         let mut qbx = vec![0.0f32; run_blk * BLOCK_F32];
         let mut wr = [0usize; 16];
+        let mut parent_ordered = true;
+        let mut previous = i64::MIN;
+        let mut faces = [f32::NEG_INFINITY; 6];
+        faces[3..].fill(f32::INFINITY);
         for p in 0..n {
             let base = (p >> 3) * BLOCK_F32 + (p & 7);
             let x0 = bx[base];
@@ -1335,6 +1425,16 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
             let slot = slots[p] as usize;
             let kb = ((((self.sy[slot] as i64) + 2097152) & 0x3F_FFFF) << 40)
                 | (self.seq[slot] & 0xFFFF_FFFF);
+            parent_ordered &= previous < kb
+                && x0.is_finite() && y0.is_finite() && z0.is_finite()
+                && x1.is_finite() && y1.is_finite() && z1.is_finite();
+            faces[0] = faces[0].max(x0);
+            faces[1] = faces[1].max(y0);
+            faces[2] = faces[2].max(z0);
+            faces[3] = faces[3].min(x1);
+            faces[4] = faces[4].min(y1);
+            faces[5] = faces[5].min(z1);
+            previous = kb;
             let i = wr[qb];
             wr[qb] += 1;
             let dbase = (boff[qb] as usize + (i >> 3)) * BLOCK_F32 + (i & 7);
@@ -1360,6 +1460,8 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
             }
         }
         self.cell_quad[c] = Some(Box::new(Quad {
+            parent_ordered,
+            faces,
             mh,
             nb: [
                 cnt[0] as u32, cnt[1] as u32, cnt[2] as u32, cnt[3] as u32,
@@ -1564,6 +1666,10 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
         self.cell_ids[cid] = ids;
         self.cell_slots[cid] = slots;
         self.cell_box[cid] = blocks;
+        // An external ordering no longer matches the cached tile order.
+        if let Some(q) = &mut self.cell_quad[cid] {
+            q.parent_ordered = false;
+        }
     }
 
     /// Create-or-get the 1-based cell id for the key. Cells are never

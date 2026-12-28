@@ -262,6 +262,8 @@ struct Publisher {
 }
 
 struct CeState {
+    // Reused under INDEX across players and ticks.
+    activation_ids: Vec<i64>,
     idx: centities_core::EntityIndex,
     /// L12: pushable-only index + the per-entity push mirror (the kernel's
     /// arena). Fed by the same probe batches, read by nativePush.
@@ -273,6 +275,7 @@ struct CeState {
 
 pub(crate) fn new_state() -> CeState {
     CeState {
+        activation_ids: Vec::new(),
         idx: centities_core::EntityIndex::new(),
         pidx: centities_core::EntityIndex::new(),
         push: pushcore::PushCore::new(),
