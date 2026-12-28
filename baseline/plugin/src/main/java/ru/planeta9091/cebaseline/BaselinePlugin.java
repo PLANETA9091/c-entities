@@ -71,6 +71,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
     private int area = 150;
     private int innerRadius = 28;
     private double pctItems = 1.0, pctStands = 0.0;
+    private int itemStackSize;
     private double pctMergable = 0.5;
     private int tileHoppers = 0, tileFurnaces = 0, tileArea = 360;
 
@@ -100,6 +101,8 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
 
     private final List<double[]> samples = new ArrayList<>();
     private final List<double[]> tickDurations = new ArrayList<>();
+    private long measureStartNanos;
+    private double measuredTps;
     // b131: the per-tick CPU witness anchor (the previous tick's
     // getCurrentThreadCpuTime — the delta pair with getTickDuration is the
     // tick-precise CPU/wall split; -1 = the warmup, dropped by the census).
@@ -119,6 +122,8 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
         innerRadius = intEnv("INNER_RADIUS", 28);
         pctItems = doubleEnv("PCT_ITEMS", 1.0);
         pctStands = doubleEnv("PCT_STANDS", 0.0);
+        itemStackSize = intEnv("ITEM_STACK_SIZE", 1);
+        if (itemStackSize < 1 || itemStackSize > 64) throw new IllegalArgumentException("ITEM_STACK_SIZE must be 1..64");
         pctMergable = doubleEnv("PCT_MERGABLE", 0.5);
         tileHoppers = intEnv("TILE_HOPPERS", 0);
         tileFurnaces = intEnv("TILE_FURNACES", 0);
@@ -455,7 +460,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 if (en == null) { entityCarry = carryBak; break; }
                 if (t == EntityType.ITEM) {
                     Item it = (Item) en;
-                    it.setItemStack(new ItemStack(Material.STONE, 1));
+                    it.setItemStack(new ItemStack(Material.STONE, itemStackSize));
                     if (rnd.nextDouble() < pctMergable) it.setPickupDelay(2);
                     else it.setPickupDelay(32767);
                     it.setCanMobPickup(false);
@@ -560,13 +565,16 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
             case "WARMUP" -> {
                 if (tickNo >= measureEndTick - measureTicks) {
                     phase = "MEASURE";
+                    measureStartNanos = System.nanoTime();
                     getLogger().info("measure window open");
                     String hs = hookStats();
                     if (hs != null) getLogger().info("hooks@measure-open: " + hs);
                 }
             }
             case "MEASURE" -> {
-                // b131: the per-tick CPU witness — the delta pair (wall from
+                private long measureStartNanos;
+    private double measuredTps;
+    // b131: the per-tick CPU witness — the delta pair (wall from
                 // getTickDuration, CPU from getCurrentThreadCpuTime) IS the
                 // CPU/wall split, tick-precise, zero drift (the b130 judge:
                 // the JFR ThreadCPULoad normalization artifact is bypassed
@@ -597,7 +605,10 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                     String hs = hookStats();
                     if (hs != null) getLogger().info("hooks@" + tickNo + ": " + hs);
                 }
-                if (tickDurations.size() >= measureTicks) finish();
+                if (tickDurations.size() >= measureTicks) {
+                    measuredTps = tickDurations.size() * 1.0e9 / (System.nanoTime() - measureStartNanos);
+                    finish();
+                }
             }
             default -> { }
         }
@@ -679,6 +690,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 .append(", \"inner_radius\": ").append(innerRadius)
                 .append(", \"pct_items\": ").append(pctItems)
                 .append(", \"pct_stands\": ").append(pctStands)
+                .append(", \"item_stack_size\": ").append(itemStackSize)
                 .append(", \"pct_mergable\": ").append(pctMergable)
                 .append(", \"tile_hoppers\": ").append(tileHoppers)
                 .append(", \"tile_furnaces\": ").append(tileFurnaces).append("},\n");
@@ -687,6 +699,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 .append(", \"zombies\": ").append(spawnedZombies)
                 .append(", \"hoppers\": ").append(placedHoppers)
                 .append(", \"furnaces\": ").append(placedFurnaces).append("},\n");
+        j.append("  \"measured_tps\": ").append(String.format(Locale.ROOT, "%.3f", measuredTps)).append(",\n");
         j.append("  \"mspt\": {\"mean\": ").append(String.format(Locale.ROOT, "%.3f", mean))
                 .append(", \"p50\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.50)))
                 .append(", \"p90\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.90)))

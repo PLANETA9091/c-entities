@@ -33,7 +33,10 @@ def main():
     lines.append(f"| block entities | {tiles} (hoppers {sp['hoppers']} / furnaces {sp['furnaces']}) |")
     lines.append(f"| MSPT p50 / p90 / p99 / max, ms | {fmt(ms['p50'])} / {fmt(ms['p90'])} / {fmt(ms['p99'])} / {fmt(ms['max'])} |")
     lines.append(f"| MSPT mean, ms | {fmt(ms['mean'])} |")
-    lines.append(f"| TPS estimate (1000/p50) | {fmt(tps, 1)} |")
+    if "measured_tps" in d:
+        lines.append(f"| TPS (elapsed time) | {fmt(d['measured_tps'])} |")
+    else:
+        lines.append(f"| TPS estimate (1000/p50) | {fmt(tps, 1)} |")
     lines.append(f"| heap used / max, MB | {fmt(d['heap_mb']['used'],1)} / {fmt(d['heap_mb']['max'],1)} |")
     lines.append(f"| measured ticks | {ms['n']} |")
     lines.append("")

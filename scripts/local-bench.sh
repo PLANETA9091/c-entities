@@ -93,6 +93,7 @@ white-list=false
 enforce-whitelist=false
 EOF
 fi
+printf "\nserver-ip=127.0.0.1\nserver-port=%s\n" "${BOT_PORT:-25565}" >> "$S/server.properties"
 cat > "$S/spigot.yml" <<'EOF'
 settings:
   timeout-time: 300
