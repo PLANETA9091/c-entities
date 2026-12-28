@@ -25054,9 +25054,6 @@ public final class CeHooks {
             // b108: the commit-route per-worker tables + the handles. The
             // memo arrays reset at the drain head (the tick thread, pre-
             // unpark — the same happens-before shape as the fork args).
-            TC_MEMO_CHUNK = new Object[n];
-            TC_MEMO_NUL = new boolean[n];
-            TC_MEMO_REF = new Object[n];
             TC_ROUTE = CE_DRNPACK ? null : new byte[n][];
             TC_PVER = new int[n][];
             for (int w = 0; w < n; w++) {
@@ -28031,15 +28028,14 @@ public final class CeHooks {
         // ===== phase 2: the mutations + the lane build (the vanilla
         // order; a throw from here propagates = the FATAL class) =====
         if (CE_TRC && (i & 15) == 0) TRS_ACC[w * 2 + 1]++;
-        Object pktPax = null, pktMeta = null, pktAttr = null,
+        Object pktPax = null,
                 pktMove = null, pktHead = null, pktVelDelta = null,
                 pktVelSync = null;
         int op = 0;
         boolean paxStamp = false, groundStamp = false, tDelayZero = false,
                 moveStampRot = false, moveStampBase = false,
                 velDeltaStamp = false, velClear = false,
-                clearSyncFlags = false, wasRidingFalse = false,
-                metaLate = false;
+                clearSyncFlags = false, wasRidingFalse = false;
         byte rotY = 0, rotX = 0, headRot = 0;
         Vec3 velDeltaLocal = null;
         int tDelay = 0;
@@ -28059,10 +28055,7 @@ public final class CeHooks {
         // packet + the attributes block ride AndSelf at the bc 270 wire
         // position)
         if (trackedNonEmpty) {
-            Object[] mg = slMetaGroup(ent, se);
-            pktMeta = mg[0];
-            pktAttr = mg[1];
-            op |= SL_P_META;
+            if (slMetaGroup(ent, se, SL_PK[w], i * 7)) op |= SL_P_META;
         }
         // bc 287: interp.updateTracking(pos) — unconditional (the NO_OP
         // body is empty — the call is exact either way)
@@ -28079,7 +28072,7 @@ public final class CeHooks {
         }
         int tcGate = syncPos ? tcBase : tc;   // the tickCount the gate + resync60 read
         // bc 327-372: the move gate
-        boolean runMove = forceResync || needsSync || ui.test(tcGate) || isDirty;
+        boolean runMove = forceResync || needsSync || (syncPos ? ui.test(tcGate) : intervalFires) || isDirty;
         // b135 v3: the channel attribution (the first-true in the gate order)
         if (runMove && CAD_NSY_L != null) {
             if (forceResync) {
@@ -28286,11 +28279,7 @@ public final class CeHooks {
             // no-op (the EARLY pack cleared the bits, the attributes set
             // was cleared) — skipped.
             if (!trackedNonEmpty) {
-                Object[] mg = slMetaGroup(ent, se);
-                pktMeta = mg[0];
-                pktAttr = mg[1];
-                op |= SL_P_META_LATE;
-                metaLate = true;
+                if (slMetaGroup(ent, se, SL_PK[w], i * 7)) op |= SL_P_META_LATE;
             }
             // bc 1014-1018: wasRiding = false
             wasRidingFalse = true;
@@ -28377,15 +28366,17 @@ public final class CeHooks {
             }
         }
         // the lane row LAST (the transaction commit)
-        Object[] pk = SL_PK[w];
-        int b = i * 7;
-        pk[b] = pktPax;
-        pk[b + 1] = pktMeta;
-        pk[b + 2] = pktAttr;
-        pk[b + 3] = pktVelDelta;
-        pk[b + 4] = pktMove;
-        pk[b + 5] = pktHead;
-        pk[b + 6] = pktVelSync;
+        // A lane is private to one worker until the join. Only publish
+        // packet references that its op bits will actually consume.
+        if ((op & (SL_P_PAX | SL_P_VDELTA | SL_P_MOVE | SL_P_HEAD | SL_P_VSYNC)) != 0) {
+            Object[] pk = SL_PK[w];
+            int b = i * 7;
+            if (pktPax != null) pk[b] = pktPax;
+            if (pktVelDelta != null) pk[b + 3] = pktVelDelta;
+            if (pktMove != null) pk[b + 4] = pktMove;
+            if (pktHead != null) pk[b + 5] = pktHead;
+            if (pktVelSync != null) pk[b + 6] = pktVelSync;
+        }
         SL_OP[w][i] = op;
         SL_HAS[w][i] = 1;
         SL_TR_L[w]++;
@@ -28394,30 +28385,34 @@ public final class CeHooks {
     /** b123: the sendDirtyEntityData transcription (javap 26.3 bc 0-152):
      *  packDirty (the dirty-clear mutation) → the data packet (AndSelf)
      *  + the trackedDataValues write + the LivingEntity attributes block
-     *  (the packet + the UNCONDITIONAL toSync.clear()). Returns
-     *  {dataPacket-or-null, attributesPacket-or-null}. */
-    private static Object[] slMetaGroup(Entity ent,
-            net.minecraft.server.level.ServerEntity se) {
-        Object[] out = new Object[2];
+     *  (the packet + the UNCONDITIONAL toSync.clear()). An empty
+     *  group has no wire effect. Always overwrite both slots when
+     *  publishing a group so a reused lane cannot replay its sibling. */
+    private static boolean slMetaGroup(Entity ent,
+            net.minecraft.server.level.ServerEntity se, Object[] pk, int b) {
+        Object data = null, attrs = null;
         net.minecraft.network.syncher.SynchedEntityData ed =
                 ent.getEntityData();
         java.util.List<?> packed = ed.packDirty();
         if (packed != null) {
             U.putObject(se, O_SE_TRACKED_DATA_VALUES,
                     ed.getNonDefaultValues());
-            out[0] = new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(
+            data = new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(
                     ent.getId(), (java.util.List) packed);
         }
         if (ent instanceof net.minecraft.world.entity.LivingEntity le) {
             java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance>
                     toSync = le.getAttributes().getAttributesToSync();
             if (!toSync.isEmpty()) {
-                out[1] = new net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket(
+                attrs = new net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket(
                         ent.getId(), toSync);
             }
             toSync.clear(); // bc 145-148 — the UNCONDITIONAL clear
         }
-        return out;
+        if (data == null && attrs == null) return false;
+        pk[b + 1] = data;
+        pk[b + 2] = attrs;
+        return true;
     }
 
     /** b123: the isFullPrecisionEncodingRequired replica (javap 26.3 —
@@ -28457,9 +28452,12 @@ public final class CeHooks {
      *  clears (the single-consumer self-cleaning). */
     private static void slEmit(int w, int i, Object seSend) {
         int op = SL_OP[w][i];
-        Object[] pk = SL_PK[w];
-        int b = i * 7;
-        if (op != 0) {
+        // DECLINED and NORUN drive the caller's fresh check only.
+        // Leave SL_OP intact and avoid fetching the synchronizer for them.
+        if ((op & (SL_P_PAX | SL_P_META | SL_P_META_LATE | SL_P_VDELTA
+                | SL_P_MOVE | SL_P_HEAD | SL_P_VSYNC)) != 0) {
+            Object[] pk = SL_PK[w];
+            int b = i * 7;
             Object syn = U.getObject(seSend, O_SE_SYNCH);
             if (syn instanceof net.minecraft.server.level.ServerEntity.Synchronizer sync) {
                 if ((op & SL_P_PAX) != 0) {
@@ -28504,6 +28502,17 @@ public final class CeHooks {
                 }
                 slSent += 1;
             }
+            // Drop strong references after emission, including when a
+            // worker receives fewer rows on the following tick.
+            if ((op & SL_P_PAX) != 0) pk[b] = null;
+            if ((op & (SL_P_META | SL_P_META_LATE)) != 0) {
+                pk[b + 1] = null;
+                pk[b + 2] = null;
+            }
+            if ((op & SL_P_VDELTA) != 0) pk[b + 3] = null;
+            if ((op & SL_P_MOVE) != 0) pk[b + 4] = null;
+            if ((op & SL_P_HEAD) != 0) pk[b + 5] = null;
+            if ((op & SL_P_VSYNC) != 0) pk[b + 6] = null;
         }
         SL_HAS[w][i] = 0;
     }
@@ -28523,9 +28532,6 @@ public final class CeHooks {
         // they can, the memo dies at every drain head). The tick thread
         // writes before the unpark — the park/unpark pair is the
         // happens-before edge (the fork-arg shape).
-        if (CE_TLANE && TC_MEMO_CHUNK != null) {
-            for (int wm = 0; wm < n; wm++) TC_MEMO_CHUNK[wm] = null;
-        }
         for (int w = 0; w < n; w++) {
             java.util.concurrent.locks.LockSupport.unpark(RV_W[w]);
         }
@@ -29234,9 +29240,6 @@ public final class CeHooks {
     private static volatile java.lang.invoke.MethodHandle TC_TRY_GET; // TrackingRangeY.get(Entity,int)int
     private static volatile java.lang.invoke.MethodHandle TC_MH_UPD;  // TrackedEntity.updatePlayer(ServerPlayer)void
     private static volatile java.lang.invoke.MethodHandle TC_MH_RP;   // TrackedEntity.removePlayer(ServerPlayer)void
-    private static Object[] TC_MEMO_CHUNK;   // per worker: the players-list memo key (the L59a license, per-worker — no static race)
-    private static boolean[] TC_MEMO_NUL;    // per worker: the memo's null-list verdict (the clearPlayers route)
-    private static Object[] TC_MEMO_REF;     // per worker: the memoized ReferenceList (null = the null-list)
     private static byte[][] TC_ROUTE;        // per worker: the ring-row route bytes (0=fast 1=tick 2=send)
     private static volatile boolean TC_ARM;  // the armed + handles-ready flag (set once in rvEnsure)
     private static volatile boolean TC_HFAIL; // the handle-failure witness (the inert-by-content class)
@@ -29366,25 +29369,14 @@ public final class CeHooks {
             final boolean seenEmpty = sset.isEmpty();
             // the players list (the per-worker L59a memo — one read per
             // distinct chunk per pass; the memo resets at the drain head).
-            if (chunk != TC_MEMO_CHUNK[w]) {
-                if (chunk == null) {
-                    TC_MEMO_REF[w] = null;
-                    TC_MEMO_NUL[w] = true;
-                } else {
-                    ca.spottedleaf.moonrise.common.list.ReferenceList<?> pl =
-                            ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
-                                    .getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
-                    TC_MEMO_REF[w] = pl;
-                    TC_MEMO_NUL[w] = (pl == null);
-                }
-                TC_MEMO_CHUNK[w] = chunk;
-            }
+            // Paper 26.3 getPlayers is a single array lookup. Reading it
+            // directly avoids shared writes to adjacent worker slots and
+            // cannot reuse the previous pass's list for a null first chunk.
             final ca.spottedleaf.moonrise.common.list.ReferenceList<?> players =
-                    (ca.spottedleaf.moonrise.common.list.ReferenceList<?>) TC_MEMO_REF[w];
-            if (TC_MEMO_NUL[w]) {
-                // the clearPlayers route: the exact vanilla stamps + the
-                // removal loop iff seenBy non-empty (the real removePlayer
-                // calls — the tick thread).
+                    chunk == null ? null :
+                    ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
+                            .getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+            if (players == null) {
                 U.putLong(te, O_TE_LCU, -1L);
                 U.putObject(te, O_TE_LTC, null);
                 if (!seenEmpty) {
@@ -29523,8 +29515,9 @@ public final class CeHooks {
                 }
             }
             // the exact vanilla stamps (te-disjoint — the b103 γ license).
-            U.putLong(te, O_TE_LCU, update);
-            U.putObject(te, O_TE_LTC, chunk);
+            // The common case has already recorded this chunk and epoch.
+            if (oldLcu != update) U.putLong(te, O_TE_LCU, update);
+            if (oldLtc != chunk) U.putObject(te, O_TE_LTC, chunk);
             boolean et = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
                     .moonrise$getChunkStatus()
                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
