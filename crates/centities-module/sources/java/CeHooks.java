@@ -4069,6 +4069,7 @@ public final class CeHooks {
         }
         Object[] types = AENT_TYPES;
         long boff = AENT_BOX_OFF;
+        AABB[] boxesByType = null;
         for (Object po : players) {
             net.minecraft.world.entity.player.Player player =
                     (net.minecraft.world.entity.player.Player) po;
@@ -4121,7 +4122,14 @@ public final class CeHooks {
                 rvStampFork(n, currTick, markersTick);
                 aeFork++;
             } else {
-                // the inline route: the same algebra, the tick thread
+                // Snapshot the seven immutable boxes after the flush
+                // instead of reading the same enum field per candidate.
+                if (boxesByType == null) {
+                    boxesByType = new AABB[io.papermc.paper.entity.activation.ActivationType.values().length];
+                }
+                for (Object type : types) {
+                    boxesByType[((Enum<?>) type).ordinal()] = (AABB) U.getObject(type, boff);
+                }
                 long stamped = 0, miss = 0;
                 for (int i = 0; i < n; i++) {
                     long id = AQ_IDS[i];
@@ -4142,8 +4150,7 @@ public final class CeHooks {
                         stamped++;
                         continue;
                     }
-                    Object ty = e.activationType;
-                    AABB tb = (AABB) U.getObject(ty, boff);
+                    AABB tb = boxesByType[e.activationType.ordinal()];
                     if (tb != null && tb.intersects(e.getBoundingBox())) {
                         e.activatedTick = currTick;
                         stamped++;
@@ -11667,9 +11674,10 @@ public final class CeHooks {
             long word = dq[w];
             if (word == 0L) continue;
             long live = word;
-            for (int b = 0; b < 64; b++) {
+            while (word != 0L) {
+                int b = Long.numberOfTrailingZeros(word);
                 long bit = 1L << b;
-                if ((word & bit) == 0) continue;
+                word &= word - 1;
                 int slot = (w << 6) | b;
                 Object o = ARENA[slot];
                 if (!(o instanceof ItemEntity e) || RM_BIT[slot] == 1) {
@@ -23455,9 +23463,11 @@ public final class CeHooks {
                 // tracker tables ride). SM_PR/SM_PX/SM_PZ = the phase-2
                 // posRef slot-cache; SM_MX/MZ/SM_FRESH = the phase-1
                 // native-capture mirror (inert unless CE_SMCAP=1).
-                SM_MX = new double[ARENA.length];
-                SM_MZ = new double[ARENA.length];
-                SM_FRESH = new long[(ARENA.length + 63) >> 6];
+                if (CE_SMCAP && CE_SMIRROR) {
+                    SM_MX = new double[ARENA.length];
+                    SM_MZ = new double[ARENA.length];
+                    SM_FRESH = new long[(ARENA.length + 63) >> 6];
+                }
                 SM_PR = new Object[ARENA.length];
                 SM_PX = new double[ARENA.length];
                 SM_PZ = new double[ARENA.length];
@@ -23557,19 +23567,25 @@ public final class CeHooks {
             //    is reset at every pass entry. On a getPlayers throw the
             //    memo stays unwritten and the catch declines this entity —
             //    the next entity of the same chunk re-reads.
-            if (chunk != ttlMemoChunk) {
-                if (chunk == null) {
-                    ttlMemoChunk = null;
-                    ttlMemoEmpty = true;
-                } else {
-                    ca.spottedleaf.moonrise.common.list.ReferenceList<?> players =
+            // The serial memo has two fields and is owned by the tick
+            // thread. Worker rows must classify their own chunk.
+            final boolean empty;
+            if (cw >= 0) {
+                var players = chunk == null ? null :
+                        ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
+                                .getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+                empty = players == null || players.size() == 0;
+            } else {
+                if (chunk != ttlMemoChunk) {
+                    var players = chunk == null ? null :
                             ((ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk) chunk)
                                     .getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
-                    ttlMemoChunk = chunk;
                     ttlMemoEmpty = players == null || players.size() == 0;
+                    ttlMemoChunk = chunk;
                 }
+                empty = ttlMemoEmpty;
             }
-            if (!ttlMemoEmpty) {
+            if (!empty) {
                 if (!RV_CNT_MODE) ttlDeclChunk++;
                 if (CE_TRC && cw >= 0 && (sid & 15) == 0) TRD_ACC[cw * 8]++;
                 return false;
@@ -25109,7 +25125,6 @@ public final class CeHooks {
      *  verdict work moves to the drain; the walk's serial residue for
      *  the row is ZERO (the bitmap arms already ran inline). */
     private static void rvEnq(int sid, Entity ent) {
-        rvEnsure();
         int w = rvEnqCount % RV_N;
         int i = RV_CNT[w];
         int capNow = CE_DRNPACK ? RVX_FLAGS[w].length : RV_SID[w].length;
@@ -28649,7 +28664,15 @@ public final class CeHooks {
                                     .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
                         sendNow = true;
                     }
-                    if (sendNow) {
+                    boolean laneReady = sendNow && SLANE_ON && SL_HAS != null
+                            && SL_HAS[w][i] != 0;
+                    int sendOp = laneReady ? SL_OP[w][i] : 0;
+                    if (laneReady && sendOp == 0) {
+                        // The worker completed an empty send. No packet or
+                        // verification needs the ServerEntity cache here.
+                        SL_HAS[w][i] = 0;
+                        slConsum++;
+                    } else if (sendNow) {
                         Object seSrv = tsServeSe(te, sid);
                         Object seSend = (seSrv != null
                                 ? seSrv : tsCapture(te,
@@ -28671,8 +28694,7 @@ public final class CeHooks {
                         // consumer self-cleaning). The bounce/bail rows
                         // (HAS 0) ride the exact pre-b123 vanilla call
                         // below — the rare cohorts keep their full surface.
-                        if (SLANE_ON && SL_HAS != null
-                                && SL_HAS[w][i] != 0) {
+                        if (laneReady) {
                             slEmit(w, i, seSend);
                             slConsum++;
                             // b136: THE ST-SIDE SEND-VERIFY — the declined
@@ -28683,7 +28705,7 @@ public final class CeHooks {
                             if (CE_SVRFY
                                     && seSend instanceof net.minecraft.server.level.ServerEntity
                                     && ent instanceof net.minecraft.world.entity.Entity) {
-                                int sop = SL_OP[w][i];
+                                int sop = sendOp;
                                 if ((sop & SL_P_DECLINED) != 0) {
                                     // the worker's move path ran and declined
                                     // (its reads may trail the ST/applier
@@ -30291,7 +30313,10 @@ public final class CeHooks {
                 // list = the exact pre-b92 serial route.
                 final boolean rvGo = RV_N > 0 && TPAR_N == 0
                         && qmLiveCount >= RV_MIN;
-                if (rvGo) RV_TM = tmTick;
+                if (rvGo) {
+                    rvEnsure();
+                    RV_TM = tmTick;
+                }
                 // b91: the pass context — the mirror serve fires only while
                 // THIS pass's capture stands (tbLive: a vetoed batch leaves
                 // the previous pass's bits — STALE — the serve must not

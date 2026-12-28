@@ -3960,26 +3960,35 @@ unsafe fn n_quiet_sweep_impl(
     let n_words = ((*vt).GetArrayLength)(raw, dq) as usize;
     let mut words = vec![0i64; n_words];
     e.get_long_array_region(dq, 0, n_words as i32, &mut words);
-    let n_slots = n_words << 6;
+    // Copy slot metadata only for the occupied span of the bitmap. The
+    // arena has space for far more IDs than a typical world currently uses.
+    let Some(first_word) = words.iter().position(|&word| word != 0) else {
+        let empty = [0; 8];
+        ((*vt).SetIntArrayRegion)(raw, out, 0, empty.len() as i32, empty.as_ptr());
+        return 0;
+    };
+    let end_word = words.iter().rposition(|&word| word != 0).unwrap() + 1;
+    let slot_start = first_word << 6;
+    let n_slots = (end_word - first_word) << 6;
     let mut rm = vec![0i32; n_slots];
-    e.get_int_array_region(rm_bit, 0, n_slots as i32, &mut rm);
+    e.get_int_array_region(rm_bit, slot_start as i32, n_slots as i32, &mut rm);
     let mut ids = vec![0i32; n_slots];
-    e.get_int_array_region(arena_id, 0, n_slots as i32, &mut ids);
-    // QUIET_FR: optional (null = qf 1.0 everywhere — quietPass's guard).
-    let fr_null = quiet_fr.is_null();
-    let mut fr = vec![1.0f32; n_slots];
-    if !fr_null {
-        ((*vt).GetFloatArrayRegion)(raw, quiet_fr, 0, n_slots as i32, fr.as_mut_ptr() as *mut jni::jfloat);
-    }
-    let rep_cap = ((*vt).GetArrayLength)(raw, reports) as usize;
+    e.get_int_array_region(arena_id, slot_start as i32, n_slots as i32, &mut ids);
     let delta_armed = flags & 1 != 0;
     let rate_armed = flags & 2 != 0;
+    let mut fr = Vec::new();
+    if delta_armed && !quiet_fr.is_null() {
+        fr.resize(n_slots, 1.0f32);
+        ((*vt).GetFloatArrayRegion)(raw, quiet_fr, slot_start as i32, n_slots as i32, fr.as_mut_ptr());
+    }
+    let rep_cap = ((*vt).GetArrayLength)(raw, reports) as usize;
+    let words = &mut words[first_word..end_word];
 
     // ---- the parallel sweep: word chunks on the rayon pool ----
     use rayon::prelude::*;
     const CHUNK_WORDS: usize = 256; // 16384 slots per chunk
     let n_threads = rayon::current_num_threads().max(1);
-    let cw = if n_threads <= 1 { n_words } else { CHUNK_WORDS };
+    let cw = if n_threads <= 1 { words.len() } else { CHUNK_WORDS };
     let chunk_results: Vec<Option<QsChunk>> = words
         .par_chunks_mut(cw)
         .enumerate()
@@ -4007,19 +4016,22 @@ unsafe fn n_quiet_sweep_impl(
                 while word != 0 {
                     let b = word.trailing_zeros() as usize;
                     word &= word - 1;
-                    let slot = base_slot | b;
-                    if slot >= n_slots {
-                        break;
-                    }
+                    let index = base_slot | b;
+                    let slot = slot_start + index;
                     acc.seen += 1;
+                    if rm[index] == 1 {
+                        acc.dead += 1;
+                        wchunk[wi] &= !(1i64 << b);
+                        continue;
+                    }
                     // the identity gate: a fresh occupant (a fresh id) pays
                     // ONE class check; the steady state pays none. The raw
                     // slot writes are chunk-disjoint (the word chunks
                     // partition the slot space) — the Sync license above.
                     let last_ptr = (*ctx.last_id.get()).as_mut_ptr();
-                    let fresh = *last_ptr.add(slot) != ids[slot];
+                    let fresh = *last_ptr.add(slot) != ids[index];
                     if fresh {
-                        *last_ptr.add(slot) = ids[slot];
+                        *last_ptr.add(slot) = ids[index];
                     }
                     let obj = wenv.get_object_array_element(
                         ctx.arena as jni::jobjectArray,
@@ -4027,13 +4039,13 @@ unsafe fn n_quiet_sweep_impl(
                     );
                     let mut inp = QsItemIn {
                         slot,
-                        id: ids[slot],
+                        id: ids[index],
                         tc: 0,
                         tea: 0,
                         ag: 0,
                         rate: 0,
-                        qf: fr[slot],
-                        rm: rm[slot],
+                        qf: fr.get(index).copied().unwrap_or(1.0),
+                        rm: 0,
                         delta_armed,
                         rate_armed,
                     };
@@ -4051,7 +4063,9 @@ unsafe fn n_quiet_sweep_impl(
                         inp.tc = wenv.get_int_field(obj, ctx.fid_tc);
                         inp.tea = wenv.get_int_field(obj, ctx.fid_tea);
                         inp.ag = wenv.get_int_field(obj, ctx.fid_age);
-                        inp.rate = wenv.get_int_field(obj, ctx.fid_rate);
+                        if rate_armed {
+                            inp.rate = wenv.get_int_field(obj, ctx.fid_rate);
+                        }
                     }
                     let o = qs_item(inp);
                     if o.dead_skip || !live_obj {
@@ -4117,7 +4131,7 @@ unsafe fn n_quiet_sweep_impl(
     if !rep_buf.is_empty() {
         ((*vt).SetIntArrayRegion)(raw, reports, 0, rep_buf.len() as i32, rep_buf.as_ptr());
     }
-    ((*vt).SetLongArrayRegion)(raw, dq, 0, n_words as i32, words.as_ptr());
+    ((*vt).SetLongArrayRegion)(raw, dq, first_word as i32, words.len() as i32, words.as_ptr());
     let outv = [
         0i32,
         swept as i32,
@@ -4607,22 +4621,11 @@ struct TbCtx {
 unsafe impl Send for TbCtx {}
 unsafe impl Sync for TbCtx {}
 
-/// The per-call JNI array bundle — the Sync license (the QsCtx.last_id
-/// precedent): the workers call ONLY the region ops (memcpy semantics)
-/// on DISJOINT per-block regions (the flat spans partition the slot
-/// space; the bitmap words are owned per touched block), the arrays are
-/// the module's own statics allocated once at init (stable across calls,
-/// the same lifetime license the IsSameObject arena gate pins) and are
-/// quiescent during the crossing (the server thread is inside this JNI
-/// call; the rayon workers are the only writers). No region overlaps —
-/// the concurrent region ops are memory-safe.
+// A local JNI reference belongs to its originating thread. Share only
+// the global reference, for the duration of the disjoint region walk.
 struct TbArrays {
-    tt_quiet: jni::jlongArray,
     tt_flat: jni::jlongArray,
-    sv_dirty: jni::jlongArray,
-    batched: jni::jlongArray,
 }
-unsafe impl Send for TbArrays {}
 unsafe impl Sync for TbArrays {}
 
 static TB_CTX: std::sync::Mutex<Option<std::sync::Arc<TbCtx>>> =
@@ -4778,7 +4781,7 @@ unsafe fn n_tracker_batch_impl(
     });
     let batched_len = ((*vt).GetArrayLength)(raw, batched as jni::jobject) as usize;
     let mut batched_local = vec![0u64; batched_len];
-    let sv_changed = std::sync::atomic::AtomicBool::new(false);
+    let mut sv_changed = false;
     // b91: the serve-mirror arm — flags bit4 (the Java arm) + the boot
     // field ids resolved + the SM_FRESH static present. The tables ride
     // CeHooks' own statics (fetched through the declaring class — the
@@ -4803,15 +4806,11 @@ unsafe fn n_tracker_batch_impl(
     } else {
         Vec::new()
     };
-    let arrays = TbArrays {
-        tt_quiet,
-        tt_flat,
-        sv_dirty,
-        batched,
-    };
-    // the WHOLE-struct reference capture (the closure-capture precision
-    // would otherwise split it into &*mut c_void field refs, which bypass
-    // the unsafe Sync license on TbArrays).
+    let flat_global = e.new_global_ref(tt_flat as jni::jobject);
+    if flat_global.is_null() {
+        return -1;
+    }
+    let arrays = TbArrays { tt_flat: flat_global as jni::jlongArray };
     let arrays_ref: &TbArrays = &arrays;
 
     // ---- the parallel block walk (the rayon pool, the b32 chunking) ----
@@ -4891,10 +4890,25 @@ unsafe fn n_tracker_batch_impl(
                     ((*wvt).DeleteLocalRef)(wr, obj);
                 }
             };
+            // One summary word covers 4096 slots. A full valid word can
+            // cross JNI as a single region. Keep sparse words block-local.
+            const BLOCK_LONGS: usize = 128;
+            const PAGE_LONGS: usize = 64 * BLOCK_LONGS;
+            let block_limit = (n_fw / BLOCK_LONGS).min(n_qw).min(n_sw).min(batched_len);
+            let mut page = Vec::<i64>::new();
             for wi in 0..nzw.len() {
-                let mut w = nzw[wi] as u64;
+                let mut w = nzw[wi];
                 if w == 0 {
                     continue;
+                }
+                let first_block = (ci * cn + wi) << 6;
+                let dense = w == u64::MAX && first_block + 64 <= block_limit;
+                let mut page_dirty = false;
+                if dense {
+                    page.resize(PAGE_LONGS, 0);
+                    ((*wvt).GetLongArrayRegion)(wr, arrays_ref.tt_flat,
+                        (first_block * BLOCK_LONGS) as jni::jsize,
+                        PAGE_LONGS as jni::jsize, page.as_mut_ptr());
                 }
                 while w != 0 {
                     let b = w.trailing_zeros() as usize;
@@ -4910,26 +4924,36 @@ unsafe fn n_tracker_batch_impl(
                         acc.forced.push(word_idx);
                         continue;
                     }
-                    // the block's flat span: ONE region read (128 longs)
-                    let mut span = [0i64; 128];
-                    ((*wvt).GetLongArrayRegion)(wr, arrays_ref.tt_flat,
-                        (2 * base) as jni::jsize, 128, span.as_mut_ptr());
+                    let mut block = [0i64; BLOCK_LONGS];
+                    let span = if dense {
+                        &mut page[b * BLOCK_LONGS..(b + 1) * BLOCK_LONGS]
+                    } else {
+                        ((*wvt).GetLongArrayRegion)(wr, arrays_ref.tt_flat,
+                            (2 * base) as jni::jsize, BLOCK_LONGS as jni::jsize, block.as_mut_ptr());
+                        &mut block[..]
+                    };
                     let sv_w0 = sv[word_idx];
                     let or = TbOracle {
                         probe: &probe_field,
                         consume: &consume_write,
                     };
                     let r = tb_block(
-                        &mut span,
+                        span,
                         quiet[word_idx],
                         sv_w0,
                         base,
                         flags as u32,
                         &or,
                     );
+                    if r.bumps != 0 {
+                        if dense {
+                            page_dirty = true;
+                        } else {
+                            ((*wvt).SetLongArrayRegion)(wr, arrays_ref.tt_flat,
+                                (2 * base) as jni::jsize, BLOCK_LONGS as jni::jsize, span.as_ptr());
+                        }
+                    }
                     if r.batched_w != 0 {
-                        ((*wvt).SetLongArrayRegion)(wr, arrays_ref.tt_flat,
-                            (2 * base) as jni::jsize, 128, span.as_ptr());
                         acc.batched.push((word_idx, r.batched_w));
                     }
                     if r.sv_w != sv_w0 {
@@ -5017,10 +5041,16 @@ unsafe fn n_tracker_batch_impl(
                     acc.sit += r.sit;
                     acc.sv_consume += r.sv_consume;
                 }
+                if page_dirty {
+                    ((*wvt).SetLongArrayRegion)(wr, arrays_ref.tt_flat,
+                        (first_block * BLOCK_LONGS) as jni::jsize,
+                        PAGE_LONGS as jni::jsize, page.as_ptr());
+                }
             }
             Some(acc)
         })
         .collect();
+    ((*vt).DeleteGlobalRef)(raw, flat_global);
 
     // ---- the fold + the write-backs ----
     let (mut quiet_n, mut bulk_n, mut sv_skips, mut sv_heal, mut sv_left, mut sit_n) =
@@ -5056,7 +5086,7 @@ unsafe fn n_tracker_batch_impl(
         }
         for (wi, w) in &c.sv {
             sv[*wi] = *w;
-            sv_changed.store(true, std::sync::atomic::Ordering::Relaxed);
+            sv_changed = true;
         }
         // b89b: the live-slot list. The decided blocks contribute their
         // live words' set bits; the bound-skipped blocks contribute ALL
@@ -5097,7 +5127,7 @@ unsafe fn n_tracker_batch_impl(
     if live_count > 0 {
         ((*vt).SetIntArrayRegion)(raw, live_list as jni::jintArray, 0, live_count as jni::jsize, live_slots.as_ptr() as *const jni::jint);
     }
-    if sv_changed.load(std::sync::atomic::Ordering::Relaxed) {
+    if sv_changed {
         ((*vt).SetLongArrayRegion)(raw, sv_dirty as jni::jlongArray, 0, sv.len() as jni::jsize, sv.as_ptr() as *const jni::jlong);
     }
     // b89b: TB_OUT[8] = the live-slot list count (the Java walk's bound).
