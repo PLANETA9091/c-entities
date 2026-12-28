@@ -3303,7 +3303,7 @@ thread_local! {
     static T_PREP_IDS: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
     static T_PREP_WORDS: RefCell<Vec<i64>> = const { RefCell::new(Vec::new()) };
     static T_PREP_BELT: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
-    static T_PREP_DIRTY: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static T_PREP_DIRTY: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static T_PREP_VERD: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
     /// b37 phase B scratch: the compact walk list (reused, dense).
     static T_PREP_LIST: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
@@ -3408,12 +3408,13 @@ unsafe fn n_prep_impl(
         let mut bbuf = tb.borrow_mut();
         let mut dirty = td.borrow_mut();
         let mut vbuf = tv.borrow_mut();
-        idbuf.clear();
-        idbuf.resize(bound, 0);
-        e.get_int_array_region(ids, 0, bound as i32, &mut idbuf);
-        wbuf.clear();
-        wbuf.resize(words_n, 0i64);
+        // Read the bitmap first. The roster arrays grow geometrically,
+        // so their allocated capacity can far exceed the last live slot.
+        wbuf.resize(words_n, 0);
         e.get_long_array_region(alive, 0, words_n as i32, &mut wbuf);
+        let used_words = wbuf.iter().rposition(|&w| w != 0).map_or(0, |i| i + 1);
+        let used = (used_words * 64).min(bound);
+        wbuf.truncate(used_words);
         // The belt: (id<<1|kind) ints, FIFO. kind 0 = quiet SET, 1 = CLR.
         let belt_n = belt_n.max(0) as usize;
         let mut have_belt = belt_n > 0 && !belt.is_null();
@@ -3422,62 +3423,31 @@ unsafe fn n_prep_impl(
             if blen < belt_n {
                 have_belt = false;
             } else {
-                bbuf.clear();
                 bbuf.resize(belt_n, 0);
                 e.get_int_array_region(belt, 0, belt_n as i32, &mut bbuf);
             }
         }
-        // Overflow: events were DROPPED at append — the quiet mirrors are
-        // untrustworthy (a lost CLR would let a mode-cleared item fast-arm).
-        // Full reset: every mirror goes false, all verdicts 0 — the exact
-        // chain serves the tick and the next flush re-stamps the mirrors.
-        // B21c THE PREP DIET (the gate 45007660094 read a +12ms spread ON
-        // regression from the per-slot 8-world Option loop + the per-slot
-        // branchy binary search — ~50-80ns/slot at the 100k scale). The
-        // pass hoists THIS wid's world ONCE, drains the belt against it
-        // directly and vetoes the dirty ids through an O(1) byte map (the
-        // 128KB memset is ~10us; the map slot is the STORE slot). The
-        // belt events belong to THIS wid by construction (the per-wid
-        // belt contract — the walk-born, flush-born and probe-born
-        // appenders all resolve the entity's own wid), so the all-worlds
-        // scan was pure waste.
-        let mut wzero = 0u64;
-        for w in 0..8usize {
-            if cst.items.as_ref().map(|c| c.worlds[w].is_some()).unwrap_or(false) {
-                wzero |= 1 << w;
-            }
-        }
+        // Dropped events invalidate quiet stamps across all worlds.
         if ovf != 0 {
-            // The mirrors are untrustworthy: full quiet reset on every
-            // materialized world, all verdicts 0 — the exact chain serves
-            // the tick and the next flush re-stamps. The walk LIST still
-            // emits (every live slot, kind 0) — the b37 dense walk is
-            // verdict-free on an overflow tick but the traversal itself
-            // stays list-shaped; the shared tail below does the copies.
-            for w in 0..8usize {
-                if wzero & (1 << w) != 0 {
-                    if let Some(iw) = cst
-                        .items
-                        .as_mut()
-                        .and_then(|c| c.worlds.get_mut(w).and_then(|x| x.as_mut()))
-                    {
-                        for ent in iw.entries.iter_mut() {
-                            ent.qstamp = false;
-                        }
+            if let Some(items) = cst.items.as_mut() {
+                for world in items.worlds.iter_mut().flatten() {
+                    for entry in world.entries.iter_mut() {
+                        entry.qstamp = false;
                     }
                 }
             }
-            vbuf.clear();
-            vbuf.resize(bound, 0);
         }
         let mut iw_guard = cst
             .items
             .as_mut()
             .and_then(|c| c.worlds.get_mut(wid as usize).and_then(|x| x.as_mut()));
-        // The dirty byte map: STORE slot -> vetoed THIS tick.
-        dirty.clear();
-        dirty.resize(STORE_CAP, 0u8);
         if let Some(iw) = iw_guard.as_mut() {
+            if used > 0 {
+                idbuf.resize(used, 0);
+                e.get_int_array_region(ids, 0, used as i32, &mut idbuf);
+            }
+            dirty.clear();
+            dirty.resize(STORE_CAP / 64, 0u64);
             // B22: the fast-row validation anchors on THIS prep's generation —
             // the verdicts the walk consults were committed at flush_gen and
             // nothing re-writes them before this flush consumes the plan.
@@ -3500,66 +3470,49 @@ unsafe fn n_prep_impl(
                         ent.qrev = quiet_rev as i64;
                     } else {
                         ent.qstamp = false;
-                        dirty[slot] = 1;
+                        dirty[slot >> 6] |= 1u64 << (slot & 63);
                     }
                 }
             }
-            let fast_fresh = ((stamp_rev ^ stamp_epoch) & 0x7FFF_FFFF)
-                == ((cur_rev ^ cur_epoch) & 0x7FFF_FFFF);
-            let flush_gen = iw.flush_gen;
-            vbuf.clear();
-            vbuf.resize(bound, 0);
-            for (wi, &word0) in wbuf.iter().enumerate() {
-                let mut word = word0 as u64;
-                while word != 0 {
-                    let b = word.trailing_zeros() as usize;
-                    word &= word - 1;
-                    let p = (wi << 6) | b;
-                    if p >= bound {
-                        break;
-                    }
-                    let id = idbuf[p] as i64;
-                    if id <= 0 {
-                        continue;
-                    }
-                    let slot = (id as u64 & STORE_MASK) as usize;
-                    let tag = (id as u64 >> 17) | 1;
-                    let ent = &iw.entries[slot];
-                    let v: i32 = if ent.tag == tag
-                        && ent.id == id
-                        && dirty[slot] == 0
-                    {
-                        if ent.qstamp && ent.qrev == quiet_rev as i64 {
-                            3
-                        } else if fast_fresh && ent.verdict != 0 && ent.verdict_gen == flush_gen {
-                            ent.verdict as i32
-                        } else {
-                            0
-                        }
-                    } else {
-                        0
-                    };
-                    vbuf[p] = v;
-                }
-            }
-        } else {
-            vbuf.clear();
-            vbuf.resize(bound, 0);
         }
-        // b37 phase B shared tail: the compact walk list + the out word +
-        // the verdict copy. EVERY prep path lands here (the ovf reset, the
-        // world-less walk, the verdict pass), so the list covers every
-        // live slot on every tick — a missed slot would vanish from the
-        // dense walk. A short list array (never expected: the Java side
-        // grows WV_LIST in lockstep with TL_MIRROR_IDS) vetoes the LIST
-        // only (out[0] = -1); the verdicts stay valid and the walk rides
-        // the bitmap loop.
+
+        // Derive the verdict and emit the packed row in a single walk.
+        // Keep the full verdict array for the Java bitmap fallback.
+        let fast_fresh = ((stamp_rev ^ stamp_epoch) & 0x7FFF_FFFF)
+            == ((cur_rev ^ cur_epoch) & 0x7FFF_FFFF);
+        vbuf.clear();
+        vbuf.resize(bound, 0);
         T_PREP_LIST.with(|tl| {
         let mut lbuf = tl.borrow_mut();
+        if let Some(iw) = iw_guard.as_ref() {
+            build_walk(&wbuf, used, &mut lbuf, diet != 0, |p| {
+                let id = idbuf[p] as i64;
+                if id <= 0 {
+                    return 0;
+                }
+                let slot = (id as u64 & STORE_MASK) as usize;
+                if dirty[slot >> 6] & (1u64 << (slot & 63)) != 0 {
+                    return 0;
+                }
+                let ent = &iw.entries[slot];
+                if ent.id != id || ent.tag != ((id as u64 >> 17) | 1) {
+                    return 0;
+                }
+                let verdict = if ent.qstamp && ent.qrev == quiet_rev as i64 {
+                    3
+                } else if fast_fresh && ent.verdict_gen == iw.flush_gen {
+                    ent.verdict as i32
+                } else {
+                    0
+                };
+                vbuf[p] = verdict;
+                verdict
+            });
+        } else {
+            wlist_build_into(&wbuf, &vbuf, &mut lbuf, diet != 0);
+        }
         let mut out0: i32 = -1;
         {
-            lbuf.clear();
-            wlist_build_into(&wbuf, &vbuf, &mut lbuf, diet != 0);
             let list_n = lbuf.len();
             let llen = ((*vt).GetArrayLength)(raw, list) as usize;
             if llen >= list_n {
@@ -3591,6 +3544,17 @@ unsafe fn n_prep_impl(
 /// emit (the production invariant: the alive tail beyond the mirror bound
 /// is zero; the guard makes the builder robust to junk words anyway).
 pub fn wlist_build_into(words: &[i64], verd: &[i32], dst: &mut Vec<i32>, diet: bool) {
+    build_walk(words, verd.len(), dst, diet, |slot| verd[slot]);
+}
+
+#[inline]
+fn build_walk(
+    words: &[i64],
+    bound: usize,
+    dst: &mut Vec<i32>,
+    diet: bool,
+    mut verdict: impl FnMut(usize) -> i32,
+) {
     // b87 THE LIST DIET: when diet is set (Java passes !CE_QUIET_FUSE — the
     // quiet body is owned by the quiet pass, so the walk's quiet visit is a
     // pure skip), the kind-3 (quiet) rows OMIT from the list: the walk never
@@ -3606,10 +3570,10 @@ pub fn wlist_build_into(words: &[i64], verd: &[i32], dst: &mut Vec<i32>, diet: b
             let b = word.trailing_zeros() as usize;
             word &= word - 1;
             let p = (wi << 6) | b;
-            if p >= verd.len() {
+            if p >= bound {
                 break 'outer;
             }
-            let k = verd[p] & 3;
+            let k = verdict(p) & 3;
             if diet && k == 3 {
                 continue;
             }
@@ -3865,6 +3829,21 @@ struct QsChunk {
     seen: u64,
 }
 
+// JNI overwrites the active span of each input on every sweep. Keep
+// allocations on the calling thread, never Java references or array pins.
+#[derive(Default)]
+struct SweepScratch {
+    words: Vec<i64>,
+    removed: Vec<i32>,
+    ids: Vec<i32>,
+    friction: Vec<f32>,
+    reports: Vec<i32>,
+}
+
+thread_local! {
+    static SWEEP_SCRATCH: RefCell<SweepScratch> = RefCell::new(SweepScratch::default());
+}
+
 #[allow(clippy::too_many_arguments)]
 unsafe fn n_quiet_sweep_impl(
     env: *mut jni::JNIEnv,
@@ -3878,6 +3857,7 @@ unsafe fn n_quiet_sweep_impl(
     reports: jni::jintArray,
     out: jni::jintArray,
     flags: i32,
+    scratch: &mut SweepScratch,
 ) -> i32 {
     if QS_DEAD.load(std::sync::atomic::Ordering::Relaxed) {
         return -1;
@@ -3958,8 +3938,9 @@ unsafe fn n_quiet_sweep_impl(
 
     // ---- the region reads (server thread, one pass) ----
     let n_words = ((*vt).GetArrayLength)(raw, dq) as usize;
-    let mut words = vec![0i64; n_words];
-    e.get_long_array_region(dq, 0, n_words as i32, &mut words);
+    let words = &mut scratch.words;
+    words.resize(n_words, 0);
+    e.get_long_array_region(dq, 0, n_words as i32, words);
     // Copy slot metadata only for the occupied span of the bitmap. The
     // arena has space for far more IDs than a typical world currently uses.
     let Some(first_word) = words.iter().position(|&word| word != 0) else {
@@ -3970,16 +3951,20 @@ unsafe fn n_quiet_sweep_impl(
     let end_word = words.iter().rposition(|&word| word != 0).unwrap() + 1;
     let slot_start = first_word << 6;
     let n_slots = (end_word - first_word) << 6;
-    let mut rm = vec![0i32; n_slots];
-    e.get_int_array_region(rm_bit, slot_start as i32, n_slots as i32, &mut rm);
-    let mut ids = vec![0i32; n_slots];
-    e.get_int_array_region(arena_id, slot_start as i32, n_slots as i32, &mut ids);
+    let rm = &mut scratch.removed;
+    rm.resize(n_slots, 0);
+    e.get_int_array_region(rm_bit, slot_start as i32, n_slots as i32, rm);
+    let ids = &mut scratch.ids;
+    ids.resize(n_slots, 0);
+    e.get_int_array_region(arena_id, slot_start as i32, n_slots as i32, ids);
     let delta_armed = flags & 1 != 0;
     let rate_armed = flags & 2 != 0;
-    let mut fr = Vec::new();
+    let fr = &mut scratch.friction;
     if delta_armed && !quiet_fr.is_null() {
         fr.resize(n_slots, 1.0f32);
         ((*vt).GetFloatArrayRegion)(raw, quiet_fr, slot_start as i32, n_slots as i32, fr.as_mut_ptr());
+    } else {
+        fr.clear(); // No friction array means a multiplier of 1.0.
     }
     let rep_cap = ((*vt).GetArrayLength)(raw, reports) as usize;
     let words = &mut words[first_word..end_word];
@@ -4103,7 +4088,8 @@ unsafe fn n_quiet_sweep_impl(
         .collect();
 
     // ---- the fold + the write-backs ----
-    let mut rep_buf: Vec<i32> = Vec::new();
+    let rep_buf = &mut scratch.reports;
+    rep_buf.clear();
     let mut swept = 0u64;
     let mut delta = 0u64;
     let mut despawn = 0u64;
@@ -4131,7 +4117,10 @@ unsafe fn n_quiet_sweep_impl(
     if !rep_buf.is_empty() {
         ((*vt).SetIntArrayRegion)(raw, reports, 0, rep_buf.len() as i32, rep_buf.as_ptr());
     }
-    ((*vt).SetLongArrayRegion)(raw, dq, first_word as i32, words.len() as i32, words.as_ptr());
+    // Only removals and periodic belt exits clear bits in the native pass.
+    if dead != 0 || belt != 0 {
+        ((*vt).SetLongArrayRegion)(raw, dq, first_word as i32, words.len() as i32, words.as_ptr());
+    }
     let outv = [
         0i32,
         swept as i32,
@@ -4176,7 +4165,17 @@ pub extern "system" fn n_quiet_sweep(
     let _site_guard = centities_core::SiteGuard::enter(14);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors
     // the vtable pattern proven in lib.rs / n_prep_impl.
-    unsafe { n_quiet_sweep_impl(env, arena, dq, quiet_fr, rm_bit, arena_id, entity_cls, item_cls, reports, out, flags) }
+    SWEEP_SCRATCH.with(|cell| {
+        let Ok(mut scratch) = cell.try_borrow_mut() else {
+            return -1;
+        };
+        unsafe {
+            n_quiet_sweep_impl(
+                env, arena, dq, quiet_fr, rm_bit, arena_id, entity_cls,
+                item_cls, reports, out, flags, &mut scratch,
+            )
+        }
+    })
 }
 
 // ============================================================================
@@ -4383,6 +4382,20 @@ pub fn tb_block(
     oracle: &TbOracle<'_>,
 ) -> TbBlockOut {
     debug_assert_eq!(flat_span.len(), 128);
+    if flags & 2 != 0 && quiet_w == u64::MAX {
+        // Quiet takes precedence over every other kind. Each row owes
+        // exactly one counter increment, with no velocity field probes.
+        for pair in flat_span.chunks_exact_mut(2) {
+            pair[1] += 1;
+        }
+        return TbBlockOut {
+            batched_w: u64::MAX,
+            sv_w,
+            bumps: 64,
+            quiet: 64,
+            ..TbBlockOut::default()
+        };
+    }
     let mut out = TbBlockOut::default();
     let mut batched_w = 0u64;
     let mut sv_word = sv_w;
@@ -4442,6 +4455,7 @@ pub fn tb_block(
                 // declines precede the bump in the exact chain (the
                 // bump-order crux); the span stays untouched.
                 out.sit += 1;
+                out.sit_w |= bit;
                 batched_w |= bit;
                 false
             }
@@ -4451,19 +4465,9 @@ pub fn tb_block(
             batched_w |= bit;
             out.bumps += 1;
         }
-        // b89: the live/sit words. live == !batch EXACTLY: the paid
-        // classes (Quiet/BulkSkip/BulkField-resolved) batched (Java's
-        // only act is the loop-head continue — no state, no counter);
-        // the unpaid classes (None/Sit/sv_left) carry every Java-owned
-        // effect and must be visited. The sit word marks Sit rows for
-        // the walk's fl-load gate (the sitNz summary).
-        if !batch {
-            out.live_w |= bit;
-        }
-        if matches!(kind, TbKind::Sit) {
-            out.sit_w |= bit;
-        }
     }
+    // SIT rows are marked batched, but still owe Java their tail.
+    out.live_w = !batched_w | out.sit_w;
     out.batched_w = batched_w;
     out.sv_w = sv_word;
     out
