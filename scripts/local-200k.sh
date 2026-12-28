@@ -42,4 +42,6 @@ systemd-run --user --wait --pipe --collect --working-directory="$PWD" \
     RUN_JFR="${RUN_JFR:-}" XMS=2G XMX=8G \
     EXTRA_JVM="-XX:ActiveProcessorCount=4 -Dcentities.quietFuse=false ${CE_JVM_FLAGS:-}" \
     bash scripts/local-bench.sh
-python3 scripts/check-local-200k.py "bench/$run/results" "${MODULE:-on}" "${SCALE:-200000}" "${ITEM_STACK_SIZE:-1}"
+check_args=()
+if [[ "${REQUIRE_TARGET:-0}" == 1 ]]; then check_args+=(--require-target); fi
+python3 scripts/check-local-200k.py "bench/$run/results" "${MODULE:-on}" "${SCALE:-200000}" "${ITEM_STACK_SIZE:-1}" "${check_args[@]}"

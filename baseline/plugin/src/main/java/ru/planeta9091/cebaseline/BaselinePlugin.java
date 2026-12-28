@@ -103,6 +103,8 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
     private final List<double[]> tickDurations = new ArrayList<>();
     private long measureStartNanos;
     private double measuredTps;
+    private World measureWorld;
+    private int minimumLiveEntities = Integer.MAX_VALUE;
     // b131: the per-tick CPU witness anchor (the previous tick's
     // getCurrentThreadCpuTime — the delta pair with getTickDuration is the
     // tick-precise CPU/wall split; -1 = the warmup, dropped by the census).
@@ -565,6 +567,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
             case "WARMUP" -> {
                 if (tickNo >= measureEndTick - measureTicks) {
                     phase = "MEASURE";
+                    measureWorld = Bukkit.getWorlds().get(0);
                     measureStartNanos = System.nanoTime();
                     getLogger().info("measure window open");
                     String hs = hookStats();
@@ -572,9 +575,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 }
             }
             case "MEASURE" -> {
-                private long measureStartNanos;
-    private double measuredTps;
-    // b131: the per-tick CPU witness — the delta pair (wall from
+                // b131: the per-tick CPU witness — the delta pair (wall from
                 // getTickDuration, CPU from getCurrentThreadCpuTime) IS the
                 // CPU/wall split, tick-precise, zero drift (the b130 judge:
                 // the JFR ThreadCPULoad normalization artifact is bypassed
@@ -587,6 +588,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                         : (cpuN - lastTickCpuNano) / 1_000_000.0;
                 lastTickCpuNano = cpuN;
                 tickDurations.add(new double[]{tickNo, e.getTickDuration(), cpuMs});
+                minimumLiveEntities = Math.min(minimumLiveEntities, measureWorld.getEntityCount());
                 if (tickNo % 200 == 0) {
                     double heapUsed = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576.0;
                     // L8 parity telemetry: item MASS (sum of stack counts) + live
@@ -594,13 +596,14 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                     // entity counts can diverge legitimately (merge order), mass
                     // cannot — a drift here means duplication or loss.
                     double itemMass = 0.0, itemCount = 0.0;
-                    for (org.bukkit.entity.Entity en : Bukkit.getWorlds().get(0).getEntities()) {
+                    var entities = measureWorld.getEntities();
+                    for (org.bukkit.entity.Entity en : entities) {
                         if (en instanceof org.bukkit.entity.Item it) {
                             itemCount += 1.0;
                             itemMass += it.getItemStack().getAmount();
                         }
                     }
-                    samples.add(new double[]{tickNo, Bukkit.getWorlds().get(0).getEntities().size(),
+                    samples.add(new double[]{tickNo, entities.size(),
                             placedHoppers, placedFurnaces, heapUsed, itemMass, itemCount});
                     String hs = hookStats();
                     if (hs != null) getLogger().info("hooks@" + tickNo + ": " + hs);
@@ -700,6 +703,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 .append(", \"hoppers\": ").append(placedHoppers)
                 .append(", \"furnaces\": ").append(placedFurnaces).append("},\n");
         j.append("  \"measured_tps\": ").append(String.format(Locale.ROOT, "%.3f", measuredTps)).append(",\n");
+        j.append("  \"minimum_live_entities\": ").append(minimumLiveEntities).append(",\n");
         j.append("  \"mspt\": {\"mean\": ").append(String.format(Locale.ROOT, "%.3f", mean))
                 .append(", \"p50\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.50)))
                 .append(", \"p90\": ").append(String.format(Locale.ROOT, "%.3f", pct(ds, 0.90)))
