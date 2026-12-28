@@ -3029,8 +3029,9 @@ pub extern "system" fn n_merge_scan(
             cst.idx.debug_scan_trace(wid as u16, &qbox)
         );
     }
-    let mut cands: Vec<i64> = Vec::with_capacity(16);
-    cst.idx.query(wid as u16, &qbox, &mut cands);
+    let cands = &mut cst.scan_ids;
+    cands.clear();
+    cst.idx.query(wid as u16, &qbox, cands);
     // L119 THE EXACT VIEW TRIM: the index answers a PROVABLE SUPERSET (the
     // f32 store's 7.6e-6 cell-relative rounding + the 1e-2 EPSF prefilter —
     // the doc-21 contract; the caller was expected to exactify). The stored
@@ -3057,8 +3058,10 @@ pub extern "system" fn n_merge_scan(
         let raw = e.raw();
         let vt = *raw;
         let out_len = ((*vt).GetArrayLength)(raw, out) as usize;
-        let mut buf: Vec<i64> = Vec::with_capacity(out_len);
-        for &cid in cands.iter() {
+        let prefilter = ms_prefilter_on();
+        // Compact in scan order. The write cursor never passes read.
+        for read in 0..cands.len() {
+            let cid = cands[read];
             if cid == self_id {
                 continue;
             }
@@ -3106,7 +3109,7 @@ pub extern "system" fn n_merge_scan(
             // costs the Java loop a candidate; a false reject would be the
             // dropped-merge red line — only these three provable terms.
             // CE_MS_PREFILTER=0 kills the wire for the bisect.
-            if ms_prefilter_on() {
+            if prefilter {
                 let e2 = &world.entries[(cid as u64 & STORE_MASK) as usize];
                 if e2.sync_gen != 0
                     && (e2.pickup_delay == 32767
@@ -3135,15 +3138,15 @@ pub extern "system" fn n_merge_scan(
             if n >= out_len {
                 if ms_trunc_on() {
                     MS_TRUNC.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    ((*vt).SetLongArrayRegion)(raw, out, 0, n as i32, buf.as_ptr());
+                    ((*vt).SetLongArrayRegion)(raw, out, 0, n as i32, cands.as_ptr());
                     return n as i32 | MS_TRUNC_BIT;
                 }
                 return refused(5);
             }
-            buf.push(cid);
+            cands[n] = cid;
             n += 1;
         }
-        ((*vt).SetLongArrayRegion)(raw, out, 0, n as i32, buf.as_ptr());
+        ((*vt).SetLongArrayRegion)(raw, out, 0, n as i32, cands.as_ptr());
     }
     if n == 0 {
         let z = MS_ZERO.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -3251,7 +3254,7 @@ pub extern "system" fn n_activation_scan(
     }
     AQ_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let qbox = centities_core::Aabb::new(x0, y0, z0, x1, y1, z1);
-    let cands = &mut cst.activation_ids;
+    let cands = &mut cst.scan_ids;
     let raw_count = cst.idx.query_activation(wid as u16, &qbox, cands);
     AQ_RAW.fetch_add(raw_count as u64, std::sync::atomic::Ordering::Relaxed);
     AQ_TRIM.fetch_add(cands.len() as u64, std::sync::atomic::Ordering::Relaxed);

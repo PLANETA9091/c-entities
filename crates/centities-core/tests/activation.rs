@@ -65,3 +65,32 @@ fn activation_rechecks_after_box_only_moves() {
     idx.sort_cell_by_keys(0, 0, 0, |id| (0, -id));
     compare(&mut idx, 0, b);
 }
+
+#[test]
+fn recycled_tile_storage_keeps_only_live_lanes_in_order() {
+    let mut idx = EntityIndex::new();
+    let mut out = Vec::new();
+    let mut previous = 0;
+    for (count, tiles) in [(129, 1), (113, 16), (39, 3), (144, 16), (65, 1)] {
+        for id in count + 1..=previous {
+            idx.remove(id);
+        }
+        previous = count;
+        for id in 1..=count {
+            let tile = id % tiles;
+            let x = 1. + 4. * (tile % 4) as f64;
+            let z = 1. + 4. * (tile / 4) as f64;
+            idx.upsert_ord(id, 0, &Aabb::new(x, 64., z, x + 1., 65., z + 1.), 4, id);
+        }
+        for t in 0..16 {
+            let x = 4. * (t % 4) as f64;
+            let z = 4. * (t / 4) as f64;
+            let b = Aabb::new(x, 63., z, x + 4., 66., z + 4.);
+            let expected: Vec<_> = (1..=count).filter(|id| id % tiles == t).collect();
+            idx.query(0, &b, &mut out);
+            assert_eq!(out, expected);
+            idx.query_activation(0, &b, &mut out);
+            assert_eq!(out, expected);
+        }
+    }
+}

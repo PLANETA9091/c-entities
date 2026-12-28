@@ -661,6 +661,7 @@ const QUAD_MIN: usize = 16;
 /// query box margin-expanded by mh[q]+EPSF is disjoint from the tile
 /// range, every member's exact f64 test fails on that axis — the member
 /// cannot survive, so skipping the tile drops nothing.
+#[derive(Default)]
 struct Quad {
     // Equal keys interleave by tile number in the merge, which can differ
     // from the parent layout. Only bypass it for strictly increasing keys.
@@ -1329,16 +1330,16 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
             // (slot, keyB) rows; keyB = (sy biased)<<40 | seq — within one
             // cell chunkZ/chunkX are constant, so the key halves reduce to
             // sectionY + seq.
-            let mut rows: Vec<(u32, i64)> = Vec::with_capacity(n);
-            for p in 0..n {
-                let slot = self.cell_slots[c][p] as usize;
-                let kb = ((((self.sy[slot] as i64) + 2097152) & 0x3F_FFFF) << 40)
-                    | (self.seq[slot] & 0xFFFF_FFFF);
-                rows.push((slot as u32, kb));
-            }
-            // Box-only moves dirty the tile partition but usually leave
-            // the parent sorted. Avoid repacking every box in that case.
-            if !rows.windows(2).all(|pair| pair[0].1 <= pair[1].1) {
+            let slots = &self.cell_slots[c];
+            let key = |&slot: &u32| {
+                let i = slot as usize;
+                ((((self.sy[i] as i64) + 2097152) & 0x3F_FFFF) << 40)
+                    | (self.seq[i] & 0xFFFF_FFFF)
+            };
+            // Box-only moves dirty tiles but usually preserve parent order.
+            // Materialize the sort keys only on the disordered path.
+            if !slots.iter().map(key).is_sorted() {
+                let mut rows: Vec<_> = slots.iter().map(|s| (*s, key(s))).collect();
                 rows.sort_unstable_by(|a, b| a.1.cmp(&b.1));
                 let order: Vec<u32> = rows.into_iter().map(|(s, _)| s).collect();
                 self.write_cell_layout(c, &order);
@@ -1401,9 +1402,15 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
             run_id += cnt[q];
             run_blk += (cnt[q] + 7) >> 3;
         }
-        let mut qids = vec![0i64; run_id];
-        let mut qkeys = vec![0i64; run_id];
-        let mut qbx = vec![0.0f32; run_blk * BLOCK_F32];
+        // Reuse storage across moves. Every live lane is overwritten and
+        // tail lanes get rejecting X bounds even when tile lengths change.
+        let quad = self.cell_quad[c].get_or_insert_with(Default::default);
+        let qids = &mut quad.ids;
+        let qkeys = &mut quad.keys;
+        let qbx = &mut quad.bx;
+        qids.resize(run_id, 0);
+        qkeys.resize(run_id, 0);
+        qbx.resize(run_blk * BLOCK_F32, 0.0);
         let mut wr = [0usize; 16];
         let mut parent_ordered = true;
         let mut previous = i64::MIN;
@@ -1459,22 +1466,12 @@ let v = &mut self.cell_vers[home as usize]; *v = (*v & 0xFFFF_FFFF_0000_0000) | 
                 }
             }
         }
-        self.cell_quad[c] = Some(Box::new(Quad {
-            parent_ordered,
-            faces,
-            mh,
-            nb: [
-                cnt[0] as u32, cnt[1] as u32, cnt[2] as u32, cnt[3] as u32,
-                cnt[4] as u32, cnt[5] as u32, cnt[6] as u32, cnt[7] as u32,
-                cnt[8] as u32, cnt[9] as u32, cnt[10] as u32, cnt[11] as u32,
-                cnt[12] as u32, cnt[13] as u32, cnt[14] as u32, cnt[15] as u32,
-            ],
-            off,
-            boff,
-            ids: qids,
-            keys: qkeys,
-            bx: qbx,
-        }));
+        quad.parent_ordered = parent_ordered;
+        quad.faces = faces;
+        quad.mh = mh;
+        quad.nb = cnt.map(|n| n as u32);
+        quad.off = off;
+        quad.boff = boff;
     }
 
     /// Physically rebuild one cell's blocked-SoA arrays in the given slot
