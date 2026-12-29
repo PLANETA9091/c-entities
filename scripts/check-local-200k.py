@@ -2,17 +2,24 @@
 import json
 from pathlib import Path
 import re
-import sys
 
-def check(results, module, scale, stack, require_target=False):
+def check(results, module, scale, stack, require_target=False, measure=300, drop_height=0):
     data = json.loads((results / "baseline.json").read_text())
     server = (results / "server.log").read_text(errors="replace")
     bot = (results / "bot.log").read_text(errors="replace")
     spawned = sum(data["spawned"][k] for k in ("items", "stands", "zombies"))
     if spawned != scale or data["config"].get("item_stack_size") != stack:
         raise SystemExit("Wrong population or stale benchmark plugin")
-    if len(data["tick_ms"]) != 300 or not data["samples"]:
+    if len(data["tick_ms"]) != measure or not data["samples"]:
         raise SystemExit("Incomplete measurement window")
+    if drop_height:
+        if data["config"].get("item_drop_height") != drop_height:
+            raise SystemExit("Wrong item drop height")
+        sampled = data["samples"]
+        if any(s.get("airborne_items", 0) <= 0 for s in sampled):
+            raise SystemExit("No airborne items in at least one sample")
+        print(f"Airborne items across samples: {min(s['airborne_items'] for s in sampled)}.."
+              f"{max(s['airborne_items'] for s in sampled)}")
     if "BOT-SPAWNED" not in bot or not re.search(r"BOTCAD .*\bpos=[1-9]", bot):
         raise SystemExit("No moving entities observed by bot")
     if module == "on":
@@ -30,6 +37,8 @@ def check(results, module, scale, stack, require_target=False):
     if minimum is not None:
         print(f"Minimum live population across all measured ticks: {minimum}")
     if require_target:
+        if measure < 300:
+            raise SystemExit("Target failed: need at least 300 measured ticks")
         if minimum is None or minimum < 200000:
             raise SystemExit("Target failed: need at least 200,000 live entities on every measured tick")
         # A capped 20 TPS server can exhibit sub-millisecond timing drift
@@ -40,5 +49,14 @@ def check(results, module, scale, stack, require_target=False):
         print("Fewer than 200k live entities sampled. This run cannot establish the live 200k target.")
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]),
-          require_target="--require-target" in sys.argv[5:])
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser()
+    parser.add_argument("results", type=Path)
+    parser.add_argument("module")
+    parser.add_argument("scale", type=int)
+    parser.add_argument("stack", type=int)
+    parser.add_argument("--require-target", action="store_true")
+    parser.add_argument("--measure", type=int, default=300)
+    parser.add_argument("--drop-height", type=int, default=0)
+    check(**vars(parser.parse_args()))

@@ -38,10 +38,13 @@ systemd-run --user --wait --pipe --collect --working-directory="$PWD" \
     --setenv="PATH=$PATH" /usr/bin/env "${flags[@]}" \
     RUN_NAME="$run" BOT_HOST=127.0.0.1 BOT_PORT="$port" \
     MODULE="${MODULE:-on}" SCALE="${SCALE:-200000}" AREA=300 PCT_ITEMS=0.7 PCT_STANDS=0.2 \
-    ITEM_STACK_SIZE="${ITEM_STACK_SIZE:-1}" CE_NATIVE_MOB=1 CE_WVERD=1 DESPAWN=0 MEASURE_TICKS=300 RUN_TIMEOUT=850 \
+    ITEM_STACK_SIZE="${ITEM_STACK_SIZE:-1}" ITEM_DROP_HEIGHT="${ITEM_DROP_HEIGHT:-0}" \
+    FILL_TICKS="${FILL_TICKS:-400}" WARMUP_TICKS="${WARMUP_TICKS:-100}" MEASURE_TICKS="${MEASURE_TICKS:-300}" \
+    CE_NATIVE_MOB=1 CE_WVERD=1 DESPAWN=0 RUN_TIMEOUT=850 \
     RUN_JFR="${RUN_JFR:-}" XMS=2G XMX=8G \
     EXTRA_JVM="-XX:ActiveProcessorCount=4 -Dcentities.quietFuse=false ${CE_JVM_FLAGS:-}" \
     bash scripts/local-bench.sh
 check_args=()
 if [[ "${REQUIRE_TARGET:-0}" == 1 ]]; then check_args+=(--require-target); fi
-python3 scripts/check-local-200k.py "bench/$run/results" "${MODULE:-on}" "${SCALE:-200000}" "${ITEM_STACK_SIZE:-1}" "${check_args[@]}"
+python3 scripts/check-local-200k.py "bench/$run/results" "${MODULE:-on}" "${SCALE:-200000}" "${ITEM_STACK_SIZE:-1}" \
+    --measure "${MEASURE_TICKS:-300}" --drop-height "${ITEM_DROP_HEIGHT:-0}" "${check_args[@]}"

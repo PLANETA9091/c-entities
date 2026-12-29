@@ -72,6 +72,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
     private int innerRadius = 28;
     private double pctItems = 1.0, pctStands = 0.0;
     private int itemStackSize;
+    private int itemDropHeight;
     private double pctMergable = 0.5;
     private int tileHoppers = 0, tileFurnaces = 0, tileArea = 360;
 
@@ -125,6 +126,8 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
         pctItems = doubleEnv("PCT_ITEMS", 1.0);
         pctStands = doubleEnv("PCT_STANDS", 0.0);
         itemStackSize = intEnv("ITEM_STACK_SIZE", 1);
+        itemDropHeight = intEnv("ITEM_DROP_HEIGHT", 0);
+        if (itemDropHeight < 0) throw new IllegalArgumentException("ITEM_DROP_HEIGHT must be nonnegative");
         if (itemStackSize < 1 || itemStackSize > 64) throw new IllegalArgumentException("ITEM_STACK_SIZE must be 1..64");
         pctMergable = doubleEnv("PCT_MERGABLE", 0.5);
         tileHoppers = intEnv("TILE_HOPPERS", 0);
@@ -456,8 +459,12 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                     dx = rnd.nextInt(2 * r + 1) - r;
                     dz = rnd.nextInt(2 * r + 1) - r;
                 }
+                double spawnY = groundY + 1.0;
+                if (t == EntityType.ITEM && itemDropHeight > 0) {
+                    spawnY = Math.min(spawnY + itemDropHeight, w.getMaxHeight() - 1.0);
+                }
                 Location loc = new Location(w, anchor.getX() + dx + 0.5,
-                        groundY + 1.0, anchor.getZ() + dz + 0.5);
+                        spawnY, anchor.getZ() + dz + 0.5);
                 Entity en = w.spawnEntity(loc, t);
                 if (en == null) { entityCarry = carryBak; break; }
                 if (t == EntityType.ITEM) {
@@ -589,22 +596,24 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 lastTickCpuNano = cpuN;
                 tickDurations.add(new double[]{tickNo, e.getTickDuration(), cpuMs});
                 minimumLiveEntities = Math.min(minimumLiveEntities, measureWorld.getEntityCount());
-                if (tickNo % 200 == 0) {
+                if (tickNo % 200 == 0 || (itemDropHeight > 0
+                        && (tickDurations.size() == 1 || tickNo >= measureEndTick))) {
                     double heapUsed = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576.0;
                     // L8 parity telemetry: item MASS (sum of stack counts) + live
                     // item count. Mass conservation is the vanilla-compat gate:
                     // entity counts can diverge legitimately (merge order), mass
                     // cannot — a drift here means duplication or loss.
-                    double itemMass = 0.0, itemCount = 0.0;
+                    double itemMass = 0.0, itemCount = 0.0, airborneItems = 0.0;
                     var entities = measureWorld.getEntities();
                     for (org.bukkit.entity.Entity en : entities) {
                         if (en instanceof org.bukkit.entity.Item it) {
                             itemCount += 1.0;
                             itemMass += it.getItemStack().getAmount();
+                            if (itemDropHeight > 0 && !it.isOnGround()) airborneItems++;
                         }
                     }
                     samples.add(new double[]{tickNo, entities.size(),
-                            placedHoppers, placedFurnaces, heapUsed, itemMass, itemCount});
+                            placedHoppers, placedFurnaces, heapUsed, itemMass, itemCount, airborneItems});
                     String hs = hookStats();
                     if (hs != null) getLogger().info("hooks@" + tickNo + ": " + hs);
                 }
@@ -694,6 +703,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                 .append(", \"pct_items\": ").append(pctItems)
                 .append(", \"pct_stands\": ").append(pctStands)
                 .append(", \"item_stack_size\": ").append(itemStackSize)
+                .append(", \"item_drop_height\": ").append(itemDropHeight)
                 .append(", \"pct_mergable\": ").append(pctMergable)
                 .append(", \"tile_hoppers\": ").append(tileHoppers)
                 .append(", \"tile_furnaces\": ").append(tileFurnaces).append("},\n");
@@ -743,6 +753,7 @@ public class BaselinePlugin extends JavaPlugin implements Listener {
                     .append(", \"heap_mb\": ").append(String.format(Locale.ROOT, "%.1f", s[4]))
                     .append(", \"item_mass\": ").append((long) s[5])
                     .append(", \"item_count\": ").append((long) s[6])
+                    .append(", \"airborne_items\": ").append((int) s[7])
                     .append("}").append(i + 1 < samples.size() ? "," : "").append('\n');
         }
         j.append("  ],\n  \"tick_ms\": [");
