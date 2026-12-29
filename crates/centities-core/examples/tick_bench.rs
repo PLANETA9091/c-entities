@@ -130,6 +130,7 @@ fn main() {
         let _ = k;
     }
     let inact_dt = t4.elapsed();
+    drop(scratch);
     println!(
         "np memo: hits {} misses {}",
         centities_core::tick::NP_HITS.load(std::sync::atomic::Ordering::Relaxed),

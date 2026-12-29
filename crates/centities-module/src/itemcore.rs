@@ -2260,6 +2260,8 @@ unsafe fn n_item_tick_impl(
                                             let mut scratch = Scratch::new();
                                             let mut provider = make_provider(wid);
                                             let mut cache = SectionCache::new(grid, &mut provider);
+                                            let mut ticks = 0;
+                                            let mut merges = 0;
                                             for j in 0..st_c.len() {
                                                 if !tk_c[j] {
                                                     continue;
@@ -2370,18 +2372,8 @@ unsafe fn n_item_tick_impl(
                                                 if outcome.has(TickOutcome::MERGE) { ob |= B_MERGE; }
                                                 if outcome.has(TickOutcome::MERGE2) { ob |= B_MERGE2; }
                                                 if outcome.has(TickOutcome::SPEED_FACTOR) { ob |= B_SPD; }
-                                                // L118-diag: the outcome-bits census (the merge=0 hunt)
-                                                // (the counters are module-level: CB_*_S, aliased
-                                                // CB_* above — the print in the flush-stats reads
-                                                // the same pair)
-                                                CB_TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                                {
-                                                    let tcc = CB_TICKS.load(std::sync::atomic::Ordering::Relaxed);
-                                                    if tcc % 20000 == 0 {
-                                                        eprintln!("[ce] tickc={} merge={} id={}", tcc, CB_MERGE.load(std::sync::atomic::Ordering::Relaxed), id);
-                                                    }
-                                                }
-                                                if ob & B_MERGE != 0 { CB_MERGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+                                                ticks += 1;
+                                                merges += u64::from(ob & B_MERGE != 0);
                                                 if outcome.has(TickOutcome::DESPAWN) { ob |= B_DESPAWN; }
                                                 if outcome.has(TickOutcome::VOID) { ob |= B_VOID; }
                                                 if outcome.has(TickOutcome::LAND) { ob |= B_LAND; }
@@ -2502,6 +2494,10 @@ unsafe fn n_item_tick_impl(
                                                     rest_rev: st.rest_rev,
                                                     rest_dy: st.rest_dy,
                                                 };
+                                            }
+                                            if ticks != 0 {
+                                                CB_TICKS.fetch_add(ticks, std::sync::atomic::Ordering::Relaxed);
+                                                CB_MERGE.fetch_add(merges, std::sync::atomic::Ordering::Relaxed);
                                             }
                                             // one shared-counter bump per chunk (not per
                                             // visit) — the old per-visit atomic was a
@@ -3008,27 +3004,9 @@ pub extern "system" fn n_merge_scan(
         );
     }
     let cands = &mut cst.scan_ids;
-    cands.clear();
-    cst.idx.query(wid as u16, &qbox, cands);
-    // L119 THE EXACT VIEW TRIM: the index answers a PROVABLE SUPERSET (the
-    // f32 store's 7.6e-6 cell-relative rounding + the 1e-2 EPSF prefilter —
-    // the doc-21 contract; the caller was expected to exactify). The stored
-    // boxes ARE the scan-time view (the positional drain holds every not-
-    // yet-reached entity's post-move box, so the stored box equals the live
-    // box vanilla's mid-loop getEntities would read). Trim here with the
-    // vanilla strict AABB.intersects on the stored boxes — the Java-side
-    // live-box trim was WRONG (the live bb is POST-loop for the not-yet-
-    // reached entities, which ate the true 0.0061-tall t=159 overlap).
-    cands.retain(|&cid| {
-        match cst.idx.box_of(wid as u16, cid) {
-            Some(b) => {
-                b[3] > qbox.x0 && b[0] < qbox.x1
-                    && b[4] > qbox.y0 && b[1] < qbox.y1
-                    && b[5] > qbox.z0 && b[2] < qbox.z1
-            }
-            None => false,
-        }
-    });
+    // Use the strict stored-box query in vanilla order. The exact filter
+    // can run while the cell is still hot, without looking up each ID again.
+    cst.idx.query_activation(wid as u16, &qbox, cands);
     MS_RAW.fetch_add(cands.len() as u64, std::sync::atomic::Ordering::Relaxed);
     let mut n = 0usize;
     unsafe {

@@ -816,8 +816,9 @@ impl EntityIndex {
         // stored stamps so the unknown upsert neither clobbers them nor
         // churns the cell order version. Two (0,0) stamps of a stored-never
         // entity also stay (0,0) and never bump — the documented contract.
+        let found = self.idmap.find(id);
         let (sy, seq) = if sy == 0 && seq == 0 {
-            match self.idmap.find(id) {
+            match found {
                 Some(slot) => (self.sy[slot as usize], self.seq[slot as usize]),
                 None => match self.oversize.iter().find(|o| o.id == id) {
                     Some(o) => (o.sy, o.seq),
@@ -828,7 +829,7 @@ impl EntityIndex {
             (sy, seq)
         };
 
-        if let Some(slot) = self.idmap.find(id) {
+        if let Some(slot) = found {
             let home = self.homes[slot as usize];
             let key = self.cell_keys[home as usize];
             let (ocx, ocz) = key_coords(key);

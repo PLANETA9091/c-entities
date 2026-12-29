@@ -395,6 +395,10 @@ impl SectionGrid {
                     if data.any_fluid {
                         flags.any_fluid = true;
                     }
+                    // An empty blocks array represents an all-air section.
+                    if data.blocks.is_empty() {
+                        continue;
+                    }
                     for cy in min_y_it..=max_y_it {
                         for cz in min_z_it..=max_z_it {
                             for cx in min_x_it..=max_x_it {
@@ -699,6 +703,10 @@ impl<'a> SectionCache<'a> {
                     }
                     if data.any_fluid {
                         flags.any_fluid = true;
+                    }
+                    // An empty blocks array represents an all-air section.
+                    if data.blocks.is_empty() {
+                        continue;
                     }
                     for cy in min_y_it..=max_y_it {
                         for cz in min_z_it..=max_z_it {

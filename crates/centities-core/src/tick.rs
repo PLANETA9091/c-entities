@@ -254,6 +254,8 @@ impl TickOutcome {
 pub struct Scratch {
     pub boxes: Vec<Aabb6>,
     pub visited: Vec<(i32, i32, i32)>,
+    probe_hits: u64,
+    probe_misses: u64,
 }
 
 impl Scratch {
@@ -261,6 +263,20 @@ impl Scratch {
         Scratch {
             boxes: Vec::with_capacity(64),
             visited: Vec::with_capacity(32),
+            probe_hits: 0,
+            probe_misses: 0,
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        use std::sync::atomic::Ordering;
+        if self.probe_hits != 0 {
+            NP_HITS.fetch_add(self.probe_hits, Ordering::Relaxed);
+        }
+        if self.probe_misses != 0 {
+            NP_MISS.fetch_add(self.probe_misses, Ordering::Relaxed);
         }
     }
 }
@@ -336,9 +352,9 @@ pub fn tick_item(
             && st.np_rev == sc.grid_rev()
             && st.np_box == deflated;
         if memo_hit {
-            NP_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            scratch.probe_hits += 1;
         } else {
-            NP_MISS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            scratch.probe_misses += 1;
         }
         if memo_hit {
             let f = GatherFlags {
