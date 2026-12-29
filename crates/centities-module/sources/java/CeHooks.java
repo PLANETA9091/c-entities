@@ -28484,71 +28484,67 @@ public final class CeHooks {
      *  site): the pre-built packets through the se's OWN synchronizer —
      *  the exact vanilla send calls in the exact bc order. The HAS byte
      *  clears (the single-consumer self-cleaning). */
-    private static void slEmit(int w, int i, Object seSend) {
-        int op = SL_OP[w][i];
-        // DECLINED and NORUN drive the caller's fresh check only.
-        // Leave SL_OP intact and avoid fetching the synchronizer for them.
-        if ((op & (SL_P_PAX | SL_P_META | SL_P_META_LATE | SL_P_VDELTA
-                | SL_P_MOVE | SL_P_HEAD | SL_P_VSYNC)) != 0) {
-            Object[] pk = SL_PK[w];
-            int b = i * 7;
-            Object syn = U.getObject(seSend, O_SE_SYNCH);
-            if (syn instanceof net.minecraft.server.level.ServerEntity.Synchronizer sync) {
-                if ((op & SL_P_PAX) != 0) {
-                    sync.sendToTrackingPlayers(
-                            (net.minecraft.network.protocol.Packet) pk[b]);
-                }
-                if ((op & SL_P_META) != 0) {
-                    if (pk[b + 1] != null) {
-                        sync.sendToTrackingPlayersAndSelf(
-                                (net.minecraft.network.protocol.Packet) pk[b + 1]);
-                    }
-                    if (pk[b + 2] != null) {
-                        sync.sendToTrackingPlayersAndSelf(
-                                (net.minecraft.network.protocol.Packet) pk[b + 2]);
-                    }
-                }
-                if ((op & SL_P_VDELTA) != 0) {
-                    sync.sendToTrackingPlayers(
-                            (net.minecraft.network.protocol.Packet) pk[b + 3]);
-                }
-                if ((op & SL_P_MOVE) != 0) {
-                    sync.sendToTrackingPlayers(
-                            (net.minecraft.network.protocol.Packet) pk[b + 4]);
-                }
-                if ((op & SL_P_META_LATE) != 0) {
-                    if (pk[b + 1] != null) {
-                        sync.sendToTrackingPlayersAndSelf(
-                                (net.minecraft.network.protocol.Packet) pk[b + 1]);
-                    }
-                    if (pk[b + 2] != null) {
-                        sync.sendToTrackingPlayersAndSelf(
-                                (net.minecraft.network.protocol.Packet) pk[b + 2]);
-                    }
-                }
-                if ((op & SL_P_HEAD) != 0) {
-                    sync.sendToTrackingPlayers(
-                            (net.minecraft.network.protocol.Packet) pk[b + 5]);
-                }
-                if ((op & SL_P_VSYNC) != 0) {
+    private static final int SL_PACKET_MASK = SL_P_PAX | SL_P_META | SL_P_META_LATE
+            | SL_P_VDELTA | SL_P_MOVE | SL_P_HEAD | SL_P_VSYNC;
+
+    private static void slEmit(int w, int i, Object seSend, int op) {
+        Object[] pk = SL_PK[w];
+        int b = i * 7;
+        Object syn = U.getObject(seSend, O_SE_SYNCH);
+        if (syn instanceof net.minecraft.server.level.ServerEntity.Synchronizer sync) {
+            if ((op & SL_P_PAX) != 0) {
+                sync.sendToTrackingPlayers(
+                        (net.minecraft.network.protocol.Packet) pk[b]);
+            }
+            if ((op & SL_P_META) != 0) {
+                if (pk[b + 1] != null) {
                     sync.sendToTrackingPlayersAndSelf(
-                            (net.minecraft.network.protocol.Packet) pk[b + 6]);
+                            (net.minecraft.network.protocol.Packet) pk[b + 1]);
                 }
-                slSent += 1;
+                if (pk[b + 2] != null) {
+                    sync.sendToTrackingPlayersAndSelf(
+                            (net.minecraft.network.protocol.Packet) pk[b + 2]);
+                }
             }
-            // Drop strong references after emission, including when a
-            // worker receives fewer rows on the following tick.
-            if ((op & SL_P_PAX) != 0) pk[b] = null;
-            if ((op & (SL_P_META | SL_P_META_LATE)) != 0) {
-                pk[b + 1] = null;
-                pk[b + 2] = null;
+            if ((op & SL_P_VDELTA) != 0) {
+                sync.sendToTrackingPlayers(
+                        (net.minecraft.network.protocol.Packet) pk[b + 3]);
             }
-            if ((op & SL_P_VDELTA) != 0) pk[b + 3] = null;
-            if ((op & SL_P_MOVE) != 0) pk[b + 4] = null;
-            if ((op & SL_P_HEAD) != 0) pk[b + 5] = null;
-            if ((op & SL_P_VSYNC) != 0) pk[b + 6] = null;
+            if ((op & SL_P_MOVE) != 0) {
+                sync.sendToTrackingPlayers(
+                        (net.minecraft.network.protocol.Packet) pk[b + 4]);
+            }
+            if ((op & SL_P_META_LATE) != 0) {
+                if (pk[b + 1] != null) {
+                    sync.sendToTrackingPlayersAndSelf(
+                            (net.minecraft.network.protocol.Packet) pk[b + 1]);
+                }
+                if (pk[b + 2] != null) {
+                    sync.sendToTrackingPlayersAndSelf(
+                            (net.minecraft.network.protocol.Packet) pk[b + 2]);
+                }
+            }
+            if ((op & SL_P_HEAD) != 0) {
+                sync.sendToTrackingPlayers(
+                        (net.minecraft.network.protocol.Packet) pk[b + 5]);
+            }
+            if ((op & SL_P_VSYNC) != 0) {
+                sync.sendToTrackingPlayersAndSelf(
+                        (net.minecraft.network.protocol.Packet) pk[b + 6]);
+            }
+            slSent += 1;
         }
-        SL_HAS[w][i] = 0;
+        // Drop strong references after emission, including when a
+        // worker receives fewer rows on the following tick.
+        if ((op & SL_P_PAX) != 0) pk[b] = null;
+        if ((op & (SL_P_META | SL_P_META_LATE)) != 0) {
+            pk[b + 1] = null;
+            pk[b + 2] = null;
+        }
+        if ((op & SL_P_VDELTA) != 0) pk[b + 3] = null;
+        if ((op & SL_P_MOVE) != 0) pk[b + 4] = null;
+        if ((op & SL_P_HEAD) != 0) pk[b + 5] = null;
+        if ((op & SL_P_VSYNC) != 0) pk[b + 6] = null;
     }
 
     private static void rvDrainApply() {
@@ -28692,7 +28688,10 @@ public final class CeHooks {
                     boolean laneReady = sendNow && SLANE_ON && SL_HAS != null
                             && SL_HAS[w][i] != 0;
                     int sendOp = laneReady ? SL_OP[w][i] : 0;
-                    if (laneReady && sendOp == 0) {
+                    boolean hasPacket = (sendOp & SL_PACKET_MASK) != 0;
+                    boolean needsVerify = CE_SVRFY
+                            && (sendOp & (SL_P_DECLINED | SL_P_NORUN)) != 0;
+                    if (laneReady && !hasPacket && !needsVerify) {
                         // The worker completed an empty send. No packet or
                         // verification needs the ServerEntity cache here.
                         SL_HAS[w][i] = 0;
@@ -28721,14 +28720,16 @@ public final class CeHooks {
                         // (HAS 0) ride the exact pre-b123 vanilla call
                         // below — the rare cohorts keep their full surface.
                         if (laneReady) {
-                            slEmit(w, i, seSend);
+                            // Verification-only rows carry no packet references.
+                            if (hasPacket) slEmit(w, i, seSend, sendOp);
+                            SL_HAS[w][i] = 0;
                             slConsum++;
                             // b136: THE ST-SIDE SEND-VERIFY — the declined
                             // runMove rows get ONE fresh re-decision at the
                             // vanilla's own decision point (the ST reads are
                             // always fresh); the send rides the exact
                             // vanilla move-path + the synchronizer surface
-                            if (CE_SVRFY
+                            if (needsVerify
                                     && seSend instanceof net.minecraft.server.level.ServerEntity
                                     && ent instanceof net.minecraft.world.entity.Entity) {
                                 int sop = sendOp;
