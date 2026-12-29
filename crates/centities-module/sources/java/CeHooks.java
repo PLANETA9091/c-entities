@@ -9993,7 +9993,8 @@ public final class CeHooks {
     // prep drains its own wid's belt. Overflow drops events — the mirrors
     // reset (all verdicts 0, the exact chain serves the tick) and the next
     // flush re-stamps what the applier decides anew.
-    private static final int WV_BELT_CAP = 1 << 14;
+    private static final int WV_BELT_INITIAL = 1 << 14;
+    private static final int WV_BELT_CAP = SLOT_CAP;
     private static final int[][] WV_BELT = new int[16][];
     private static final int[] WV_BELT_N = new int[16];
     private static final int[] WV_OVF = new int[16];
@@ -10021,15 +10022,19 @@ public final class CeHooks {
     private static void wvBelt(int wid, int id, boolean clr) {
         if (wid < 0 || wid >= 16) return;
         int[] b = WV_BELT[wid];
-        if (b == null) {
-            b = new int[WV_BELT_CAP];
-            WV_BELT[wid] = b;
-        }
         int n = WV_BELT_N[wid];
-        if (n >= WV_BELT_CAP) {
-            WV_OVF[wid] = 1;
-            wvOvf++;
-            return;
+        if (b == null) {
+            b = new int[WV_BELT_INITIAL];
+            WV_BELT[wid] = b;
+        } else if (n == b.length) {
+            if (n >= WV_BELT_CAP) {
+                WV_OVF[wid] = 1;
+                wvOvf++;
+                return;
+            }
+            // Preserve event order across bursts of simultaneous rest transitions.
+            b = java.util.Arrays.copyOf(b, Math.min(n * 2, WV_BELT_CAP));
+            WV_BELT[wid] = b;
         }
         b[n] = clr ? ((id << 1) | 1) : (id << 1);
         WV_BELT_N[wid] = n + 1;
@@ -10048,7 +10053,7 @@ public final class CeHooks {
      *  quiet mirror would go stale on every 256-tick exit and verdict 3
      *  would freeze a live item forever. With it, the mirror tracks the
      *  bitset bit-exactly in BOTH configs. The fused arm is unchanged. */
-    private static int[] wvPrep() {
+    private static int[] wvPrep(int snapshotLength) {
         int[] verd = WV_VERD;
         if (!WV_ON || !TL_ROSTER
                 || WV_WALK_WID < 0 || WV_WALK_WID >= 16) {
@@ -10064,7 +10069,10 @@ public final class CeHooks {
         // the quiet body there. The TLO dump ticks (the parity probes) run
         // the FULL list: the dual-hash witness hashes the exact pre-b87
         // sequence against the raw walk.
-        final int diet = (phDumpTickNow() || CE_QUIET_FUSE) ? 0 : 1;
+        // Negative values request the packed list alone. Its length
+        // must fit the current walk snapshot, or Rust also returns verdicts.
+        final int diet = (phDumpTickNow() || CE_QUIET_FUSE) ? 0
+                : (CE_WLIST ? ~snapshotLength : 1);
         int rc = nativeWalkPrep(wid, TL_MIRROR_ALIVE, TL_MIRROR_IDS, verd,
                 WV_BELT[wid], WV_BELT_N[wid],
                 WORLD_REV, MODE_EPOCH,
@@ -10086,7 +10094,9 @@ public final class CeHooks {
      *  (out[0] = the list length, -1 = vetoed), the SAME crossing.
      *  b87: + diet — 0 emits every live slot (the exact pre-b87 shape),
      *  1 omits the kind-3 (quiet) rows from the list (the quiet pass owns
-     *  their bodies; the served sequence stays slot-ordered). */
+     *  their bodies; the served sequence stays slot-ordered).
+     *  ~snapshotLength requests the same filtering with list-only output
+     *  when the snapshot and destination can both hold the list. */
     private static native int nativeWalkPrep(
             int wid, long[] alive, int[] ids, int[] verd, int[] belt, int beltN,
             int curRev, int curEpoch, int stampRev, int stampEpoch,
@@ -11986,7 +11996,8 @@ public final class CeHooks {
         // flags bit0 = the delta arm (O_ENT_DELTA > 0 && U != null), bit1 =
         // the despawn-rate arm (the fid resolves at the native boot; a
         // failure vetoes the whole sweep -> quietPass).
-        int flags = (O_ENT_DELTA > 0 && U != null ? 1 : 0) | 2;
+        // Bit 2 requests periodic quiet exits in the same report stream.
+        int flags = (O_ENT_DELTA > 0 && U != null ? 1 : 0) | 2 | (WV_ON ? 4 : 0);
         int rc = nativeQuietSweep(ARENA, dq, QUIET_FR, RM_BIT, ARENA_ID,
                 net.minecraft.world.entity.Entity.class,
                 net.minecraft.world.entity.item.ItemEntity.class,
@@ -12015,7 +12026,7 @@ public final class CeHooks {
         long[] dq = DS_QUIET;
         for (int i = 0; i < repN; i++) {
             int rep = QS_REPORTS[i];
-            int slot = rep >>> 2;
+            int slot = (rep & Integer.MAX_VALUE) >>> 2;
             int flags = rep & 3;
             Object o = ARENA[slot];
             if (!(o instanceof ItemEntity e)) {
@@ -12037,6 +12048,11 @@ public final class CeHooks {
                         }
                     }
                 }
+            }
+            if (rep < 0) {
+                // The native sweep already cleared DS_QUIET. Invalidate the
+                // walk verdict as well, even when friction did not fire.
+                wvBelt(worldId(e.level()), entId(e), true);
             }
             if ((flags & 1) != 0) {
                 // the despawn tail — quietPass's arm verbatim: the success
@@ -15390,10 +15406,9 @@ public final class CeHooks {
             out++;
         }
         java.util.Arrays.fill(al, 0L);
-        for (int m = 0; m < out; m++) {
-            al[m >> 6] |= 1L << (m & 63);
-        }
-        for (int m = out; m < len; m++) mir[m] = null;
+        java.util.Arrays.fill(al, 0, out >>> 6, -1L);
+        if ((out & 63) != 0) al[out >>> 6] = (1L << (out & 63)) - 1;
+        java.util.Arrays.fill(mir, out, len, null);
         TL_MIRROR_LEN = out;
         TL_MIRROR_DEAD = 0;
     }
@@ -15463,7 +15478,7 @@ public final class CeHooks {
                                 if (e0 == null) continue;
                                 WV_WALK_WID = worldId(e0.level());
                             }
-                            wv = wvPrep();
+                            wv = wvPrep(bound);
                         }
                         // L189: the walk-level client stamp lives ONE walk —
                         // reset here so the first wired visit of THIS walk

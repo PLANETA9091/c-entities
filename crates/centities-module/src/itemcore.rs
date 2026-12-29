@@ -20,7 +20,9 @@ use std::cell::RefCell;
 
 use crate::HOOKS_CLASS_GLOBAL;
 
-const STORE_CAP: usize = 1 << 17;
+// Keep every item in a contiguous 200k-entity ID window resident.
+// The full ID below still guards reuse after the mask wraps.
+const STORE_CAP: usize = 1 << 18;
 const STORE_MASK: u64 = (STORE_CAP - 1) as u64;
 
 /// L169b: the return-value bit marking a TRUNCATED candidate list — the
@@ -45,14 +47,7 @@ fn rtrace_id() -> i64 {
 
 #[derive(Clone, Copy)]
 struct ItemEntry {
-    tag: u64, // (id >> 17) | 1 — validity check against slot aliasing
-    /// THE EXACT entity id. The tag degenerates below 2^18 ids — every id
-    /// 0..262143 folds to (id>>17)|1 == 1, so at the 150k-entity scale a
-    /// zombie's masked slot can carry a MATCHING tag (the mixed-150k
-    /// ClassCastException disarm: the merge scan returned a zombie id whose
-    /// tag equaled the live item's). The full id is the only honest
-    /// membership test; entry() stamps it at ingest, fresh(empty) writes 0
-    /// (ids are strictly positive) so an empty slot matches nothing.
+    // Zero denotes an unused entry. Compare the complete ID on every lookup.
     id: i64,
     // L7 dispatch-owned state: for IF_NATIVE entries the STORE is the source
     // of truth (the dispatch guard suppresses the whole vanilla dispatcher,
@@ -145,9 +140,8 @@ struct ItemEntry {
 }
 
 impl ItemEntry {
-    fn fresh(tag: u64) -> ItemEntry {
+    fn fresh() -> ItemEntry {
         ItemEntry {
-            tag,
             id: 0,
             x: 0.0,
             y: 0.0,
@@ -266,7 +260,7 @@ struct EntryState {
 impl ItemWorld {
     fn new() -> ItemWorld {
         ItemWorld {
-            entries: (0..STORE_CAP).map(|_| ItemEntry::fresh(u64::MAX)).collect(),
+            entries: (0..STORE_CAP).map(|_| ItemEntry::fresh()).collect(),
             flush_gen: 1,
             prep_gen: 0,
             grid: SectionGrid::new(),
@@ -282,10 +276,9 @@ impl ItemWorld {
     #[inline]
     fn entry(&mut self, id: i64) -> &mut ItemEntry {
         let slot = (id as u64 & STORE_MASK) as usize;
-        let tag = (id as u64 >> 17) | 1;
         let e = &mut self.entries[slot];
-        if e.tag != tag || e.id != id {
-            *e = ItemEntry::fresh(tag);
+        if e.id != id {
+            *e = ItemEntry::fresh();
             e.id = id;
         }
         e
@@ -300,7 +293,7 @@ impl ItemWorld {
     #[inline]
     fn is_live_item(&self, id: i64) -> bool {
         let e = &self.entries[(id as u64 & STORE_MASK) as usize];
-        e.id == id
+        id != 0 && e.id == id
     }
 
     pub fn invalidate_section(&mut self, cx: i32, cy: i32, cz: i32) {
@@ -308,11 +301,7 @@ impl ItemWorld {
     }
 }
 
-/// Per-world item cores (wid 0..7). Worlds are LAZY: each ItemWorld costs
-/// ~20 MB (131072 entries x full state), and a server typically ticks 1-3
-/// worlds — preallocating all 8 burned ~160 MB of native memory for nothing
-/// (the 100k-item bench legs died with runner shutdowns at exactly this
-/// kind of resident overhead).
+/// Allocate a store only for worlds that actually use the item engine.
 pub struct ItemCore {
     pub worlds: Vec<Option<ItemWorld>>,
     /// B31: the last FD_PROBE_CNT this core saw (the fdSnap gate). The
@@ -804,9 +793,7 @@ fn b22_keys_valid(keys: &[i64], n: usize) -> bool {
 /// the walk would have run the exact chain, so a live KEY with a stale
 /// verdict is drift; the row aborts (one frozen tick, exact recovery).
 fn b22_row_valid(ent: &ItemEntry, eid: i64, prep_gen: u64, want_verdict: u8) -> bool {
-    let tag = (eid as u64 >> 17) | 1;
-    ent.tag == tag
-        && ent.id == eid
+    eid != 0 && ent.id == eid
         && prep_gen != 0
         && ent.verdict_gen == prep_gen
         && ent.verdict == want_verdict
@@ -2905,9 +2892,8 @@ unsafe fn n_item_invalidate_impl(
         let sy = (vy[k] << 4) as f64;
         let sz = (vz[k] << 4) as f64;
         let box_ = centities_core::Aabb::new(sx, sy, sz, sx + 16.0, sy + 16.0, sz + 16.0);
-        let mut hits: Vec<i64> = Vec::with_capacity(64);
-        cst.idx.query(wid as u16, &box_, &mut hits);
-        for id in hits {
+        cst.idx.query(wid as u16, &box_, &mut cst.scan_ids);
+        for &id in &cst.scan_ids {
             let slot = (id as u64 & STORE_MASK) as usize;
             let e = &mut world.entries[slot];
             // exact id (the tag degenerates below 2^18 — an aliased clear
@@ -3460,9 +3446,8 @@ unsafe fn n_prep_impl(
                         continue;
                     }
                     let slot = (id as u64 & STORE_MASK) as usize;
-                    let tag = (id as u64 >> 17) | 1;
                     let ent = &mut iw.entries[slot];
-                    if ent.tag != tag || ent.id != id {
+                    if ent.id != id {
                         continue;
                     }
                     if kind == 0 {
@@ -3477,11 +3462,20 @@ unsafe fn n_prep_impl(
         }
 
         // Derive the verdict and emit the packed row in a single walk.
-        // Keep the full verdict array for the Java bitmap fallback.
+        // A negative diet encodes the Java snapshot limit. Every set
+        // bit emits at most one row, so a fitting population guarantees
+        // the dense path and makes the full bitmap verdict copy redundant.
+        let llen = ((*vt).GetArrayLength)(raw, list) as usize;
+        let list_only = diet < 0 && {
+            let capacity = llen.min((!diet) as usize);
+            used <= capacity || wbuf.iter().map(|w| w.count_ones() as usize).sum::<usize>() <= capacity
+        };
         let fast_fresh = ((stamp_rev ^ stamp_epoch) & 0x7FFF_FFFF)
             == ((cur_rev ^ cur_epoch) & 0x7FFF_FFFF);
-        vbuf.clear();
-        vbuf.resize(bound, 0);
+        if !list_only {
+            vbuf.clear();
+            vbuf.resize(bound, 0);
+        }
         T_PREP_LIST.with(|tl| {
         let mut lbuf = tl.borrow_mut();
         if let Some(iw) = iw_guard.as_ref() {
@@ -3495,33 +3489,34 @@ unsafe fn n_prep_impl(
                     return 0;
                 }
                 let ent = &iw.entries[slot];
-                if ent.id != id || ent.tag != ((id as u64 >> 17) | 1) {
+                if ent.id != id {
                     return 0;
                 }
-                let verdict = if ent.qstamp && ent.qrev == quiet_rev as i64 {
+                let verdict = if ent.qstamp && ent.qrev == cur_rev as i64 {
                     3
                 } else if fast_fresh && ent.verdict_gen == iw.flush_gen {
                     ent.verdict as i32
                 } else {
                     0
                 };
-                vbuf[p] = verdict;
+                if !list_only { vbuf[p] = verdict; }
                 verdict
             });
         } else {
-            wlist_build_into(&wbuf, &vbuf, &mut lbuf, diet != 0);
+            build_walk(&wbuf, used, &mut lbuf, diet != 0, |_| 0);
         }
         let mut out0: i32 = -1;
         {
             let list_n = lbuf.len();
-            let llen = ((*vt).GetArrayLength)(raw, list) as usize;
             if llen >= list_n {
                 ((*vt).SetIntArrayRegion)(raw, list, 0, list_n as i32, lbuf.as_ptr());
                 out0 = list_n as i32;
             }
         }
         ((*vt).SetIntArrayRegion)(raw, out, 0, 1, &out0);
-        ((*vt).SetIntArrayRegion)(raw, verd, 0, bound as i32, vbuf.as_ptr());
+        if !list_only {
+            ((*vt).SetIntArrayRegion)(raw, verd, 0, bound as i32, vbuf.as_ptr());
+        }
         });
     });
     });
@@ -3652,6 +3647,16 @@ pub fn qs_report(slot: usize, delta: bool, despawn: bool) -> i32 {
     ((slot as i32) << 2)
         | (if delta { 2 } else { 0 })
         | (if despawn { 1 } else { 0 })
+}
+
+// The high bit is reserved for periodic exits when the Java walker
+// maintains the quiet mirror. Combine it with a possible friction update.
+fn sweep_report(slot: usize, output: &QsItemOut, notify_exits: bool) -> Option<i32> {
+    if notify_exits && output.belt_clear {
+        Some(output.report.unwrap_or_else(|| qs_report(slot, false, false)) | i32::MIN)
+    } else {
+        output.report
+    }
 }
 
 /// WAVE15.1 PURE CORE: one quiet item's sweep decision — the Rust twin of
@@ -4063,16 +4068,11 @@ unsafe fn n_quiet_sweep_impl(
                         wenv.set_int_field(obj, ctx.fid_tc, o.tc);
                         wenv.set_int_field(obj, ctx.fid_tea, o.tea);
                         wenv.set_int_field(obj, ctx.fid_age, o.ag);
-                        if o.report.is_some() {
-                            let r = o.report.unwrap();
-                            if r & 2 != 0 {
-                                acc.delta += 1;
-                            }
-                            if r & 1 != 0 {
-                                acc.despawn += 1;
-                            }
+                        if let Some(report) = sweep_report(slot, &o, flags & 4 != 0) {
+                            acc.delta += ((report >> 1) & 1) as u64;
+                            acc.despawn += (report & 1) as u64;
                             if acc.reports.len() < rep_cap {
-                                acc.reports.push(r);
+                                acc.reports.push(report);
                             }
                         }
                         if o.belt_clear {
@@ -5348,13 +5348,47 @@ mod b22_tests {
         assert!(b22_keys_valid(&[], 10));
     }
 
+    #[test]
+    fn periodic_exit_preserves_java_slot_and_friction() {
+        for slot in [0, 131_072, 1_048_575] {
+            for delta in [false, true] {
+                let output = QsItemOut {
+                    tc: 256, tea: 256, ag: 256, belt_clear: true, dead_skip: false,
+                    report: delta.then(|| qs_report(slot, true, false)),
+                };
+                assert_eq!(sweep_report(slot, &output, false), output.report);
+                let word = sweep_report(slot, &output, true).unwrap();
+                assert!(word < 0);
+                assert_eq!(((word & i32::MAX) >> 2) as usize, slot);
+                assert_eq!(word & 3, if delta { 2 } else { 0 });
+            }
+        }
+    }
+
+    #[test]
+    fn item_state_survives_the_200k_id_window() {
+        let mut world = ItemWorld::new();
+        let first = 41;
+        let second = first + (1 << 17);
+        world.entry(first).age = 123;
+        world.entry(second).age = 456;
+        assert!(world.is_live_item(first));
+        assert_eq!(world.entry(first).age, 123);
+        assert_eq!(world.entry(second).age, 456);
+        let wrapped = first + STORE_CAP as i64;
+        world.entry(wrapped).age = 789;
+        assert!(!world.is_live_item(first));
+        assert!(world.is_live_item(wrapped));
+        assert_eq!(world.entry(second).age, 456);
+    }
+
     /// The store-membership gate: the verdict the walk consulted must be the
     /// entry's committed verdict at the prep's generation; a slot-aliased id,
     /// a stale verdict_gen or a verdict flip all veto the row.
     #[test]
     fn row_validity_gate() {
         let mut w = ItemWorld::new();
-        let id: i64 = (17 << 17) + 555; // a real (tag-unique) id
+        let id: i64 = (17 << 17) + 555;
         {
             let e = w.entry(id);
             e.verdict = 1;
@@ -5372,8 +5406,8 @@ mod b22_tests {
         assert!(!b22_row_valid(&w.entries[slot], id, 8, 1));
         // no prep this cycle
         assert!(!b22_row_valid(&w.entries[slot], id, 0, 1));
-        // a slot-aliased different id (the tag/id membership test)
-        let other = id + 1; // same 17-block tag, different id
+        // a slot-aliased different id (the full ID membership test)
+        let other = id + 1;
         let o_slot = (other as u64 & STORE_MASK) as usize;
         assert!(o_slot == slot || !b22_row_valid(&w.entries[o_slot], other, w.prep_gen, 1));
         // an unknown id (never ingested): entry() would fresh-create, the
