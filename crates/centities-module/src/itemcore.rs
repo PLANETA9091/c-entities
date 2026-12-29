@@ -108,18 +108,6 @@ struct ItemEntry {
     /// (abort / resync / not batched) vetoes the fast verdict exactly like
     /// the zeroed FAST_STAMP does on the Java side.
     verdict_gen: u64,
-    /// B21: the quiet-bit mirror (DS_QUIET). SET only via the walk-prep
-    /// belt (the stamp decision is Java-only: the SCAN_CLEAN belt and
-    /// fullStackQuiet are Java state); CLEARED by the belt CLR events
-    /// (l7ExternalMutation, the fuse bump's belt clear) and by the
-    /// commit's own work-tail reset (the !B_TAIL_NONE rows — the exact
-    /// shape of the applier's L99 persistent-quiet reset).
-    qstamp: bool,
-    /// B21: the WORLD_REV the quiet bit was stamped with (the applier's
-    /// QUIET_REV = the field value at the apply). The walk's quiet gate is
-    /// QUIET_REV == WORLD_REV; the mirror compares against the prep-time
-    /// WORLD_REV scalar.
-    qrev: i64,
     /// B22: the activation-truth ANCHOR — the batch ATI triple the item's
     /// LAST COMMITTED row carried (activatedTick + the isTemp/defAct flag
     /// byte). The packed rows consume the row's own ATI for the verdict
@@ -177,8 +165,6 @@ impl ItemEntry {
             sync_gen: 0,
             verdict: 0,
             verdict_gen: 0,
-            qstamp: false,
-            qrev: 0,
             at_anchor: 0,
             atf_anchor: 0,
         }
@@ -190,6 +176,10 @@ impl ItemEntry {
 /// reallocated — the previous fresh-Vec-per-flush scheme churned ~25 MB of
 /// touched memory per tick at 100k items, page-faulting it in every time).
 pub struct ItemWorld {
+    // One dense 8-byte key per slot instead of fetching the full physics
+    // entry for every non-item and resting item. The Java walk only accepts
+    // positive i32 IDs. Negative owner means quiet, zero means absent.
+    walk_keys: Vec<(i32, i32)>,
     entries: Vec<ItemEntry>,
     /// L160: bumped once per n_item_tick flush of THIS world; entries
     /// stamped with the current value carry tick-fresh pd/age/rate.
@@ -260,6 +250,7 @@ struct EntryState {
 impl ItemWorld {
     fn new() -> ItemWorld {
         ItemWorld {
+            walk_keys: vec![(0, 0); STORE_CAP],
             entries: (0..STORE_CAP).map(|_| ItemEntry::fresh()).collect(),
             flush_gen: 1,
             prep_gen: 0,
@@ -280,6 +271,7 @@ impl ItemWorld {
         if e.id != id {
             *e = ItemEntry::fresh();
             e.id = id;
+            self.walk_keys[slot] = (i32::try_from(id).unwrap_or(0).max(0), 0);
         }
         e
     }
@@ -2695,7 +2687,7 @@ unsafe fn n_item_tick_impl(
                                             | (atv[k * 3] as i64 & 0xFFFF_FFFF);
                                         entry.atf_anchor = (atv[k * 3 + 2] & 3) as u8;
                                         if !tail_none && (f & F_NATIVE) != 0 {
-                                            entry.qstamp = false;
+                                            world.walk_keys[(id as u64 & STORE_MASK) as usize].0 = i32::try_from(id).unwrap_or(0).max(0);
                                         }
                                     }
                                 }
@@ -3417,8 +3409,8 @@ unsafe fn n_prep_impl(
         if ovf != 0 {
             if let Some(items) = cst.items.as_mut() {
                 for world in items.worlds.iter_mut().flatten() {
-                    for entry in world.entries.iter_mut() {
-                        entry.qstamp = false;
+                    for key in &mut world.walk_keys {
+                        key.0 = key.0.abs();
                     }
                 }
             }
@@ -3446,15 +3438,14 @@ unsafe fn n_prep_impl(
                         continue;
                     }
                     let slot = (id as u64 & STORE_MASK) as usize;
-                    let ent = &mut iw.entries[slot];
-                    if ent.id != id {
+                    let key = &mut iw.walk_keys[slot];
+                    if key.0.abs() != id as i32 {
                         continue;
                     }
                     if kind == 0 {
-                        ent.qstamp = true;
-                        ent.qrev = quiet_rev as i64;
+                        *key = (-(id as i32), quiet_rev);
                     } else {
-                        ent.qstamp = false;
+                        key.0 = id as i32;
                         dirty[slot >> 6] |= 1u64 << (slot & 63);
                     }
                 }
@@ -3488,14 +3479,15 @@ unsafe fn n_prep_impl(
                 if dirty[slot >> 6] & (1u64 << (slot & 63)) != 0 {
                     return 0;
                 }
-                let ent = &iw.entries[slot];
-                if ent.id != id {
+                let (owner, rev) = iw.walk_keys[slot];
+                if owner.abs() != id as i32 {
                     return 0;
                 }
-                let verdict = if ent.qstamp && ent.qrev == cur_rev as i64 {
+                let verdict = if owner < 0 && rev == cur_rev {
                     3
-                } else if fast_fresh && ent.verdict_gen == iw.flush_gen {
-                    ent.verdict as i32
+                } else if fast_fresh {
+                    let ent = &iw.entries[slot];
+                    if ent.verdict_gen == iw.flush_gen { ent.verdict as i32 } else { 0 }
                 } else {
                     0
                 };
@@ -5363,6 +5355,22 @@ mod b22_tests {
                 assert_eq!(word & 3, if delta { 2 } else { 0 });
             }
         }
+    }
+
+    #[test]
+    fn walk_key_resets_on_id_reuse_without_aliasing_large_ids() {
+        let mut world = ItemWorld::new();
+        world.entry(17);
+        world.walk_keys[17] = (-17, i32::MIN);
+        world.entry(17);
+        assert_eq!(world.walk_keys[17], (-17, i32::MIN));
+        let next = 17 + STORE_CAP as i64;
+        world.entry(next);
+        assert_eq!(world.walk_keys[17], (next as i32, 0));
+        world.entry(17 + (1_i64 << 32));
+        assert_eq!(world.walk_keys[17], (0, 0));
+        world.entry(-17);
+        assert_eq!(world.walk_keys[STORE_CAP - 17], (0, 0));
     }
 
     #[test]
