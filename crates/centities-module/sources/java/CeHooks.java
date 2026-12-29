@@ -25357,6 +25357,7 @@ public final class CeHooks {
      *  calls; every write is per-slot/per-entity disjoint. An APPLY row
      *  carries the resolved te + chunk on the ring. */
     private static void rvWorkerLoop(int w) {
+        final TrackingView view = new TrackingView();
         while (!RV_SHUTDOWN) {
             java.util.concurrent.locks.LockSupport.park();
             if (RV_SHUTDOWN) return;
@@ -25405,6 +25406,7 @@ public final class CeHooks {
                 }
                 continue;
             }
+            view.reset();
             int[] sids = RV_SID[w];
             Object[] ens = CE_DRNPACK ? null : RV_EN[w];
             Object[] tes = CE_DRNPACK ? null : RV_TE[w];
@@ -25525,7 +25527,7 @@ public final class CeHooks {
                     // the same visit).
                     int rt = 0;
                     if (CE_TLANE && TC_ARM) {
-                        rt = tcWorkerRoute(w, i, ent, te, chunk);
+                        rt = tcWorkerRoute(w, i, ent, te, chunk, view);
                     }
                     if (CE_DRNPACK) {
                         xo[3 * i] = te;
@@ -29469,6 +29471,9 @@ public final class CeHooks {
                     .unreflect(mUp);
             TC_MH_RP = MethodHandles.privateLookupIn(te, MethodHandles.lookup())
                     .unreflect(mRp);
+            TC_RANGE = MethodHandles.privateLookupIn(te, MethodHandles.lookup())
+                    .unreflect(te.getDeclaredMethod("getEffectiveRange"))
+                    .asType(java.lang.invoke.MethodType.methodType(int.class, Object.class));
             TC_ARM = true;
         } catch (Throwable tcH) {
             TC_HFAIL = true;
@@ -29537,6 +29542,49 @@ public final class CeHooks {
         }
     }
 
+    private static java.lang.invoke.MethodHandle TC_RANGE;
+
+    // The tick thread cannot change the viewer list or send chunks while
+    // it waits for this worker pass. Never reuse results across passes.
+    private static final class TrackingView {
+        private final long[] keys = new long[1024];
+        private final int[] stamps = new int[1024];
+        private int epoch;
+        private Object viewer, map;
+        private int distance;
+
+        void reset() {
+            viewer = map = null;
+        }
+
+        int distance(net.minecraft.server.level.ServerPlayer player, Object cm) {
+            if (viewer != player || map != cm) {
+                int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
+                        .getSendViewDistance(player);
+                if ((epoch += 2) == 0) {
+                    java.util.Arrays.fill(stamps, 0);
+                    epoch = 2;
+                }
+                viewer = player;
+                map = cm;
+                distance = vd;
+            }
+            return distance;
+        }
+
+        boolean tracked(net.minecraft.server.level.ChunkMap cm,
+                net.minecraft.server.level.ServerPlayer player, int x, int z) {
+            long key = ((long) x << 32) | (z & 0xffff_ffffL);
+            int i = (x + 31 * z) & (keys.length - 1);
+            int stamp = stamps[i];
+            if ((stamp & ~1) == epoch && keys[i] == key) return (stamp & 1) != 0;
+            boolean sent = cm.isChunkTracked(player, x, z);
+            keys[i] = key;
+            stamps[i] = epoch | (sent ? 1 : 0);
+            return sent;
+        }
+    }
+
     /** b108/b109: the worker's commit-route transcription (burst 1, per
      *  APPLY row). Returns 0 (the tick thread does nothing), 2 (sendChanges
      *  + the L70 recapture), 3 (the b109 verdict lanes: the packed
@@ -29545,7 +29593,7 @@ public final class CeHooks {
      *  honest conservative for every uncertain shape). The licensed
      *  te-disjoint stamp writes ride routes 0/2/3. */
     private static int tcWorkerRoute(int w, int i, Entity ent, Object te,
-            Object chunk) {
+            Object chunk, TrackingView view) {
         try {
             if (!TC_ARM || O_TE_LCU <= 0 || O_TE_LTC <= 0
                     || O_TE_SEEN <= 0 || O_CONN_PLAYER < 0 || U == null
@@ -29600,9 +29648,13 @@ public final class CeHooks {
             final boolean tryOk = TC_TRY_OK && TC_TRY_CM == cmObj;
             int packed = 0;
             boolean anyReal = false, anyUncertain = false;
-            if (pn > 15) {
+            if (pn > 13) {
                 anyUncertain = true;
             } else if (pn > 0) {
+                // Two bits per viewer, with the player count at bit 26.
+                // Leave passenger traversal to the server thread.
+                if (!tryOk || !ent.getPassengers().isEmpty()) return 1;
+                int effective = (int) TC_RANGE.invokeExact(te);
                 Object[] praw = players.getRawDataUnchecked();
                 for (int k = 0; k < pn; k++) {
                     Object p = praw[k];
@@ -29612,27 +29664,14 @@ public final class CeHooks {
                     }
                     net.minecraft.server.level.ServerPlayer sp =
                             (net.minecraft.server.level.ServerPlayer) p;
-                    Object pp = U.getObject(p, O_ENT_POS);
-                    Object pe = U.getObject(ent, O_ENT_POS);
-                    if (pp == null || pe == null) {
-                        anyUncertain = true; break;
-                    }
-                    double px = U.getDouble(pp, O_V3_X);
-                    double pz = U.getDouble(pp, O_V3_Z);
-                    double ex = U.getDouble(pe, O_V3_X);
-                    double ez = U.getDouble(pe, O_V3_Z);
-                    double dx = px - ex, dz = pz - ez;
+                    double dx = sp.getX() - ent.getX();
+                    double dz = sp.getZ() - ent.getZ();
                     double d2 = dx * dx + dz * dz;
-                    // the vanilla range math (bc 13-96): the javap pins
-                    // ChunkMap.getPlayerViewDistance == PlatformHooks
-                    // .getSendViewDistance verbatim (bc 0-9), so the b78
-                    // algebra IS the vanilla range gate.
-                    int vd = ca.spottedleaf.moonrise.common.PlatformHooks.get()
-                            .getSendViewDistance(sp);
+                    int vd = view.distance(sp, cmObj);
                     if (vd < 0 || vd > 32768) {
                         anyUncertain = true; break;
                     }
-                    double bound = (double) vd * 16.0;
+                    double bound = Math.min(effective, vd * 16);
                     boolean in = d2 <= bound * bound;
                     if (in && tryOk && TC_TRY_ENABLED) {
                         // the Y gate (bc 98-196): y = trackingRangeY.get(
@@ -29642,9 +29681,7 @@ public final class CeHooks {
                                     TC_TRY_OBJ, ent, Integer.valueOf(-1));
                             double y = (double) yi;
                             if (y != -1.0) {
-                                double py = U.getDouble(p, O_V3_Y);
-                                double ey = U.getDouble(ent, O_V3_Y);
-                                double dy = py - ey;
+                                double dy = sp.getY() - ent.getY();
                                 if (dy * dy > y * y) in = false;
                             }
                         } catch (Throwable tg) {
@@ -29655,8 +29692,8 @@ public final class CeHooks {
                         // isChunkTracked (bc 196-248, PUBLIC — the direct
                         // call; chunkPosition allocates exactly as vanilla).
                         net.minecraft.world.level.ChunkPos cp = ent.chunkPosition();
-                        in = ((net.minecraft.server.level.ChunkMap) cmObj)
-                                .isChunkTracked(sp, cp.x(), cp.z());
+                        in = view.tracked((net.minecraft.server.level.ChunkMap) cmObj,
+                                sp, cp.x(), cp.z());
                     }
                     if (in && !sp.getBukkitEntity().canSee(ent.getBukkitEntity())) {
                         in = false; // bc 250-273 (the woven csmirror — a read)
@@ -29668,12 +29705,15 @@ public final class CeHooks {
                     // garbage -> every in-bound verdict came out ADD -> the
                     // phase-B re-ran updatePlayer per row = the probe work
                     // DOUBLED, tsk vanilla 10.99M -> 17.82M, +35 ms paired).
+                    if (!in && seenEmpty) continue;
                     Object conn = U.getObject(p, O_SP_CONN);
-                    boolean cont = conn != null && sset.contains(conn);
+                    boolean cont = !seenEmpty && conn != null && sset.contains(conn);
                     int v;
                     if (in && !cont) v = TC_V_ADD;
                     else if (in && cont) v = TC_V_KEEP;
-                    else if (!in && cont) v = TC_V_REMOVE;
+                    // A removal changes the send gate. Recompute it after
+                    // the real player update, before any packet work.
+                    else if (!in && cont) return 1;
                     else v = TC_V_NOTHING; // the b78 no-op shape
                     if (v == TC_V_ADD) anyReal = true;
                     packed |= v << (k * 2);
@@ -29707,14 +29747,14 @@ public final class CeHooks {
             // The common case has already recorded this chunk and epoch.
             if (oldLcu != update) U.putLong(te, O_TE_LCU, update);
             if (oldLtc != chunk) U.putObject(te, O_TE_LTC, chunk);
-            boolean et = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
-                    .moonrise$getChunkStatus()
-                    .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
-            boolean sendGate = (!seenEmpty || et);
-            packed |= pn << 26;
-            if (sendGate) packed |= (1 << 30);
-            TC_PVER[w][i] = packed;
+            boolean sendGate = !seenEmpty ||
+                    ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity) ent)
+                            .moonrise$getChunkStatus()
+                            .isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING);
             if (anyReal) {
+                packed |= pn << 26;
+                if (sendGate) packed |= (1 << 30);
+                TC_PVER[w][i] = packed;
                 if (CE_TRC && (i & 15) == 0) TRC_ACC[w * 16 + 4]++;
                 return 3;
             }
