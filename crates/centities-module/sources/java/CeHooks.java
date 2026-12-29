@@ -24885,6 +24885,9 @@ public final class CeHooks {
     private static Object[][] RV_CH;        // per worker: the chunk (APPLY rows)
     private static byte[][] RV_VER;         // per worker: 0=SKIP 1=APPLY 2=RETRY
     private static int[] RV_CNT;            // per worker: the current pass count
+    // Separate frequently written counters so workers do not invalidate
+    // each other's cache lines on every row (16 longs = 128 bytes).
+    private static final int COUNTER_STRIDE = 16;
     private static long[] RV_FUSE_L;        // per worker: ttlFuse accumulator
     private static long[] RV_EXIT_L;        // per worker: ttlExit accumulator
     private static long[] RV_FILL_L;        // per worker: ttlFill accumulator
@@ -25011,9 +25014,9 @@ public final class CeHooks {
             Object[][] chs = new Object[n][];
             byte[][] vers = new byte[n][];
             int[] cnts = new int[n];
-            long[] fus = new long[n];
-            long[] exs = new long[n];
-            long[] fis = new long[n];
+            long[] fus = new long[n * COUNTER_STRIDE];
+            long[] exs = new long[n * COUNTER_STRIDE];
+            long[] fis = new long[n * COUNTER_STRIDE];
             long[][] wfa = new long[n][];
             long[][] rga = CE_REGION ? new long[n][] : null;
             if (rga != null) {
@@ -25098,23 +25101,23 @@ public final class CeHooks {
                 SL_HAS = new byte[n][];
                 SL_OP = new int[n][];
                 SL_PK = new Object[n][];
-                SL_TR_L = new long[n];
-                SL_BAIL_L = new long[n];
+                SL_TR_L = new long[n * COUNTER_STRIDE];
+                SL_BAIL_L = new long[n * COUNTER_STRIDE];
                 // b135: the cadence accumulators (the lanes' cohort — the
                 // off shape never allocates, the AMASK lazy-alloc lesson).
-                CAD_RUN_L = new long[n];
-                CAD_MOVE_L = new long[n];
-                CAD_SYNC_L = new long[n];
-                CAD_EXIT_L = new long[n];
-                CAD_NSY_L = new long[n];
-                CAD_INT_L = new long[n];
-                CAD_DTY_L = new long[n];
-                CAD_NSYMOVE_L = new long[n];
-                CAD_NSYSTUCK_L = new long[n];
-                CAD_Z_L = new long[n];
-                CAD_S_L = new long[n];
-                CAD_UT_L = new long[n];
-                CAD_MVE_L = new long[n];
+                CAD_RUN_L = new long[n * COUNTER_STRIDE];
+                CAD_MOVE_L = new long[n * COUNTER_STRIDE];
+                CAD_SYNC_L = new long[n * COUNTER_STRIDE];
+                CAD_EXIT_L = new long[n * COUNTER_STRIDE];
+                CAD_NSY_L = new long[n * COUNTER_STRIDE];
+                CAD_INT_L = new long[n * COUNTER_STRIDE];
+                CAD_DTY_L = new long[n * COUNTER_STRIDE];
+                CAD_NSYMOVE_L = new long[n * COUNTER_STRIDE];
+                CAD_NSYSTUCK_L = new long[n * COUNTER_STRIDE];
+                CAD_Z_L = new long[n * COUNTER_STRIDE];
+                CAD_S_L = new long[n * COUNTER_STRIDE];
+                CAD_UT_L = new long[n * COUNTER_STRIDE];
+                CAD_MVE_L = new long[n * COUNTER_STRIDE];
                 // b137: the CADK per-worker hists (the transcriber's
                 // cohort — the off shape never allocates)
                 CADK_DECL_L = new long[n];
@@ -25140,7 +25143,8 @@ public final class CeHooks {
      *  verdict work moves to the drain; the walk's serial residue for
      *  the row is ZERO (the bitmap arms already ran inline). */
     private static void rvEnq(int sid, Entity ent) {
-        int w = rvEnqCount % RV_N;
+        int w = (RV_N & (RV_N - 1)) == 0
+                ? rvEnqCount & (RV_N - 1) : rvEnqCount % RV_N;
         int i = RV_CNT[w];
         int capNow = CE_DRNPACK ? RVX_FLAGS[w].length : RV_SID[w].length;
         if (i + 1 > capNow) {
@@ -25279,7 +25283,7 @@ public final class CeHooks {
                     // the cached path (the exact arm; ttlFuse rides the
                     // per-worker accumulator — the walk's 21512 bump).
                     if (ttlCachedPath(ent, sid, RV_TM)) {
-                        RV_FUSE_L[w]++;
+                        RV_FUSE_L[w * COUNTER_STRIDE]++;
                         continue; // SKIP
                     }
                     // the B25 te hoist + the hop (21525-21539 verbatim).
@@ -25302,7 +25306,7 @@ public final class CeHooks {
                     if (te == null) continue;     // vanilla bc 46-51 — SKIP
                     // the fast exit (21543 verbatim).
                     if (trackerFastExit(ent, te, sid)) {
-                        RV_EXIT_L[w]++;
+                        RV_EXIT_L[w * COUNTER_STRIDE]++;
                         continue; // SKIP
                     }
                     // the chunk read (21547 verbatim).
@@ -25310,7 +25314,7 @@ public final class CeHooks {
                             .moonrise$getChunkData().nearbyPlayers;
                     // the fast path (21549 verbatim).
                     if (ttlFastPath(ent, te, chunk, sid, w)) {
-                        RV_FUSE_L[w]++;
+                        RV_FUSE_L[w * COUNTER_STRIDE]++;
                         // the warm skip or the fill (21564-21646 verbatim).
                         Object[] rff0 = TT_REF;
                         long[] flf0 = TT_FLAT;
@@ -25363,7 +25367,7 @@ public final class CeHooks {
                                         | (sitSize0 != 0 ? TT_SITLIVE : 0L)
                                         | (ubs ? TT_UBS : 0);
                             }
-                            RV_FILL_L[w]++;
+                            RV_FILL_L[w * COUNTER_STRIDE]++;
                         } catch (Throwable fillFail) {
                             TT_REF[sid * 5] = null;
                         }
@@ -27946,7 +27950,7 @@ public final class CeHooks {
             // the resolve is PURE (a cache read + an offset hop) — the
             // honest bail: the drain rides the exact vanilla call.
             SL_HAS[w][i] = 0;
-            SL_BAIL_L[w]++;
+            SL_BAIL_L[w * COUNTER_STRIDE]++;
             return;
         }
         slTranscribeSe(w, i, ent,
@@ -27982,7 +27986,7 @@ public final class CeHooks {
         int tc;
         try {
             if (ent.moonrise$isHardColliding()) {
-                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                SL_HAS[w][i] = 0; SL_BAIL_L[w * COUNTER_STRIDE]++;
                 return; // bc 0-16: teleportDelay=9999 — vanilla exact
             }
             if (ent instanceof net.minecraft.server.level.ServerPlayer
@@ -27990,11 +27994,11 @@ public final class CeHooks {
                     || ent instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart
                     || ent instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow
                     || ent instanceof net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile) {
-                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                SL_HAS[w][i] = 0; SL_BAIL_L[w * COUNTER_STRIDE]++;
                 return; // the event/map/minecart/arrow/bundle cohorts — vanilla exact
             }
             if (ent.isPassenger()) {
-                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                SL_HAS[w][i] = 0; SL_BAIL_L[w * COUNTER_STRIDE]++;
                 return; // bc 430-515: the riding branch — vanilla exact
             }
             // ===== the reads (all pure, the vanilla order) =====
@@ -28016,14 +28020,14 @@ public final class CeHooks {
                 // the vanilla body NPEs at the isDirty gate (bc 364-367) —
                 // the honest bounce routes the identical crash through the
                 // vanilla call
-                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                SL_HAS[w][i] = 0; SL_BAIL_L[w * COUNTER_STRIDE]++;
                 return;
             }
             isDirty = U.getBoolean(ed, O_SED_ISDIRTY);
             Object intervalObj = U.getObject(se, O_SE_INTERVAL);
             if (!(intervalObj
                     instanceof net.minecraft.world.entity.UpdateInterval)) {
-                SL_HAS[w][i] = 0; SL_BAIL_L[w]++;
+                SL_HAS[w][i] = 0; SL_BAIL_L[w * COUNTER_STRIDE]++;
                 return; // the vanilla body would NPE identically — honest bounce
             }
             ui = (net.minecraft.world.entity.UpdateInterval) intervalObj;
@@ -28040,7 +28044,7 @@ public final class CeHooks {
         } catch (Throwable tpure) {
             // the pure window: NOTHING mutated yet — the honest bounce
             SL_HAS[w][i] = 0;
-            SL_BAIL_L[w]++;
+            SL_BAIL_L[w * COUNTER_STRIDE]++;
             return;
         }
         if (exitShape) {
@@ -28050,8 +28054,8 @@ public final class CeHooks {
             U.putInt(se, O_SE_TICKCOUNT, tc + 1);     // bc 1086-1093
             SL_HAS[w][i] = 1;                          // the consumed-empty row
             SL_OP[w][i] = 0;
-            SL_TR_L[w]++;
-            if (CAD_EXIT_L != null) CAD_EXIT_L[w]++;   // b135: the silent tick
+            SL_TR_L[w * COUNTER_STRIDE]++;
+            if (CAD_EXIT_L != null) CAD_EXIT_L[w * COUNTER_STRIDE]++;   // b135: the silent tick
             if (CE_TRC && (i & 15) == 0) TRS_ACC[w * 2]++;
             return;
         }
@@ -28108,11 +28112,11 @@ public final class CeHooks {
             if (forceResync) {
                 // frs: the rare force cohort — no dedicated counter
             } else if (needsSync) {
-                CAD_NSY_L[w]++;
+                CAD_NSY_L[w * COUNTER_STRIDE]++;
             } else if (ui.test(tcGate)) {
-                CAD_INT_L[w]++;
+                CAD_INT_L[w * COUNTER_STRIDE]++;
             } else {
-                CAD_DTY_L[w]++;
+                CAD_DTY_L[w * COUNTER_STRIDE]++;
             }
         }
         // b136: the NORUN marker — the phase-2 row whose move gate declined
@@ -28148,11 +28152,11 @@ public final class CeHooks {
             if (!moved && CAD_Z_L != null) {
                 double d2z = dx * dx + dy * dy + dz * dz;
                 if (d2z < 1.0E-12) {
-                    CAD_Z_L[w]++; // base == pos EXACTLY
+                    CAD_Z_L[w * COUNTER_STRIDE]++; // base == pos EXACTLY
                 } else {
-                    CAD_S_L[w]++; // the sub-threshold mover
+                    CAD_S_L[w * COUNTER_STRIDE]++; // the sub-threshold mover
                 }
-                if (!trackedNonEmpty) CAD_UT_L[w]++;
+                if (!trackedNonEmpty) CAD_UT_L[w * COUNTER_STRIDE]++;
             }
             boolean resync60 = moved || (tcGate % 60 == 0);
             // createMovePacket(path, rotY, rotX, resync60, rotChanged) —
@@ -28380,17 +28384,17 @@ public final class CeHooks {
         // = the sub-threshold cohort — the client sees the next update
         // only at the resync60 boundary)
         if (runMove && CAD_RUN_L != null) {
-            CAD_RUN_L[w]++;
+            CAD_RUN_L[w * COUNTER_STRIDE]++;
             if ((op & SL_P_MOVE) != 0) {
-                CAD_MOVE_L[w]++;
-                if (needsSync && CAD_NSYMOVE_L != null) CAD_NSYMOVE_L[w]++;
-                if (!trackedNonEmpty && CAD_MVE_L != null) CAD_MVE_L[w]++;
+                CAD_MOVE_L[w * COUNTER_STRIDE]++;
+                if (needsSync && CAD_NSYMOVE_L != null) CAD_NSYMOVE_L[w * COUNTER_STRIDE]++;
+                if (!trackedNonEmpty && CAD_MVE_L != null) CAD_MVE_L[w * COUNTER_STRIDE]++;
                 if (pktMove instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket) {
-                    CAD_SYNC_L[w]++;
+                    CAD_SYNC_L[w * COUNTER_STRIDE]++;
                 }
             } else {
                 if (needsSync && CAD_NSYSTUCK_L != null) {
-                    CAD_NSYSTUCK_L[w]++; // the flag-without-motion class
+                    CAD_NSYSTUCK_L[w * COUNTER_STRIDE]++; // the flag-without-motion class
                 }
                 op |= SL_P_DECLINED; // b136: the SVRFY re-decision marker
             }
@@ -28409,7 +28413,7 @@ public final class CeHooks {
         }
         SL_OP[w][i] = op;
         SL_HAS[w][i] = 1;
-        SL_TR_L[w]++;
+        SL_TR_L[w * COUNTER_STRIDE]++;
     }
 
     /** b123: the sendDirtyEntityData transcription (javap 26.3 bc 0-152):
@@ -28592,10 +28596,6 @@ public final class CeHooks {
                     // runs ONLY sendChanges + the L70 recapture, route 1 =
                     // the exact pre-b108 woven pair. The consume order =
                     // the ring order (unchanged).
-                    int sid = sids[i];
-                    Object te = CE_DRNPACK ? xo[3 * i] : tes[i];
-                    Object ent = CE_DRNPACK ? xo[3 * i + 2] : ens[i];
-                    Object chunk = CE_DRNPACK ? xo[3 * i + 1] : chs[i];
                     final int route = (CE_TLANE && TC_ARM)
                             ? (CE_DRNPACK ? (fv >>> 2) & 3 : TC_ROUTE[w][i])
                             : 1;
@@ -28603,8 +28603,17 @@ public final class CeHooks {
                         tcFast++;
                         continue;
                     }
-                    SM_CUR_SID = sid;
-                    SM_CUR_ENT = ent;
+                    int sid = sids[i];
+                    Object te = CE_DRNPACK ? xo[3 * i] : tes[i];
+                    Object ent = CE_DRNPACK ? xo[3 * i + 2] : ens[i];
+                    // Only player updates consult the volatile identity pins.
+                    // Send-only rows never dispatch moonrise$tick.
+                    Object chunk = null;
+                    if (route != 2) {
+                        chunk = CE_DRNPACK ? xo[3 * i + 1] : chs[i];
+                        SM_CUR_SID = sid;
+                        SM_CUR_ENT = ent;
+                    }
                     if (route == 2) {
                         tcSend++;
                     } else if (route == 3) {
@@ -28669,6 +28678,7 @@ public final class CeHooks {
                     // fork-off shape ride the exact inline serial send.
                     boolean sendNow = false;
                     boolean forked = false;
+                    Object sentSe = null;
                     if (route == 2 || route == 3) {
                         sendNow = !(route == 3
                                 && (TC_PVER[w][i] & (1 << 30)) == 0);
@@ -28692,6 +28702,7 @@ public final class CeHooks {
                         Object seSend = (seSrv != null
                                 ? seSrv : tsCapture(te,
                                         VH_TE_SERVERENT.getObj(te), sid));
+                        sentSe = seSend;
                         // b123: THE SEND LANE CONSUME — the transcribed rows
                         // send their pre-built packets through the se's OWN
                         // synchronizer (the exact vanilla send surface — the
@@ -28781,8 +28792,9 @@ public final class CeHooks {
                             // the send site above — free).
                             Object se2 = CE_TTSERVE
                                     ? rfc[sid * 5 + 1]
-                                    : (CE_TESEC ? tsServeSe(te, sid)
-                                                : U.getObject(te, O_TE_SE));
+                                    : (CE_TESEC && sentSe != null ? sentSe
+                                        : (CE_TESEC ? tsServeSe(te, sid)
+                                                    : U.getObject(te, O_TE_SE)));
                             if (se2 instanceof net.minecraft.server.level.ServerEntity) {
                                 flc[sid * 2 + 1] = U.getInt(se2, O_SE_TICKCOUNT);
                             }
@@ -28795,9 +28807,9 @@ public final class CeHooks {
                 }
             }
             // the per-worker accumulators merge + reset
-            ttlFuse += RV_FUSE_L[w]; RV_FUSE_L[w] = 0;
-            ttlExit += RV_EXIT_L[w]; RV_EXIT_L[w] = 0;
-            ttlFill += RV_FILL_L[w]; RV_FILL_L[w] = 0;
+            ttlFuse += RV_FUSE_L[w * COUNTER_STRIDE]; RV_FUSE_L[w * COUNTER_STRIDE] = 0;
+            ttlExit += RV_EXIT_L[w * COUNTER_STRIDE]; RV_EXIT_L[w * COUNTER_STRIDE] = 0;
+            ttlFill += RV_FILL_L[w * COUNTER_STRIDE]; RV_FILL_L[w * COUNTER_STRIDE] = 0;
             // b133: the census accumulators merge + reset (the sampled
             // cohorts, the exact proportions; the b92 shim discipline —
             // the workers never touch the shared totals)
@@ -28842,25 +28854,25 @@ public final class CeHooks {
             // b123: the lane accumulators merge (the b92 shim discipline —
             // the workers never touch the shared totals).
             if (SL_TR_L != null) {
-                slTrans += SL_TR_L[w]; SL_TR_L[w] = 0;
-                slBail += SL_BAIL_L[w]; SL_BAIL_L[w] = 0;
+                slTrans += SL_TR_L[w * COUNTER_STRIDE]; SL_TR_L[w * COUNTER_STRIDE] = 0;
+                slBail += SL_BAIL_L[w * COUNTER_STRIDE]; SL_BAIL_L[w * COUNTER_STRIDE] = 0;
             }
             // b135: the cadence accumulators merge + reset (the b92 shim
             // discipline — the workers never touch the shared totals)
             if (CAD_RUN_L != null) {
-                cadRun += CAD_RUN_L[w]; CAD_RUN_L[w] = 0;
-                cadMove += CAD_MOVE_L[w]; CAD_MOVE_L[w] = 0;
-                cadSync += CAD_SYNC_L[w]; CAD_SYNC_L[w] = 0;
-                cadExit += CAD_EXIT_L[w]; CAD_EXIT_L[w] = 0;
-                cadNsy += CAD_NSY_L[w]; CAD_NSY_L[w] = 0;
-                cadInt += CAD_INT_L[w]; CAD_INT_L[w] = 0;
-                cadDty += CAD_DTY_L[w]; CAD_DTY_L[w] = 0;
-                cadNsyMove += CAD_NSYMOVE_L[w]; CAD_NSYMOVE_L[w] = 0;
-                cadNsyStuck += CAD_NSYSTUCK_L[w]; CAD_NSYSTUCK_L[w] = 0;
-                cadZ += CAD_Z_L[w]; CAD_Z_L[w] = 0;
-                cadS += CAD_S_L[w]; CAD_S_L[w] = 0;
-                cadUt += CAD_UT_L[w]; CAD_UT_L[w] = 0;
-                cadMvE += CAD_MVE_L[w]; CAD_MVE_L[w] = 0;
+                cadRun += CAD_RUN_L[w * COUNTER_STRIDE]; CAD_RUN_L[w * COUNTER_STRIDE] = 0;
+                cadMove += CAD_MOVE_L[w * COUNTER_STRIDE]; CAD_MOVE_L[w * COUNTER_STRIDE] = 0;
+                cadSync += CAD_SYNC_L[w * COUNTER_STRIDE]; CAD_SYNC_L[w * COUNTER_STRIDE] = 0;
+                cadExit += CAD_EXIT_L[w * COUNTER_STRIDE]; CAD_EXIT_L[w * COUNTER_STRIDE] = 0;
+                cadNsy += CAD_NSY_L[w * COUNTER_STRIDE]; CAD_NSY_L[w * COUNTER_STRIDE] = 0;
+                cadInt += CAD_INT_L[w * COUNTER_STRIDE]; CAD_INT_L[w * COUNTER_STRIDE] = 0;
+                cadDty += CAD_DTY_L[w * COUNTER_STRIDE]; CAD_DTY_L[w * COUNTER_STRIDE] = 0;
+                cadNsyMove += CAD_NSYMOVE_L[w * COUNTER_STRIDE]; CAD_NSYMOVE_L[w * COUNTER_STRIDE] = 0;
+                cadNsyStuck += CAD_NSYSTUCK_L[w * COUNTER_STRIDE]; CAD_NSYSTUCK_L[w * COUNTER_STRIDE] = 0;
+                cadZ += CAD_Z_L[w * COUNTER_STRIDE]; CAD_Z_L[w * COUNTER_STRIDE] = 0;
+                cadS += CAD_S_L[w * COUNTER_STRIDE]; CAD_S_L[w * COUNTER_STRIDE] = 0;
+                cadUt += CAD_UT_L[w * COUNTER_STRIDE]; CAD_UT_L[w * COUNTER_STRIDE] = 0;
+                cadMvE += CAD_MVE_L[w * COUNTER_STRIDE]; CAD_MVE_L[w * COUNTER_STRIDE] = 0;
             }
             // b137: the CADK hists merge (the b92 shim discipline)
             if (CADK_SLAG_L != null) {
