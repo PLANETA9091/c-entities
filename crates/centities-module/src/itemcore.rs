@@ -359,7 +359,7 @@ unsafe fn item_section_upcall(
     load: bool,
 ) -> Result<SectionData, ()> {
     let cls = hooks_cls as jni::jclass;
-    let Some(mid) = env.get_static_method_id(cls, "itemSectionData", "(IIIIZ[D[I)Z") else {
+    let Some(mid) = env.get_static_method_id(cls, "itemSectionData", "(IIIIZ[D[I)I") else {
         return Err(());
     };
     let raw = env.raw();
@@ -386,17 +386,17 @@ unsafe fn item_section_upcall(
                 jni::jvalue { l: arr_d },
                 jni::jvalue { l: arr_b },
             ];
-            let ok = ((*vt).CallStaticBooleanMethodA)(raw, cls, mid, args.as_ptr());
+            let section_kind = ((*vt).CallStaticIntMethodA)(raw, cls, mid, args.as_ptr());
             if env.exception_check() {
                 env.exception_clear();
                 ((*vt).DeleteLocalRef)(raw, arr_d);
                 ((*vt).DeleteLocalRef)(raw, arr_b);
                 return Err(());
             }
-            if ok == 0 {
+            if section_kind != 1 {
                 ((*vt).DeleteLocalRef)(raw, arr_d);
                 ((*vt).DeleteLocalRef)(raw, arr_b);
-                return Err(());
+                return if section_kind == 2 { Ok(SectionData::all_air()) } else { Err(()) };
             }
             ((*vt).GetDoubleArrayRegion)(raw, arr_d, 0, (24 * 256) as i32, d.as_mut_ptr());
             ((*vt).GetIntArrayRegion)(raw, arr_b, 0, 4096, b.as_mut_ptr());

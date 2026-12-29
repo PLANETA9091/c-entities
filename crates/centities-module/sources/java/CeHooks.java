@@ -13827,30 +13827,30 @@ public final class CeHooks {
      * palette-driven section data. outD: 8 doubles per palette entry
      * [flag, x0,y0,z0,x1,y1,z1, friction] + [speed, water, fluid, cobweb,
      * insideSpecial, stepSpecial, fallSpecial, complex] packed as doubles;
-     * outBlocks: 4096 palette indices (0xFFFF = air slot 0). Returns false
-     * when the chunk is absent (load=false semantics: gather treats absent
-     * as empty, exactly like vanilla).
+     * outBlocks: 4096 palette indices (0xFFFF = air slot 0). Returns 0 when unavailable,
+     * 1 for a populated palette, or 2 for an all-air section.
      */
-    public static boolean itemSectionData(
+    public static int itemSectionData(
             int wid, int cx, int cy, int cz, boolean load,
             double[] outD, int[] outBlocks) {
-        Level level = wid < WID_SLOTS.length ? WID_SLOTS[wid] : null;
-        if (!(level instanceof ServerLevel sl)) return false;
+        Level level = wid >= 0 && wid < WID_SLOTS.length ? WID_SLOTS[wid] : null;
+        if (!(level instanceof ServerLevel sl)) return 0;
         net.minecraft.world.level.chunk.LevelChunk chunk;
         try {
             if (load) {
                 chunk = sl.getChunk(cx, cz);
             } else {
                 chunk = sl.getChunkSource().getChunkNow(cx, cz);
-                if (chunk == null) return false;
+                if (chunk == null) return 0;
             }
         } catch (Throwable unavailable) {
-            return false;
+            return 0;
         }
         int secIdx = cy - ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection(sl);
         net.minecraft.world.level.chunk.LevelChunkSection[] sections = chunk.getSections();
-        if (secIdx < 0 || secIdx >= sections.length) return false;
+        if (secIdx < 0 || secIdx >= sections.length) return 0;
         net.minecraft.world.level.chunk.LevelChunkSection section = sections[secIdx];
+        if (section.hasOnlyAir()) return 2;
         java.util.HashMap<BlockState, Integer> paletteIdx = new java.util.HashMap<>(32);
         int entryN = 0; // slot 0 = air
         // AIR entry — the offsets MUST match writeEntry/Rust parse_section
@@ -13868,15 +13868,11 @@ public final class CeHooks {
         outD[23] = 0.0; // flags: none
         entryN = 1;
         try {
-            net.minecraft.world.level.block.state.BlockState[] states =
-                    new net.minecraft.world.level.block.state.BlockState[4096];
-            int nn = 0;
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         int local = x | (z << 4) | (y << 8);
                         BlockState st = section.getStates().get(x, y, z);
-                        states[nn++] = st;
                         Integer pi = paletteIdx.get(st);
                         if (pi == null) {
                             pi = entryN;
@@ -13908,9 +13904,9 @@ public final class CeHooks {
                 }
             }
         } catch (Throwable t) {
-            return false;
+            return 0;
         }
-        return true;
+        return 1;
     }
 
     private static final java.util.concurrent.Semaphore COMPLEX_DIAG =
