@@ -8,6 +8,7 @@ src = (root / "crates/centities-module/sources/java/CeHooks.java").read_text()
 loops = src[src.index("    private static int trackerBatch("):
             src.index("    private static native int nativeTrackerBatch(")]
 loops = loops.replace("net.minecraft.server.level.ServerPlayer", "ServerPlayer")
+loops = loops.replace("net.minecraft.world.phys.Vec3", "Vec3")
 
 fixture = """
 import java.util.*;
@@ -19,11 +20,20 @@ class BatchCheck {
     static final long O_ENT_SYNC_VEL=1, O_DESPAWN_RATE=2, O_ENT_DELTA=3;
     static class Entity { boolean velocity; }
     static class ServerPlayer extends Entity {}
-    static class ItemEntity extends Entity { int tickCount, age, totalEntityAge, rate; }
+    record Vec3(double x, double y, double z) {}
+    static class ItemEntity extends Entity {
+        int tickCount, age, totalEntityAge, rate;
+        Vec3 velocityVec = new Vec3(1, 0, 1);
+    }
+    static Vec3 vec3Cached(ItemEntity e, int slot, double x, double y, double z) {
+        return new Vec3(x, y, z);
+    }
     static class Fields {
         boolean getBoolean(Entity e,long o) {return e.velocity;}
         void putBoolean(Entity e,long o,boolean b) {e.velocity=b;}
         int getInt(ItemEntity e,long o) {return e.rate;}
+        Object getObject(ItemEntity e,long o) {return e.velocityVec;}
+        void putObject(ItemEntity e,long o,Object v) {e.velocityVec=(Vec3)v;}
     }
     static final Fields U=new Fields();
     static final Entity[] ARENA=new Entity[N];
@@ -86,6 +96,8 @@ checks = """
             WV_ON=(pass&1)!=0;
             int[] reports=new int[N], expected=new int[N];
             int count=0;
+            boolean deferFriction=false;
+            boolean[] inline = new boolean[N];
             long[] live=q.clone();
             for (int i=0;i<N;i++) {
                 ItemEntity e=new ItemEntity();
@@ -100,7 +112,8 @@ checks = """
                 if (ARENA[i]==null || RM_BIT[i]==1) { live[i/64]&=~(1L<<i); continue; }
                 int tc=e.tickCount+1;
                 int bits=(QUIET_FR[i]!=1f && ((tc+ARENA_ID[i])&3)==0)?2:0;
-                if (e.age+1>=e.rate) bits|=1;
+                if (!deferFriction && bits==2) { inline[i]=true; bits=0; }
+                if (e.age+1>=e.rate) { bits|=1; deferFriction=true; }
                 else if (tc%256==0) {
                     live[i/64]&=~(1L<<i);
                     if (WV_ON) bits|=Integer.MIN_VALUE;
@@ -113,6 +126,7 @@ checks = """
             check(Arrays.equals(live,q) && count==reported && Arrays.equals(expected,reports));
             for (int i=0;i<N;i++) if (ARENA[i] instanceof ItemEntity e) {
                 int bump=(before[i/64]&(1L<<i))!=0 && RM_BIT[i]!=1?1:0;
+                check(e.velocityVec.x()==(inline[i]?(double)QUIET_FR[i]:1.0));
                 check(e.totalEntityAge==bump && e.age==(i%7==0?Integer.MAX_VALUE:i)+bump);
             }
         }

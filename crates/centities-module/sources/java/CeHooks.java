@@ -12062,38 +12062,56 @@ public final class CeHooks {
         return 0;
     }
 
-    // Same two phases as qs_item + quietTailApply. Finish all counter writes
-    // before any despawn callback can mutate the arena or the quiet bitmap.
+    private static void applyQuietFriction(ItemEntity e, int slot, float multiplier) {
+        Object dv = U.getObject(e, O_ENT_DELTA);
+        if (dv instanceof net.minecraft.world.phys.Vec3 v3) {
+            double ndx = v3.x * multiplier;
+            double ndz = v3.z * multiplier;
+            if (ndx != v3.x || ndz != v3.z) {
+                U.putObject(e, O_ENT_DELTA,
+                        vec3Cached(e, slot, ndx, v3.y, ndz));
+            }
+        }
+    }
+
+    // Defer all callbacks until after the counter writes. Friction before
+    // the first despawn has no callback between the decision and the write.
     private static void quietSweepDirect(long[] dq, int[] reports) {
         final float[] fr = QUIET_FR;
         final boolean friction = fr != null && O_ENT_DELTA > 0;
         final long rateOffset = O_DESPAWN_RATE;
         int seen = 0, dead = 0, deltas = 0, despawns = 0, exits = 0, count = 0;
+        boolean deferFriction = false;
         for (int w = 0; w < dq.length; w++) {
             long word = dq[w];
             if (word == 0) continue;
             long live = word;
             for (long bits = word; bits != 0; bits &= bits - 1) {
                 int slot = (w << 6) | Long.numberOfTrailingZeros(bits);
-                Object obj = ARENA[slot];
-                if (RM_BIT[slot] == 1 || obj == null || obj.getClass() != ItemEntity.class) {
+                ItemEntity e = ARENA[slot] instanceof ItemEntity item ? item : null;
+                if (e == null || RM_BIT[slot] == 1 || e.getClass() != ItemEntity.class) {
                     live &= ~Long.lowestOneBit(bits);
                     dead++;
                     continue;
                 }
-                ItemEntity e = (ItemEntity) obj;
                 int tc = ++e.tickCount;
                 ++e.totalEntityAge;
                 int age = ++e.age;
                 seen++;
                 int flags = 0;
                 if (friction && ((tc + ARENA_ID[slot]) & 3) == 0 && fr[slot] != 1.0f) {
-                    flags = 2;
                     deltas++;
+                    if (deferFriction) {
+                        flags = 2;
+                    } else {
+                        applyQuietFriction(e, slot, fr[slot]);
+                    }
                 }
                 if (age >= U.getInt(e, rateOffset)) {
                     flags |= 1;
                     despawns++;
+                    // Despawn can run plugin code that changes a later item.
+                    deferFriction = true;
                 } else if ((tc & 255) == 0) {
                     live &= ~Long.lowestOneBit(bits);
                     exits++;
@@ -12177,15 +12195,7 @@ public final class CeHooks {
                 float qf = QUIET_FR != null ? QUIET_FR[slot] : 1.0f;
                 if (qf != 1.0f && ((e.tickCount + ARENA_ID[slot]) & 3) == 0
                         && O_ENT_DELTA > 0 && U != null) {
-                    Object dv = U.getObject(e, O_ENT_DELTA);
-                    if (dv instanceof net.minecraft.world.phys.Vec3 v3) {
-                        double ndx = v3.x * qf;
-                        double ndz = v3.z * qf;
-                        if (ndx != v3.x || ndz != v3.z) {
-                            U.putObject(e, O_ENT_DELTA,
-                                    vec3Cached(e, slot, ndx, v3.y, ndz));
-                        }
-                    }
+                    applyQuietFriction(e, slot, qf);
                 }
             }
             if (rep < 0) {
@@ -25273,7 +25283,6 @@ public final class CeHooks {
                 }
             }
             initTcHandles();
-            tcCfgResolve();
             RV_W = ws;
         }
     }
@@ -27441,15 +27450,15 @@ public final class CeHooks {
                 isrvMissed++;
                 return;
             }
-            Object te0 = U.getObject(e, O_MS_ENT_TRACKED);
-            if (te0 == null) return;
+            Object te0 = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity) e)
+                    .moonrise$getTrackedEntity();
+            if (!(te0 instanceof ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity tracker)
+                    || !tracker.moonrise$hasPlayers()) {
+                return;
+            }
             Object se0 = U.getObject(te0, O_MS_TE_SE);
             if (!(se0 instanceof net.minecraft.server.level.ServerEntity)) {
                 return;
-            }
-            Object trk0 = U.getObject(se0, O_MS_TRK);
-            if (!(trk0 instanceof java.util.Set<?> ts0) || ts0.isEmpty()) {
-                return; // the untracked idle rows have no wire to serve
             }
             int sid = entId(e) & AMASK;
             if (sid < 0 || sid >= ARENA.length || ARENA[sid] != e) {
@@ -29424,11 +29433,7 @@ public final class CeHooks {
     private static int[][] TC_PVER;          // per worker: the packed per-player verdicts
     private static long O_TE_THIS0 = -1;     // TrackedEntity.this$0 (the outer ChunkMap)
     private static long O_CM_LEVEL = -1;     // ChunkMap.level
-    private static Object TC_TRY_CM;         // the one-slot config cache key (the ChunkMap identity)
-    private static volatile boolean TC_TRY_OK;   // the Y-gate handles ready
-    private static volatile boolean TC_TRY_ENABLED; // the config's trackingRangeY.enabled
-    private static Object TC_TRY_OBJ;        // the TrackingRangeY config instance
-    private static volatile java.lang.invoke.MethodHandle TC_TRY_GET; // TrackingRangeY.get(Entity,int)int
+    private static long O_TC_RANGE = -1;
     private static volatile java.lang.invoke.MethodHandle TC_MH_UPD;  // TrackedEntity.updatePlayer(ServerPlayer)void
     private static volatile java.lang.invoke.MethodHandle TC_MH_RP;   // TrackedEntity.removePlayer(ServerPlayer)void
     private static byte[][] TC_ROUTE;        // per worker: the ring-row route bytes (0=fast 1=tick 2=send)
@@ -29471,78 +29476,13 @@ public final class CeHooks {
                     .unreflect(mUp);
             TC_MH_RP = MethodHandles.privateLookupIn(te, MethodHandles.lookup())
                     .unreflect(mRp);
-            TC_RANGE = MethodHandles.privateLookupIn(te, MethodHandles.lookup())
-                    .unreflect(te.getDeclaredMethod("getEffectiveRange"))
-                    .asType(java.lang.invoke.MethodType.methodType(int.class, Object.class));
+            O_TC_RANGE = new RefField(te, "range").off;
+            if (O_TC_RANGE < 0) { TC_HFAIL = true; return; }
             TC_ARM = true;
         } catch (Throwable tcH) {
             TC_HFAIL = true;
         }
     }
-
-    /** b109: the Y-gate config resolve (lazy, per ChunkMap identity — the
-     *  one-slot cache, the CONV_ACC_CACHE precedent). Called from the
-     *  workers — the sync guard rides TC_TRY_OK's volatile publish; a
-     *  concurrent double-resolve writes the same values (the config is
-     *  boot-stable). A resolve failure leaves TC_TRY_OK false — the rows
-     *  route the exact pre-b109 shape (route 1). */
-    private static void tcTryResolve(Object cmObj) {
-        if (TC_TRY_CM == cmObj && TC_TRY_OK) return;
-        try {
-            Object level = U.getObject(cmObj, O_CM_LEVEL);
-            if (!(level instanceof net.minecraft.server.level.ServerLevel sl)) {
-                return;
-            }
-            Object cfg = sl.paperConfig();
-            Object ents = U.getObject(cfg, TC_O_ENTITIES);
-            Object trY = U.getObject(ents, TC_O_TRK_Y);
-            boolean enabled = U.getBoolean(trY, TC_O_TRK_ENABLED);
-            synchronized (CeHooks.class) {
-                TC_TRY_CM = cmObj;
-                TC_TRY_ENABLED = enabled;
-                TC_TRY_OBJ = trY;
-                TC_TRY_OK = true;
-            }
-        } catch (Throwable tr) {
-            // the resolve failed — TC_TRY_OK stays false; the rows route
-            // the exact pre-b109 shape (the honest conservative)
-        }
-    }
-
-    private static long TC_O_ENTITIES = -1, TC_O_TRK_Y = -1, TC_O_TRK_ENABLED = -1;
-    private static volatile boolean TC_CFG_OK = false;
-    private static volatile java.lang.invoke.MethodHandle TC_CFG_PAPERC;
-
-    /** b109: the config-class offsets resolve once (the WorldConfiguration
-     *  shape — paperConfig() is public, the inner fields ride the RefField
-     *  superclass walk). */
-    private static void tcCfgResolve() {
-        if (TC_CFG_OK) return;
-        try {
-            Class<?> wc = Class.forName(
-                    "io.papermc.paper.configuration.WorldConfiguration");
-            RefField ents = new RefField(wc, "entities");
-            Class<?> ec = Class.forName(
-                    "io.papermc.paper.configuration.WorldConfiguration$Entities");
-            RefField trY = new RefField(ec, "trackingRangeY");
-            Class<?> tc = Class.forName(
-                    "io.papermc.paper.configuration.WorldConfiguration$Entities$TrackingRangeY");
-            RefField en = new RefField(tc, "enabled");
-            TC_O_ENTITIES = ents.off;
-            TC_O_TRK_Y = trY.off;
-            TC_O_TRK_ENABLED = en.off;
-            java.lang.reflect.Method get = tc.getDeclaredMethod("get",
-                    net.minecraft.world.entity.Entity.class, int.class);
-            get.setAccessible(true);
-            TC_TRY_GET = java.lang.invoke.MethodHandles.privateLookupIn(tc,
-                    MethodHandles.lookup()).unreflect(get);
-            TC_CFG_OK = true;
-        } catch (Throwable tcr) {
-            TC_CFG_OK = false; // the Y gate declines — route 1 wholesale
-        }
-    }
-
-    private static java.lang.invoke.MethodHandle TC_RANGE;
 
     // The tick thread cannot change the viewer list or send chunks while
     // it waits for this worker pass. Never reuse results across passes.
@@ -29551,10 +29491,25 @@ public final class CeHooks {
         private final int[] stamps = new int[1024];
         private int epoch;
         private Object viewer, map;
+        private net.minecraft.server.level.ServerLevel level;
+        private io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY rangeY;
         private int distance;
+        private double x, z;
 
         void reset() {
             viewer = map = null;
+            level = null;
+            rangeY = null;
+        }
+
+        boolean resolveWorld(net.minecraft.server.level.ChunkMap chunkMap) {
+            Object value = U.getObject(chunkMap, O_CM_LEVEL);
+            if (!(value instanceof net.minecraft.server.level.ServerLevel current)) return false;
+            if (level != current) {
+                rangeY = current.paperConfig().entities.trackingRangeY;
+                level = current;
+            }
+            return rangeY != null;
         }
 
         int distance(net.minecraft.server.level.ServerPlayer player, Object cm) {
@@ -29568,6 +29523,8 @@ public final class CeHooks {
                 viewer = player;
                 map = cm;
                 distance = vd;
+                x = player.getX();
+                z = player.getZ();
             }
             return distance;
         }
@@ -29597,7 +29554,7 @@ public final class CeHooks {
         try {
             if (!TC_ARM || O_TE_LCU <= 0 || O_TE_LTC <= 0
                     || O_TE_SEEN <= 0 || O_CONN_PLAYER < 0 || U == null
-                    || O_TE_THIS0 < 0 || O_CM_LEVEL < 0 || !TC_CFG_OK
+                    || O_TE_THIS0 < 0 || O_CM_LEVEL < 0 || O_TC_RANGE < 0
                     || O_SP_CONN < 0) {
                 return 1;
             }
@@ -29641,11 +29598,7 @@ public final class CeHooks {
             // the count (bits 26-29) + the send-gate bit (bit 30). Lists
             // over 15 players route the exact pre-b109 pair.
             final Object cmObj = U.getObject(te, O_TE_THIS0);
-            if (!(cmObj instanceof net.minecraft.server.level.ChunkMap)) {
-                return 1;
-            }
-            tcTryResolve(cmObj);
-            final boolean tryOk = TC_TRY_OK && TC_TRY_CM == cmObj;
+            if (!(cmObj instanceof net.minecraft.server.level.ChunkMap cm)) return 1;
             int packed = 0;
             boolean anyReal = false, anyUncertain = false;
             if (pn > 13) {
@@ -29653,8 +29606,10 @@ public final class CeHooks {
             } else if (pn > 0) {
                 // Two bits per viewer, with the player count at bit 26.
                 // Leave passenger traversal to the server thread.
-                if (!tryOk || !ent.getPassengers().isEmpty()) return 1;
-                int effective = (int) TC_RANGE.invokeExact(te);
+                if (!ent.getPassengers().isEmpty() || !view.resolveWorld(cm)) return 1;
+                int effective = view.level.getServer().getScaledTrackingDistance(
+                        U.getInt(te, O_TC_RANGE));
+                var rangeY = view.rangeY;
                 Object[] praw = players.getRawDataUnchecked();
                 for (int k = 0; k < pn; k++) {
                     Object p = praw[k];
@@ -29664,36 +29619,27 @@ public final class CeHooks {
                     }
                     net.minecraft.server.level.ServerPlayer sp =
                             (net.minecraft.server.level.ServerPlayer) p;
-                    double dx = sp.getX() - ent.getX();
-                    double dz = sp.getZ() - ent.getZ();
-                    double d2 = dx * dx + dz * dz;
                     int vd = view.distance(sp, cmObj);
+                    double dx = view.x - ent.getX();
+                    double dz = view.z - ent.getZ();
+                    double d2 = dx * dx + dz * dz;
                     if (vd < 0 || vd > 32768) {
                         anyUncertain = true; break;
                     }
                     double bound = Math.min(effective, vd * 16);
                     boolean in = d2 <= bound * bound;
-                    if (in && tryOk && TC_TRY_ENABLED) {
-                        // the Y gate (bc 98-196): y = trackingRangeY.get(
-                        // entity, -1); if (y != -1.0) in &= dy*dy <= y*y.
-                        try {
-                            int yi = (int) (Integer) TC_TRY_GET.invoke(
-                                    TC_TRY_OBJ, ent, Integer.valueOf(-1));
-                            double y = (double) yi;
-                            if (y != -1.0) {
-                                double dy = sp.getY() - ent.getY();
-                                if (dy * dy > y * y) in = false;
-                            }
-                        } catch (Throwable tg) {
-                            anyUncertain = true; break;
+                    if (in && rangeY.enabled) {
+                        int y = rangeY.get(ent, -1);
+                        if (y != -1) {
+                            double dy = sp.getY() - ent.getY();
+                            if (dy * dy > (double) y * y) in = false;
                         }
                     }
                     if (in) {
                         // isChunkTracked (bc 196-248, PUBLIC — the direct
                         // call; chunkPosition allocates exactly as vanilla).
                         net.minecraft.world.level.ChunkPos cp = ent.chunkPosition();
-                        in = view.tracked((net.minecraft.server.level.ChunkMap) cmObj,
-                                sp, cp.x(), cp.z());
+                        in = view.tracked(cm, sp, cp.x(), cp.z());
                     }
                     if (in && !sp.getBukkitEntity().canSee(ent.getBukkitEntity())) {
                         in = false; // bc 250-273 (the woven csmirror — a read)
