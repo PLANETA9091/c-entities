@@ -11977,6 +11977,140 @@ public final class CeHooks {
     // serve path threw — the tsk latch takes it, the belt FATALs).
     public static long smServe = 0, smLive = 0, smBad = 0, smW = 0;
 
+    // Work on the JVM-owned arrays in place. Keep JNI as a reference path
+    // and for optional position capture, which has its own freshness protocol.
+    private static final boolean DIRECT_BATCH = !"0".equals(System.getenv("CE_DIRECT_BATCH"));
+
+    private static int trackerBatch(long[] quiet, long[] flat, long[] dirty,
+            long[] nz, Entity[] arena, Class<?> entityCls, int[] out,
+            long[] batched, int[] list, int flags) {
+        int n = arena.length;
+        if (!DIRECT_BATCH || (flags & (TB_FLAG_SMIRROR | 2)) != 2
+                || dirty == null || list == null || list.length < n
+                || (n & 4095) != 0 || nz.length < (n >>> 12)
+                || flat.length < 2 * n || quiet.length < (n >>> 6)
+                || dirty.length < (n >>> 6) || batched.length < (n >>> 6)) {
+            return nativeTrackerBatch(quiet, flat, dirty, nz, arena,
+                    entityCls, out, batched, list, flags);
+        }
+        int count = 0, resting = 0, bulk = 0, skips = 0, healed = 0, left = 0, sit = 0;
+        java.util.Arrays.fill(batched, 0L);
+        for (int page = 0; page < (n >>> 12); page++) {
+            for (long blocks = nz[page]; blocks != 0; blocks &= blocks - 1) {
+                int w = (page << 6) | Long.numberOfTrailingZeros(blocks);
+                int base = w << 6;
+                long q = quiet[w];
+                long sv = dirty[w];
+                long bump = q, sitting = 0;
+                resting += Long.bitCount(q);
+                // Only non-quiet slots need tracker state or velocity probes.
+                for (long bits = ~q; bits != 0; bits &= bits - 1) {
+                    int slot = base | Long.numberOfTrailingZeros(bits);
+                    long bit = Long.lowestOneBit(bits);
+                    long sh = flat[slot << 1];
+                    if ((sh & (TT_OK | TT_SIT | TT_UBS)) == (TT_OK | TT_UBS)) {
+                        if ((flags & 1) == 0) continue;
+                        if ((sv & bit) == 0) {
+                            skips++;
+                        } else {
+                            Entity e = arena[slot];
+                            if (e != null && U.getBoolean(e, O_ENT_SYNC_VEL)) {
+                                if ((flags & 8) == 0 || e instanceof net.minecraft.server.level.ServerPlayer) {
+                                    left++;
+                                    continue;
+                                }
+                                U.putBoolean(e, O_ENT_SYNC_VEL, false);
+                            }
+                            sv &= ~bit;
+                            healed++;
+                        }
+                        bulk++;
+                        bump |= bit;
+                    } else if ((flags & 4) != 0
+                            && (sh & (TT_OK | TT_SIT | TT_SITN | TT_SITLIVE))
+                                == (TT_OK | TT_SIT | TT_SITN)) {
+                        sitting |= bit;
+                        sit++;
+                    }
+                }
+                if (sv != dirty[w]) dirty[w] = sv;
+                batched[w] = bump | sitting;
+                if (bump == -1L) {
+                    for (int k = (base << 1) + 1; k < (base << 1) + 128; k += 2) flat[k]++;
+                    continue;
+                }
+                for (long bits = bump; bits != 0; bits &= bits - 1) {
+                    int slot = base | Long.numberOfTrailingZeros(bits);
+                    flat[(slot << 1) + 1]++;
+                }
+                // Sitting rows are marked batched, but still need the Java tail.
+                for (long bits = ~bump; bits != 0; bits &= bits - 1) {
+                    list[count++] = base | Long.numberOfTrailingZeros(bits);
+                }
+            }
+        }
+        out[0] = 0;
+        out[1] = resting + bulk;
+        out[2] = resting;
+        out[3] = bulk;
+        out[4] = skips;
+        out[5] = healed;
+        out[6] = left;
+        out[7] = sit;
+        out[8] = count;
+        out[9] = 0;
+        return 0;
+    }
+
+    // Same two phases as qs_item + quietTailApply. Finish all counter writes
+    // before any despawn callback can mutate the arena or the quiet bitmap.
+    private static void quietSweepDirect(long[] dq, int[] reports) {
+        final float[] fr = QUIET_FR;
+        final boolean friction = fr != null && O_ENT_DELTA > 0;
+        final long rateOffset = O_DESPAWN_RATE;
+        int seen = 0, dead = 0, deltas = 0, despawns = 0, exits = 0, count = 0;
+        for (int w = 0; w < dq.length; w++) {
+            long word = dq[w];
+            if (word == 0) continue;
+            long live = word;
+            for (long bits = word; bits != 0; bits &= bits - 1) {
+                int slot = (w << 6) | Long.numberOfTrailingZeros(bits);
+                Object obj = ARENA[slot];
+                if (RM_BIT[slot] == 1 || obj == null || obj.getClass() != ItemEntity.class) {
+                    live &= ~Long.lowestOneBit(bits);
+                    dead++;
+                    continue;
+                }
+                ItemEntity e = (ItemEntity) obj;
+                int tc = ++e.tickCount;
+                ++e.totalEntityAge;
+                int age = ++e.age;
+                seen++;
+                int flags = 0;
+                if (friction && ((tc + ARENA_ID[slot]) & 3) == 0 && fr[slot] != 1.0f) {
+                    flags = 2;
+                    deltas++;
+                }
+                if (age >= U.getInt(e, rateOffset)) {
+                    flags |= 1;
+                    despawns++;
+                } else if ((tc & 255) == 0) {
+                    live &= ~Long.lowestOneBit(bits);
+                    exits++;
+                    if (WV_ON) flags |= Integer.MIN_VALUE;
+                }
+                if (flags != 0) reports[count++] = (slot << 2) | flags;
+            }
+            if (live != word) dq[w] = live;
+        }
+        quietSwept += seen;
+        quietSweepDead += dead;
+        quietSweepDelta += deltas;
+        quietSweepDesp += despawns;
+        quietSweepBeltNative += exits;
+        if (count != 0) quietTailApply(count);
+    }
+
     private static native int nativeTrackerBatch(long[] ttQuiet, long[] ttFlat,
             long[] svDirty, long[] arenaNz, Entity[] arena,
             Class<?> entityCls, int[] out, long[] batched,
@@ -11992,6 +12126,11 @@ public final class CeHooks {
         }
         if (QS_REPORTS == null) {
             QS_REPORTS = new int[AMASK + 1];
+        }
+        if (DIRECT_BATCH && VH_READY && O_DESPAWN_RATE >= 0 && U != null
+                && dq.length <= (QS_REPORTS.length >>> 6)) {
+            quietSweepDirect(dq, QS_REPORTS);
+            return;
         }
         // flags bit0 = the delta arm (O_ENT_DELTA > 0 && U != null), bit1 =
         // the despawn-rate arm (the fid resolves at the native boot; a
@@ -30297,7 +30436,7 @@ public final class CeHooks {
                             // live shape).
                             | ((SM_ON && CE_SMCAP && SM_MX != null && SM_MZ != null
                                     && SM_FRESH != null) ? TB_FLAG_SMIRROR : 0);
-                    if (nativeTrackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
+                    if (trackerBatch(tq, fl, SV_DIRTY, nz, ARENA,
                             net.minecraft.world.entity.Entity.class,
                             TB_OUT, tbb, TB_LIVE_LIST,
                             tbFlags) == 0) {
@@ -31179,7 +31318,7 @@ public final class CeHooks {
                         | ((SV_CONSUME_ON && svWordScheme == 1
                                 && SV_DIRTY != null
                                 && O_ENT_SYNC_VEL >= 0 && U != null) ? 8 : 0);
-                if (nativeTrackerBatch(TT_QUIET, TT_FLAT, SV_DIRTY, ARENA_NZ,
+                if (trackerBatch(TT_QUIET, TT_FLAT, SV_DIRTY, ARENA_NZ,
                         ARENA, net.minecraft.world.entity.Entity.class,
                         TB_OUT, tbbR, TB_LIVE_LIST,
                         tbFlagsR) == 0) {
