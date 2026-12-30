@@ -418,7 +418,7 @@ pub fn tick_item(
     // edit tick re-proves), any state change fails the guards, any
     // resync clears the memo at the ingest.
     let grid_rev = sc.grid_rev();
-    let rest_gate_open = !st.on_ground
+    let gate = !st.on_ground
         || (st.dx * st.dx + st.dz * st.dz) > GATE_HORZ_SQR
         || (st.tick_count.wrapping_add(id as i32)) % 4 == 0;
     if st.rest_valid
@@ -433,7 +433,7 @@ pub fn tick_item(
         && !flags_np.complex
         && !flags_np.any_fluid
         && !flags_np.unloaded
-        && rest_gate_open
+        && gate
     {
         // identity commit: the pickupDelay decrement and the old-pos
         // store run exactly as the full body's commit does; the delta
@@ -486,12 +486,6 @@ pub fn tick_item(
     let dy_g = st.dy - ITEM_GRAVITY;
     let delta_pre_gravity = (st.dx, st.dy, st.dz);
     let mv0 = (st.dx, dy_g, st.dz);
-    let horiz_sqr = st.dx * st.dx + st.dz * st.dz;
-    let gate = !st.on_ground
-        || horiz_sqr > GATE_HORZ_SQR
-        || (st.tick_count.wrapping_add(id as i32)) % 4 == 0;
-
-    // collide inputs (read-only)
     let mut mv = mv0;
     let mut stuck_applied = false;
     if st.stuck.0 * st.stuck.0 + st.stuck.1 * st.stuck.1 + st.stuck.2 * st.stuck.2 > 1.0e-7 {
@@ -503,6 +497,7 @@ pub fn tick_item(
     let mut below_friction: f32 = AIR_FRICTION;
     let mut below_speed: f32 = 1.0;
     let mut below_step_special = false;
+    let mut friction_pos = st.fr_pos;
     let mut at_speed: f32 = AIR_SPEED;
     let mut at_is_water = false;
     let mut new_pos = (st.x, st.y, st.z);
@@ -573,17 +568,8 @@ pub fn tick_item(
 
         // friction/speed resolution at the NEW position (read-only; memo
         // first — the memo is invalidated by resyncs and position changes)
-        let probe = ItemState {
-            x: new_pos.0,
-            y: new_pos.1,
-            z: new_pos.2,
-            sup_x: st.sup_x,
-            sup_y: st.sup_y,
-            sup_z: st.sup_z,
-            sup_present: st.sup_present,
-            ..*st
-        };
-        let (bx, by, bz) = get_on_pos_friction(&probe);
+        friction_pos = get_on_pos_friction(st, new_pos);
+        let (bx, by, bz) = friction_pos;
         if st.fr_pos == (bx, by, bz) {
             below_friction = st.friction;
             below_speed = st.speed;
@@ -638,8 +624,7 @@ pub fn tick_item(
 
         // checkInsideBlocks path scan (movement < 1 block for native items;
         // the DDA branch is a safety net)
-        let mv_len_sqr = mv.0 * mv.0 + mv.1 * mv.1 + mv.2 * mv.2;
-        if mv_len_sqr >= (0.99999f32 * 0.99999f32) as f64 {
+        if mv_sqr >= (0.99999f32 * 0.99999f32) as f64 {
             out.set(TickOutcome::VANILLA_NEXT);
         } else {
             let (seg_special, seg_cobweb) =
@@ -751,18 +736,8 @@ pub fn tick_item(
             st.dy *= -0.5; // vanilla's -0.5 branch (dead after the Y zeroing;
                            // kept faithful)
         }
-        // memo update
-        let (bx, by, bz) = get_on_pos_friction(&ItemState {
-            x: st.x,
-            y: st.y,
-            z: st.z,
-            sup_x: st.sup_x,
-            sup_y: st.sup_y,
-            sup_z: st.sup_z,
-            sup_present: st.sup_present,
-            ..*st
-        });
-        st.fr_pos = (bx, by, bz);
+        // Position and supporting-block state match the friction lookup.
+        st.fr_pos = friction_pos;
         st.friction = below_friction;
         st.speed = below_speed;
         st.fr_step_special = below_step_special;
@@ -818,9 +793,10 @@ fn item_tail(st: &mut ItemState, out: &mut TickOutcome, delta_pre_gravity: (f64,
     // (the activation's commonTick++ lands before tick()). The %4 MOVE
     // gate below stays on the PRE value (trace-proven zeroing at
     // body-tc where (body+id)%4==0, runs 40728505667/40728510142).
-    let floor_changed = mth_floor(st.xo) != mth_floor(st.x)
-        || mth_floor(st.yo) != mth_floor(st.y)
-        || mth_floor(st.zo) != mth_floor(st.z);
+    let floor_changed = out.has(TickOutcome::MOVED)
+        && (mth_floor(st.xo) != mth_floor(st.x)
+            || mth_floor(st.yo) != mth_floor(st.y)
+            || mth_floor(st.zo) != mth_floor(st.z));
     let cadence: i32 = if floor_changed { 2 } else { 40 };
     if st.tick_count % cadence == 0 {
         out.set(TickOutcome::MERGE);
@@ -925,6 +901,9 @@ fn check_inside_blocks(
         let (min_x, max_x) = (mth_floor(seg_box.x0), mth_floor(seg_box.x1));
         let (min_y, max_y) = (mth_floor(seg_box.y0), mth_floor(seg_box.y1));
         let (min_z, max_z) = (mth_floor(seg_box.z0), mth_floor(seg_box.z1));
+        if sc.inside_effects_absent((min_x, min_y, min_z), (max_x, max_y, max_z)) {
+            continue;
+        }
         for bx in min_x..=max_x {
             for by in min_y..=max_y {
                 for bz in min_z..=max_z {
@@ -1061,13 +1040,13 @@ fn check_supporting_block(
 }
 
 /// `Entity.getOnPos(0.999999F)` — the friction block position.
-fn get_on_pos_friction(st: &ItemState) -> (i32, i32, i32) {
-    let floor_y = mth_floor(st.y - 0.999_999f32 as f64);
+fn get_on_pos_friction(st: &ItemState, (x, y, z): (f64, f64, f64)) -> (i32, i32, i32) {
+    let floor_y = mth_floor(y - 0.999_999f32 as f64);
     if st.sup_present {
         // FENCE/WALL/FENCEGATE supporting blocks are multi-cuboid (complex
         // sections) and route vanilla, so the plain branch is exact here.
         (st.sup_x, floor_y, st.sup_z)
     } else {
-        (mth_floor(st.x), floor_y, mth_floor(st.z))
+        (mth_floor(x), floor_y, mth_floor(z))
     }
 }

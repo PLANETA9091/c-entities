@@ -79,8 +79,8 @@ pub struct SectionData {
     pub blocks: Vec<u16>,
     pub complex: bool,
     pub any_fluid: bool,
-    /// Any palette entry has an effectful entityInside override (cheap
-    /// gate for the checkInsideBlocks path scan).
+    /// A palette entry can affect items through entityInside or cobweb.
+    /// The grid validates this summary before publishing a section.
     pub any_inside_special: bool,
 }
 
@@ -286,7 +286,8 @@ impl SectionGrid {
         }
         // Provider up-call with NO lock held (a JNI call must not sit on a
         // mutex other workers need).
-        let data = provider(cx, cy, cz, load)?;
+        let mut data = provider(cx, cy, cz, load)?;
+        data.any_inside_special |= data.entries.iter().any(|e| e.cobweb || e.entity_inside_special);
         let arc = Arc::new(data);
         let mut m = shard.write().unwrap_or_else(|e| e.into_inner());
         self.populated
@@ -593,10 +594,36 @@ impl<'a> SectionCache<'a> {
     }
 
     #[inline]
+    fn set_base(key: u64) -> usize {
+        let set = ((key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 41) as usize) & (SC_SETS - 1);
+        set * 2
+    }
+
+    /// The OR of all block effects is false if a box stays inside a
+    /// cached section whose palette has no such effect. A cache miss
+    /// deliberately leaves the original block walk to handle loading.
+    #[inline]
+    pub(crate) fn inside_effects_absent(
+        &self, min: (i32, i32, i32), max: (i32, i32, i32),
+    ) -> bool {
+        let section = (min.0 >> 4, min.1 >> 4, min.2 >> 4);
+        if section != (max.0 >> 4, max.1 >> 4, max.2 >> 4) {
+            return false;
+        }
+        let key = sec_key(section.0, section.1, section.2);
+        let base = Self::set_base(key);
+        for slot in &self.slots[base..base + 2] {
+            if slot.0 == key {
+                return slot.1.as_ref().is_some_and(|data| !data.any_inside_special);
+            }
+        }
+        false
+    }
+
+    #[inline]
     fn data(&mut self, cx: i32, cy: i32, cz: i32, load: bool) -> Result<&SectionData, ()> {
         let key = sec_key(cx, cy, cz);
-        let set = ((key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 41) as usize) & (SC_SETS - 1);
-        let b0 = set * 2;
+        let b0 = Self::set_base(key);
         // Resolve the way FIRST (no reference held), mutate only on the
         // miss path, and produce the served reference in the tail
         // expression — the borrow then ties to the &mut self lifetime the
