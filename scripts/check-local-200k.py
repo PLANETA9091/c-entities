@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 import re
 
-def check(results, module, scale, stack, require_target=False, measure=300, drop_height=0):
+def check(results, module, scale, stack, require_target=False, measure=300,
+          drop_height=0, target_mspt=None):
     data = json.loads((results / "baseline.json").read_text())
     server = (results / "server.log").read_text(errors="replace")
     bot = (results / "bot.log").read_text(errors="replace")
@@ -43,8 +44,15 @@ def check(results, module, scale, stack, require_target=False, measure=300, drop
             raise SystemExit("Target failed: need at least 200,000 live entities on every measured tick")
         # A capped 20 TPS server can exhibit sub-millisecond timing drift
         # at the measurement boundaries. Allow 0.25% on elapsed TPS.
-        if data["measured_tps"] < 19.95 or data["mspt"]["p95"] > 50:
-            raise SystemExit("Target failed: require nominal 20 TPS and p95 at most 50 ms")
+        failures = []
+        if data["measured_tps"] < 19.95:
+            failures.append("nominal 20 TPS")
+        if data["mspt"]["p95"] > 50:
+            failures.append("p95 at most 50 ms")
+        if target_mspt is not None and data["mspt"]["mean"] > target_mspt:
+            failures.append(f"mean MSPT at most {target_mspt:g}")
+        if failures:
+            raise SystemExit("Target failed: require " + ", ".join(failures))
     elif min(live) < 200000:
         print("Fewer than 200k live entities sampled. This run cannot establish the live 200k target.")
 
@@ -59,4 +67,5 @@ if __name__ == "__main__":
     parser.add_argument("--require-target", action="store_true")
     parser.add_argument("--measure", type=int, default=300)
     parser.add_argument("--drop-height", type=int, default=0)
+    parser.add_argument("--target-mspt", type=float)
     check(**vars(parser.parse_args()))
