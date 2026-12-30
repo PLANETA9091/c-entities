@@ -4829,7 +4829,7 @@ public final class CeHooks {
                     rf0[ob + 4] = null;
                 }
                 long[] fl0 = TT_FLAT;
-                if (fl0 != null) fl0[sm * 2] = 0;
+                if (fl0 != null) setTrackerShape(fl0, sm, 0);
                 // b85: the syncPosition stamp dies with the slot (the same
                 // lifecycle rule as the TT_REF release — a re-tracked slot
                 // starts unknown, the real read re-stamps).
@@ -10077,7 +10077,7 @@ public final class CeHooks {
                 WV_BELT[wid], WV_BELT_N[wid],
                 WORLD_REV, MODE_EPOCH,
                 WV_STAMP_REV[wid], WV_STAMP_EPOCH[wid], WV_QUIET_REV[wid],
-                WV_OVF[wid], WV_LIST, WV_PREP_OUT, diet);
+                WV_OVF[wid], WV_LIST, WV_PREP_OUT, diet, TL_ROSTER_REV.get());
         if (rc == 0) {
             WV_BELT_N[wid] = 0;
             WV_OVF[wid] = 0;
@@ -10100,7 +10100,7 @@ public final class CeHooks {
     private static native int nativeWalkPrep(
             int wid, long[] alive, int[] ids, int[] verd, int[] belt, int beltN,
             int curRev, int curEpoch, int stampRev, int stampEpoch,
-            int quietRev, int ovf, int[] list, int[] out, int diet);
+            int quietRev, int ovf, int[] list, int[] out, int diet, long rosterRev);
 
     // Per-section revision stamps: the flush drain stamps every invalidated
     // section with the post-bump WORLD_REV. A rest item whose environment
@@ -11981,6 +11981,32 @@ public final class CeHooks {
     // and for optional position capture, which has its own freshness protocol.
     private static final boolean DIRECT_BATCH = !"0".equals(System.getenv("CE_DIRECT_BATCH"));
 
+    private static final long[] TT_BULK_WORDS = new long[SLOT_CAP >>> 6];
+    private static final long[] TT_SIT_WORDS = new long[SLOT_CAP >>> 6];
+    private static final VarHandle TT_SHAPE_WORD =
+            MethodHandles.arrayElementVarHandle(long[].class);
+
+    private static void setTrackerShape(long[] flat, int slot, long shape) {
+        int index = slot << 1;
+        if (flat[index] == shape) return;
+        flat[index] = shape;
+        if (!DIRECT_BATCH) return;
+        int word = slot >>> 6;
+        long bit = 1L << slot;
+        // Worker fills own distinct slots, but their bitmap words can overlap.
+        if ((shape & (TT_OK | TT_SIT | TT_UBS)) == (TT_OK | TT_UBS)) {
+            TT_SHAPE_WORD.getAndBitwiseOr(TT_BULK_WORDS, word, bit);
+        } else {
+            TT_SHAPE_WORD.getAndBitwiseAnd(TT_BULK_WORDS, word, ~bit);
+        }
+        if ((shape & (TT_OK | TT_SIT | TT_SITN | TT_SITLIVE))
+                == (TT_OK | TT_SIT | TT_SITN)) {
+            TT_SHAPE_WORD.getAndBitwiseOr(TT_SIT_WORDS, word, bit);
+        } else {
+            TT_SHAPE_WORD.getAndBitwiseAnd(TT_SIT_WORDS, word, ~bit);
+        }
+    }
+
     private static int trackerBatch(long[] quiet, long[] flat, long[] dirty,
             long[] nz, Entity[] arena, Class<?> entityCls, int[] out,
             long[] batched, int[] list, int flags) {
@@ -12001,38 +12027,29 @@ public final class CeHooks {
                 int base = w << 6;
                 long q = quiet[w];
                 long sv = dirty[w];
-                long bump = q, sitting = 0;
+                long bulkWord = (flags & 1) == 0 ? 0 : TT_BULK_WORDS[w] & ~q;
+                long sitting = (flags & 4) == 0 ? 0 : TT_SIT_WORDS[w] & ~q;
                 resting += Long.bitCount(q);
-                // Only non-quiet slots need tracker state or velocity probes.
-                for (long bits = ~q; bits != 0; bits &= bits - 1) {
+                sit += Long.bitCount(sitting);
+                skips += Long.bitCount(bulkWord & ~sv);
+                // Only dirty bulk slots need object or velocity reads.
+                for (long bits = bulkWord & sv; bits != 0; bits &= bits - 1) {
                     int slot = base | Long.numberOfTrailingZeros(bits);
                     long bit = Long.lowestOneBit(bits);
-                    long sh = flat[slot << 1];
-                    if ((sh & (TT_OK | TT_SIT | TT_UBS)) == (TT_OK | TT_UBS)) {
-                        if ((flags & 1) == 0) continue;
-                        if ((sv & bit) == 0) {
-                            skips++;
-                        } else {
-                            Entity e = arena[slot];
-                            if (e != null && U.getBoolean(e, O_ENT_SYNC_VEL)) {
-                                if ((flags & 8) == 0 || e instanceof net.minecraft.server.level.ServerPlayer) {
-                                    left++;
-                                    continue;
-                                }
-                                U.putBoolean(e, O_ENT_SYNC_VEL, false);
-                            }
-                            sv &= ~bit;
-                            healed++;
+                    Entity e = arena[slot];
+                    if (e != null && U.getBoolean(e, O_ENT_SYNC_VEL)) {
+                        if ((flags & 8) == 0 || e instanceof net.minecraft.server.level.ServerPlayer) {
+                            left++;
+                            bulkWord &= ~bit;
+                            continue;
                         }
-                        bulk++;
-                        bump |= bit;
-                    } else if ((flags & 4) != 0
-                            && (sh & (TT_OK | TT_SIT | TT_SITN | TT_SITLIVE))
-                                == (TT_OK | TT_SIT | TT_SITN)) {
-                        sitting |= bit;
-                        sit++;
+                        U.putBoolean(e, O_ENT_SYNC_VEL, false);
                     }
+                    sv &= ~bit;
+                    healed++;
                 }
+                bulk += Long.bitCount(bulkWord);
+                long bump = q | bulkWord;
                 if (sv != dirty[w]) dirty[w] = sv;
                 batched[w] = bump | sitting;
                 if (bump == -1L) {
@@ -12088,12 +12105,13 @@ public final class CeHooks {
             long live = word;
             for (long bits = word; bits != 0; bits &= bits - 1) {
                 int slot = (w << 6) | Long.numberOfTrailingZeros(bits);
-                ItemEntity e = ARENA[slot] instanceof ItemEntity item ? item : null;
-                if (e == null || RM_BIT[slot] == 1 || e.getClass() != ItemEntity.class) {
+                Entity ent = ARENA[slot];
+                if (ent == null || RM_BIT[slot] == 1 || ent.getClass() != ItemEntity.class) {
                     live &= ~Long.lowestOneBit(bits);
                     dead++;
                     continue;
                 }
+                ItemEntity e = (ItemEntity) ent;
                 int tc = ++e.tickCount;
                 ++e.totalEntityAge;
                 int age = ++e.age;
@@ -15312,6 +15330,9 @@ public final class CeHooks {
     // 0 = other. CE_TL_ROSTER=0 restores the per-visit chain; the value
     // path is identical either way, and the TLO dual-hash (which hashes
     // the roster id against the raw walk's entId) names any drift.
+    // Removals only clear alive bits. Appends and compaction modify IDs.
+    private static final java.util.concurrent.atomic.AtomicLong TL_ROSTER_REV =
+            new java.util.concurrent.atomic.AtomicLong();
     private static volatile int[] TL_MIRROR_IDS = new int[1 << 18];
     private static volatile byte[] TL_MIRROR_TYPE = new byte[1 << 18];
     private static final boolean TL_ROSTER =
@@ -15366,6 +15387,7 @@ public final class CeHooks {
                     if (TL_ROSTER) {
                         TL_MIRROR_IDS[m] = id; // the local read at the entry
                         TL_MIRROR_TYPE[m] = tlTypeOf(e);
+                        TL_ROSTER_REV.incrementAndGet();
                     }
                     TL_MPOS[slot] = m + 1;
                     TL_MIRROR_LEN = m + 1;
@@ -15504,6 +15526,7 @@ public final class CeHooks {
                     if (TL_ROSTER) {
                         TL_MIRROR_IDS[m] = eid;
                         TL_MIRROR_TYPE[m] = tlTypeOf(e);
+                        TL_ROSTER_REV.incrementAndGet();
                     }
                     TL_MPOS[slot] = m + 1;
                     TL_MIRROR_LEN = m + 1;
@@ -15554,6 +15577,7 @@ public final class CeHooks {
         java.util.Arrays.fill(al, 0, out >>> 6, -1L);
         if ((out & 63) != 0) al[out >>> 6] = (1L << (out & 63)) - 1;
         java.util.Arrays.fill(mir, out, len, null);
+        if (TL_ROSTER) TL_ROSTER_REV.incrementAndGet();
         TL_MIRROR_LEN = out;
         TL_MIRROR_DEAD = 0;
     }
@@ -23132,7 +23156,9 @@ public final class CeHooks {
             int ob = m * 5;
             if (rf0[ob + 3] != tracker) return; // not the stamped row
             long[] fl0 = TT_FLAT;
-            if (fl0 != null) fl0[m * 2] &= ~(TT_SITAL | TT_SITN | TT_SITLIVE);
+            if (fl0 != null) {
+                setTrackerShape(fl0, m, fl0[m * 2] & ~(TT_SITAL | TT_SITN | TT_SITLIVE));
+            }
             sitNpoison++;
             // b116: the SIT-TICKS MIRROR rides the same probe family — the
             // flush semantics per tag: "add" (addStep packs the counter —
@@ -25485,8 +25511,8 @@ public final class CeHooks {
                             // L70: the mirror stamp (the post-RMW truth).
                             flf[sid * 2 + 1] = U.getInt(se0, O_SE_TICKCOUNT);
                             final boolean ubs = ubsEmpty(ent);
-                            flf[sid * 2] = TT_OK
-                                    | (ubs ? TT_UBS : 0);
+                            setTrackerShape(flf, sid, TT_OK
+                                    | (ubs ? TT_UBS : 0));
                             if (interp instanceof
                                             net.minecraft.world.entity
                                                     .SteppedInterpolationTracker
@@ -25507,11 +25533,11 @@ public final class CeHooks {
                                 if (sitn0) {
                                     SITN_ARR[sid] = sitSize0;
                                 }
-                                flf[sid * 2] = TT_OK | TT_SIT
+                                setTrackerShape(flf, sid, TT_OK | TT_SIT
                                         | (sital0 ? TT_SITAL : 0L)
                                         | (sitn0 ? TT_SITN : 0L)
                                         | (sitSize0 != 0 ? TT_SITLIVE : 0L)
-                                        | (ubs ? TT_UBS : 0);
+                                        | (ubs ? TT_UBS : 0));
                             }
                             RV_FILL_L[w * COUNTER_STRIDE]++;
                         } catch (Throwable fillFail) {
@@ -29487,6 +29513,7 @@ public final class CeHooks {
         private final int[] stamps = new int[1024];
         private int epoch;
         private Object viewer, map;
+        private net.minecraft.server.level.ChunkMap settingsMap;
         private net.minecraft.server.level.ServerLevel level;
         private io.papermc.paper.configuration.WorldConfiguration.Entities.TrackingRangeY rangeY;
         private int distance;
@@ -29494,17 +29521,20 @@ public final class CeHooks {
 
         void reset() {
             viewer = map = null;
+            settingsMap = null;
             level = null;
             rangeY = null;
         }
 
         boolean resolveWorld(net.minecraft.server.level.ChunkMap chunkMap) {
+            if (settingsMap == chunkMap) return rangeY != null;
             Object value = U.getObject(chunkMap, O_CM_LEVEL);
             if (!(value instanceof net.minecraft.server.level.ServerLevel current)) return false;
             if (level != current) {
                 rangeY = current.paperConfig().entities.trackingRangeY;
                 level = current;
             }
+            settingsMap = chunkMap;
             return rangeY != null;
         }
 
@@ -30751,8 +30781,8 @@ public final class CeHooks {
                         // L178: the per-class UBS proof rides the shape
                         // (a proven-empty updateDataBeforeSync lets the
                         // cached path skip the virtual call per tick)
-                        flf[sid * 2] = TT_OK
-                                | (ubs ? TT_UBS : 0);
+                        setTrackerShape(flf, sid, TT_OK
+                                | (ubs ? TT_UBS : 0));
                         if (interp instanceof
                                         net.minecraft.world.entity
                                                 .SteppedInterpolationTracker
@@ -30791,11 +30821,11 @@ public final class CeHooks {
                             if (sitn0) {
                                 SITN_ARR[sid] = sitSize0;
                             }
-                            flf[sid * 2] = TT_OK | TT_SIT
+                            setTrackerShape(flf, sid, TT_OK | TT_SIT
                                     | (sital0 ? TT_SITAL : 0L)
                                     | (sitn0 ? TT_SITN : 0L)
                                     | (sitSize0 != 0 ? TT_SITLIVE : 0L)
-                                    | (ubs ? TT_UBS : 0);
+                                    | (ubs ? TT_UBS : 0));
                         }
                         ttlFill++;
                     } catch (Throwable fillFail) {
@@ -31129,8 +31159,8 @@ public final class CeHooks {
                                 // L178: the per-class UBS proof rides the shape
                                 // (a proven-empty updateDataBeforeSync lets the
                                 // cached path skip the virtual call per tick)
-                                flf[sid * 2] = TT_OK
-                                        | (ubs ? TT_UBS : 0);
+                                setTrackerShape(flf, sid, TT_OK
+                                        | (ubs ? TT_UBS : 0));
                                 if (interp instanceof
                                                 net.minecraft.world.entity
                                                         .SteppedInterpolationTracker
@@ -31169,11 +31199,11 @@ public final class CeHooks {
                                     if (sitn0) {
                                         SITN_ARR[sid] = sitSize0;
                                     }
-                                    flf[sid * 2] = TT_OK | TT_SIT
+                                    setTrackerShape(flf, sid, TT_OK | TT_SIT
                                             | (sital0 ? TT_SITAL : 0L)
                                             | (sitn0 ? TT_SITN : 0L)
                                             | (sitSize0 != 0 ? TT_SITLIVE : 0L)
-                                            | (ubs ? TT_UBS : 0);
+                                            | (ubs ? TT_UBS : 0));
                                 }
                                 ttlFill++;
                             } catch (Throwable fillFail) {
@@ -31450,7 +31480,7 @@ public final class CeHooks {
                             // (the fast path just did its real RMW — the
                             // stamp captures the post-increment truth)
                             flf[m * 2 + 1] = U.getInt(se0, O_SE_TICKCOUNT);
-                            flf[m * 2] = TT_OK;
+                            setTrackerShape(flf, m, TT_OK);
                             if (interp instanceof
                                             net.minecraft.world.entity
                                                     .SteppedInterpolationTracker
@@ -31476,10 +31506,10 @@ public final class CeHooks {
                                 if (sitn1) {
                                     SITN_ARR[m] = sitSize1;
                                 }
-                                flf[m * 2] = TT_OK | TT_SIT
+                                setTrackerShape(flf, m, TT_OK | TT_SIT
                                         | (sital1 ? TT_SITAL : 0L)
                                         | (sitn1 ? TT_SITN : 0L)
-                                        | (sitSize1 != 0 ? TT_SITLIVE : 0L);
+                                        | (sitSize1 != 0 ? TT_SITLIVE : 0L));
                             }
                             ttlFill++;
                         } catch (Throwable fillFail) {

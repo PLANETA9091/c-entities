@@ -175,11 +175,17 @@ impl ItemEntry {
 /// scratch (L8.2: the per-tick working arrays are reused instead of
 /// reallocated — the previous fresh-Vec-per-flush scheme churned ~25 MB of
 /// touched memory per tick at 100k items, page-faulting it in every time).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct WalkKey {
+    // A negative ID denotes a quiet item. Zero marks an unused slot.
+    owner: i32,
+    quiet_rev: i32,
+    // Store the two-bit verdict alongside its flush generation.
+    fast: u64,
+}
+
 pub struct ItemWorld {
-    // One dense 8-byte key per slot instead of fetching the full physics
-    // entry for every non-item and resting item. The Java walk only accepts
-    // positive i32 IDs. Negative owner means quiet, zero means absent.
-    walk_keys: Vec<(i32, i32)>,
+    walk_keys: Vec<WalkKey>,
     entries: Vec<ItemEntry>,
     /// L160: bumped once per n_item_tick flush of THIS world; entries
     /// stamped with the current value carry tick-fresh pd/age/rate.
@@ -250,7 +256,7 @@ struct EntryState {
 impl ItemWorld {
     fn new() -> ItemWorld {
         ItemWorld {
-            walk_keys: vec![(0, 0); STORE_CAP],
+            walk_keys: vec![WalkKey::default(); STORE_CAP],
             entries: (0..STORE_CAP).map(|_| ItemEntry::fresh()).collect(),
             flush_gen: 1,
             prep_gen: 0,
@@ -271,7 +277,10 @@ impl ItemWorld {
         if e.id != id {
             *e = ItemEntry::fresh();
             e.id = id;
-            self.walk_keys[slot] = (i32::try_from(id).unwrap_or(0).max(0), 0);
+            self.walk_keys[slot] = WalkKey {
+                owner: i32::try_from(id).unwrap_or(0).max(0),
+                ..WalkKey::default()
+            };
         }
         e
     }
@@ -2682,8 +2691,11 @@ unsafe fn n_item_tick_impl(
                                         entry.at_anchor = ((atv[k * 3 + 1] as i64) << 32)
                                             | (atv[k * 3] as i64 & 0xFFFF_FFFF);
                                         entry.atf_anchor = (atv[k * 3 + 2] & 3) as u8;
+                                        let fast = (flush_gen << 2) | u64::from(entry.verdict);
+                                        let key = &mut world.walk_keys[(id as u64 & STORE_MASK) as usize];
+                                        key.fast = fast;
                                         if !tail_none && (f & F_NATIVE) != 0 {
-                                            world.walk_keys[(id as u64 & STORE_MASK) as usize].0 = i32::try_from(id).unwrap_or(0).max(0);
+                                            key.owner = key.owner.abs();
                                         }
                                     }
                                 }
@@ -3256,7 +3268,7 @@ fn wv_live() -> bool {
 thread_local! {
     /// B21 scratch: the roster ids, the alive words, the belt events, the
     /// dirty-id list and the verdict buffer (all reused, sized to bound).
-    static T_PREP_IDS: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
+    static T_PREP_IDS: RefCell<(i64, Vec<i32>)> = const { RefCell::new((-1, Vec::new())) };
     static T_PREP_WORDS: RefCell<Vec<i64>> = const { RefCell::new(Vec::new()) };
     static T_PREP_BELT: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
     static T_PREP_DIRTY: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
@@ -3309,11 +3321,12 @@ pub extern "system" fn n_prep(
     list: jni::jintArray,
     out: jni::jintArray,
     diet: i32,
+    roster_rev: i64,
 ) -> i32 {
     let _site_guard = centities_core::SiteGuard::enter(21);
     // SAFETY: the JVM passes a live env; every raw JNI call below mirrors the
     // vtable pattern proven in lib.rs.
-    unsafe { n_prep_impl(env, wid, alive, ids, verd, belt, belt_n, cur_rev, cur_epoch, stamp_rev, stamp_epoch, quiet_rev, ovf, list, out, diet) }
+    unsafe { n_prep_impl(env, wid, alive, ids, verd, belt, belt_n, cur_rev, cur_epoch, stamp_rev, stamp_epoch, quiet_rev, ovf, list, out, diet, roster_rev) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3334,6 +3347,7 @@ unsafe fn n_prep_impl(
     list: jni::jintArray,
     out: jni::jintArray,
     diet: i32,
+    roster_rev: i64,
 ) -> i32 {
     if wid < 0 || wid >= 8 || alive.is_null() || ids.is_null() || verd.is_null()
         || list.is_null() || out.is_null()
@@ -3359,7 +3373,8 @@ unsafe fn n_prep_impl(
     T_PREP_BELT.with(|tb| {
     T_PREP_DIRTY.with(|td| {
     T_PREP_VERD.with(|tv| {
-        let mut idbuf = tid.borrow_mut();
+        let mut id_cache = tid.borrow_mut();
+        let (id_rev, idbuf) = &mut *id_cache;
         let mut wbuf = tw.borrow_mut();
         let mut bbuf = tb.borrow_mut();
         let mut dirty = td.borrow_mut();
@@ -3388,7 +3403,7 @@ unsafe fn n_prep_impl(
             if let Some(items) = cst.items.as_mut() {
                 for world in items.worlds.iter_mut().flatten() {
                     for key in &mut world.walk_keys {
-                        key.0 = key.0.abs();
+                        key.owner = key.owner.abs();
                     }
                 }
             }
@@ -3398,9 +3413,16 @@ unsafe fn n_prep_impl(
             .as_mut()
             .and_then(|c| c.worlds.get_mut(wid as usize).and_then(|x| x.as_mut()));
         if let Some(iw) = iw_guard.as_mut() {
-            if used > 0 {
+            if used > 0 && (*id_rev != roster_rev || idbuf.len() < used) {
                 idbuf.resize(used, 0);
-                e.get_int_array_region(ids, 0, used as i32, &mut idbuf);
+                e.get_int_array_region(ids, 0, used as i32, idbuf);
+                if e.exception_check() {
+                    // A failed copy must never publish a reusable snapshot.
+                    idbuf.clear();
+                    e.exception_clear();
+                    return -1;
+                }
+                *id_rev = roster_rev;
             }
             dirty.clear();
             dirty.resize(STORE_CAP / 64, 0u64);
@@ -3417,13 +3439,14 @@ unsafe fn n_prep_impl(
                     }
                     let slot = (id as u64 & STORE_MASK) as usize;
                     let key = &mut iw.walk_keys[slot];
-                    if key.0.abs() != id as i32 {
+                    if key.owner.abs() != id as i32 {
                         continue;
                     }
                     if kind == 0 {
-                        *key = (-(id as i32), quiet_rev);
+                        key.owner = -(id as i32);
+                        key.quiet_rev = quiet_rev;
                     } else {
-                        key.0 = id as i32;
+                        key.owner = id as i32;
                         dirty[slot >> 6] |= 1u64 << (slot & 63);
                     }
                 }
@@ -3457,17 +3480,21 @@ unsafe fn n_prep_impl(
                 if dirty[slot >> 6] & (1u64 << (slot & 63)) != 0 {
                     return 0;
                 }
-                let (owner, rev) = iw.walk_keys[slot];
-                if owner.abs() != id as i32 {
+                let key = iw.walk_keys[slot];
+                if key.owner.abs() != id as i32 {
                     return 0;
                 }
-                let verdict = if owner < 0 && rev == cur_rev {
+                let verdict = if key.owner < 0 && key.quiet_rev == cur_rev {
                     3
-                } else if fast_fresh {
+                } else if !fast_fresh {
+                    0
+                } else if iw.flush_gen <= (u64::MAX >> 2) {
+                    if key.fast >> 2 == iw.flush_gen { (key.fast & 3) as i32 } else { 0 }
+                } else {
+                    // Generations beyond the packed representation use the
+                    // authoritative, full-width physics entry.
                     let ent = &iw.entries[slot];
                     if ent.verdict_gen == iw.flush_gen { ent.verdict as i32 } else { 0 }
-                } else {
-                    0
                 };
                 if !list_only { vbuf[p] = verdict; }
                 verdict
@@ -3488,12 +3515,12 @@ unsafe fn n_prep_impl(
             ((*vt).SetIntArrayRegion)(raw, verd, 0, bound as i32, vbuf.as_ptr());
         }
         });
-    });
-    });
-    });
-    });
-    });
-    0
+        0
+    })
+    })
+    })
+    })
+    })
 }
 
 /// b37 phase B PURE CORE: the compact walk list builder — the production
@@ -5339,16 +5366,17 @@ mod b22_tests {
     fn walk_key_resets_on_id_reuse_without_aliasing_large_ids() {
         let mut world = ItemWorld::new();
         world.entry(17);
-        world.walk_keys[17] = (-17, i32::MIN);
+        let previous = WalkKey { owner: -17, quiet_rev: i32::MIN, fast: 42 };
+        world.walk_keys[17] = previous;
         world.entry(17);
-        assert_eq!(world.walk_keys[17], (-17, i32::MIN));
+        assert_eq!(world.walk_keys[17], previous);
         let next = 17 + STORE_CAP as i64;
         world.entry(next);
-        assert_eq!(world.walk_keys[17], (next as i32, 0));
+        assert_eq!(world.walk_keys[17], WalkKey { owner: next as i32, ..WalkKey::default() });
         world.entry(17 + (1_i64 << 32));
-        assert_eq!(world.walk_keys[17], (0, 0));
+        assert_eq!(world.walk_keys[17], WalkKey::default());
         world.entry(-17);
-        assert_eq!(world.walk_keys[STORE_CAP - 17], (0, 0));
+        assert_eq!(world.walk_keys[STORE_CAP - 17], WalkKey::default());
     }
 
     #[test]

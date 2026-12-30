@@ -6471,7 +6471,7 @@ fn register_natives(env: &JniEnv, cls: jni::jclass) -> bool {
     // pre-b87 shape; 1 = the kind-3 quiet rows omit from the list).
     push!(
         "nativeWalkPrep",
-        "(I[J[I[I[IIIIIIII[I[II)I",
+        "(I[J[I[I[IIIIIIII[I[IIJ)I",
         itemcore::n_prep as *const c_void
     );
     // WAVE15.1 (b32): the native quiet sweep — quietPass's body off the

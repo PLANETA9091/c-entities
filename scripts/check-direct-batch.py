@@ -5,15 +5,16 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 src = (root / "crates/centities-module/sources/java/CeHooks.java").read_text()
-loops = src[src.index("    private static int trackerBatch("):
+loops = src[src.index("    private static final long[] TT_BULK_WORDS"):
             src.index("    private static native int nativeTrackerBatch(")]
 loops = loops.replace("net.minecraft.server.level.ServerPlayer", "ServerPlayer")
 loops = loops.replace("net.minecraft.world.phys.Vec3", "Vec3")
 
 fixture = """
 import java.util.*;
+import java.lang.invoke.*;
 class BatchCheck {
-    static final int N=8192, TB_FLAG_SMIRROR=16;
+    static final int N=8192, SLOT_CAP=N, TB_FLAG_SMIRROR=16;
     static final long TT_OK=1, TT_SIT=2, TT_UBS=4, TT_SITN=16, TT_SITLIVE=32;
     static final boolean DIRECT_BATCH=true;
     static boolean WV_ON;
@@ -59,6 +60,8 @@ checks = """
             }
             for (int i=0;i<2;i++) nz[i]=r.nextLong();
             boolean[] velocity=new boolean[N];
+            Arrays.fill(TT_BULK_WORDS,0);
+            Arrays.fill(TT_SIT_WORDS,0);
             for (int i=0;i<N;i++) {
                 Entity e=switch(r.nextInt(5)) {
                     case 0 -> null;
@@ -67,7 +70,8 @@ checks = """
                 };
                 if (e!=null) velocity[i]=e.velocity=r.nextBoolean();
                 ARENA[i]=e;
-                f[2*i]=r.nextInt(64);
+                setTrackerShape(f,i,r.nextInt(64));
+                setTrackerShape(f,i,r.nextInt(64));
                 f[2*i+1]=i%2==0 ? Long.MAX_VALUE : r.nextLong();
             }
             long[] old=f.clone(), dirty=sv.clone();
