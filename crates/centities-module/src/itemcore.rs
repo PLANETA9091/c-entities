@@ -349,15 +349,23 @@ pub fn make_provider(wid: i32) -> impl FnMut(i32, i32, i32, bool) -> Result<Sect
             SEC_ERRS.fetch_add(1, Relaxed);
             return Err(());
         }
-        cplug_sdk::jni_util::with_attached(|env| unsafe {
-            item_section_upcall(env, hooks_cls, wid, cx, cy, cz, load)
-        })
-        .unwrap_or(Err(()))
+        // These are the same persistent workers used by the item
+        // applier. Keep the Java thread and its buffers across misses.
+        let vm = cplug_sdk::vm() as *mut jni::JavaVM;
+        if vm.is_null() || unsafe { (*vm).is_null() } {
+            SEC_ERRS.fetch_add(1, Relaxed);
+            return Err(());
+        }
+        let Some(env) = ap_worker_env(vm) else {
+            SEC_ERRS.fetch_add(1, Relaxed);
+            return Err(());
+        };
+        unsafe { item_section_upcall(&env, hooks_cls, wid, cx, cy, cz, load) }
     }
 }
 
 /// # Safety
-/// `env` must be a live JNI env inside the with_attached scope.
+/// `env` must belong to the currently attached worker.
 unsafe fn item_section_upcall(
     env: &JniEnv,
     hooks_cls: usize,
@@ -368,52 +376,64 @@ unsafe fn item_section_upcall(
     load: bool,
 ) -> Result<SectionData, ()> {
     let cls = hooks_cls as jni::jclass;
-    let Some(mid) = env.get_static_method_id(cls, "itemSectionData", "(IIIIZ[D[I)I") else {
+    let Some(mid) = env.get_static_method_id(cls, "itemSectionData", "(IIIIZ)[Ljava/lang/Object;") else {
         return Err(());
     };
     let raw = env.raw();
     let vt = *raw;
-    SEC_D.with(|sd| {
+    let args: [jni::jvalue; 5] = [
+        jni::jvalue { i: wid },
+        jni::jvalue { i: cx },
+        jni::jvalue { i: cy },
+        jni::jvalue { i: cz },
+        jni::jvalue { z: load as u8 },
+    ];
+    let result = ((*vt).CallStaticObjectMethodA)(raw, cls, mid, args.as_ptr());
+    if env.exception_check() {
+        env.exception_clear();
+        return Err(());
+    }
+    if result.is_null() {
+        return Err(());
+    }
+    if ((*vt).GetArrayLength)(raw, result) == 0 {
+        ((*vt).DeleteLocalRef)(raw, result);
+        return Ok(SectionData::all_air());
+    }
+    let arr_d = ((*vt).GetObjectArrayElement)(raw, result, 0);
+    let arr_b = ((*vt).GetObjectArrayElement)(raw, result, 1);
+    if arr_d.is_null() || arr_b.is_null() || env.exception_check() {
+        env.exception_clear();
+        ((*vt).DeleteLocalRef)(raw, arr_d);
+        ((*vt).DeleteLocalRef)(raw, arr_b);
+        ((*vt).DeleteLocalRef)(raw, result);
+        return Err(());
+    }
+    let copied = SEC_D.with(|sd| {
         SEC_B.with(|sb| {
             let mut d = sd.borrow_mut();
             let mut b = sb.borrow_mut();
-            d.clear();
-            d.resize(24 * 256, 0.0);
-            b.clear();
-            b.resize(4096, AIR_IDX as i32);
-            let arr_d = ((*vt).NewDoubleArray)(raw, (24 * 256) as i32);
-            let arr_b = ((*vt).NewIntArray)(raw, 4096 as i32);
-            if arr_d.is_null() || arr_b.is_null() {
+            let mut entry_n = 0;
+            ((*vt).GetIntArrayRegion)(raw, arr_b, 4096, 1, &mut entry_n);
+            if !(1..=256).contains(&entry_n) || env.exception_check() {
+                env.exception_clear();
                 return Err(());
             }
-            let args: [jni::jvalue; 7] = [
-                jni::jvalue { i: wid },
-                jni::jvalue { i: cx },
-                jni::jvalue { i: cy },
-                jni::jvalue { i: cz },
-                jni::jvalue { z: load as u8 },
-                jni::jvalue { l: arr_d },
-                jni::jvalue { l: arr_b },
-            ];
-            let section_kind = ((*vt).CallStaticIntMethodA)(raw, cls, mid, args.as_ptr());
+            d.resize(24 * entry_n as usize, 0.0);
+            b.resize(4096, AIR_IDX as i32);
+            ((*vt).GetDoubleArrayRegion)(raw, arr_d, 0, d.len() as i32, d.as_mut_ptr());
+            ((*vt).GetIntArrayRegion)(raw, arr_b, 0, b.len() as i32, b.as_mut_ptr());
             if env.exception_check() {
                 env.exception_clear();
-                ((*vt).DeleteLocalRef)(raw, arr_d);
-                ((*vt).DeleteLocalRef)(raw, arr_b);
                 return Err(());
             }
-            if section_kind != 1 {
-                ((*vt).DeleteLocalRef)(raw, arr_d);
-                ((*vt).DeleteLocalRef)(raw, arr_b);
-                return if section_kind == 2 { Ok(SectionData::all_air()) } else { Err(()) };
-            }
-            ((*vt).GetDoubleArrayRegion)(raw, arr_d, 0, (24 * 256) as i32, d.as_mut_ptr());
-            ((*vt).GetIntArrayRegion)(raw, arr_b, 0, 4096, b.as_mut_ptr());
-            ((*vt).DeleteLocalRef)(raw, arr_d);
-            ((*vt).DeleteLocalRef)(raw, arr_b);
             Ok(parse_section(&d, &b))
         })
-    })
+    });
+    ((*vt).DeleteLocalRef)(raw, arr_d);
+    ((*vt).DeleteLocalRef)(raw, arr_b);
+    ((*vt).DeleteLocalRef)(raw, result);
+    copied
 }
 
 fn parse_section(d: &[f64], b: &[i32]) -> SectionData {

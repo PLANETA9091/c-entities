@@ -13840,37 +13840,49 @@ public final class CeHooks {
         }
     }
 
+    private static final Object[] EMPTY_ITEM_SECTION = new Object[0];
+    private static final ThreadLocal<ItemSectionBuffer> ITEM_SECTION_BUFFER =
+            ThreadLocal.withInitial(ItemSectionBuffer::new);
+
+    private static final class ItemSectionBuffer {
+        final double[] palette = new double[24 * 256];
+        final int[] blocks = new int[4097];
+        final Object[] result = {palette, blocks};
+        final java.util.HashMap<BlockState, Integer> indices = new java.util.HashMap<>(32);
+        boolean packing;
+    }
+
     /**
-     * Section provider (JNI up-call from the Rust cache): packs the
-     * palette-driven section data. outD: 8 doubles per palette entry
-     * [flag, x0,y0,z0,x1,y1,z1, friction] + [speed, water, fluid, cobweb,
-     * insideSpecial, stepSpecial, fallSpecial, complex] packed as doubles;
-     * outBlocks: 4096 palette indices (0xFFFF = air slot 0). Returns 0 when unavailable,
-     * 1 for a populated palette, or 2 for an all-air section.
+     * Return a thread-owned palette and block index array for JNI to copy.
+     * The last block-array element stores the palette length. Null means
+     * the section is unavailable, an empty array denotes all air.
      */
-    public static int itemSectionData(
-            int wid, int cx, int cy, int cz, boolean load,
-            double[] outD, int[] outBlocks) {
+    public static Object[] itemSectionData(
+            int wid, int cx, int cy, int cz, boolean load) {
         Level level = wid >= 0 && wid < WID_SLOTS.length ? WID_SLOTS[wid] : null;
-        if (!(level instanceof ServerLevel sl)) return 0;
+        if (!(level instanceof ServerLevel sl)) return null;
         net.minecraft.world.level.chunk.LevelChunk chunk;
         try {
             if (load) {
                 chunk = sl.getChunk(cx, cz);
             } else {
                 chunk = sl.getChunkSource().getChunkNow(cx, cz);
-                if (chunk == null) return 0;
+                if (chunk == null) return null;
             }
         } catch (Throwable unavailable) {
-            return 0;
+            return null;
         }
         int secIdx = cy - ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection(sl);
         net.minecraft.world.level.chunk.LevelChunkSection[] sections = chunk.getSections();
-        if (secIdx < 0 || secIdx >= sections.length) return 0;
+        if (secIdx < 0 || secIdx >= sections.length) return null;
         net.minecraft.world.level.chunk.LevelChunkSection section = sections[secIdx];
-        if (section.hasOnlyAir()) return 2;
-        java.util.HashMap<BlockState, Integer> paletteIdx = new java.util.HashMap<>(32);
-        int entryN = 0; // slot 0 = air
+        if (section.hasOnlyAir()) return EMPTY_ITEM_SECTION;
+        ItemSectionBuffer buffer = ITEM_SECTION_BUFFER.get();
+        if (buffer.packing) buffer = new ItemSectionBuffer();
+        buffer.packing = true;
+        double[] outD = buffer.palette;
+        int[] outBlocks = buffer.blocks;
+        java.util.HashMap<BlockState, Integer> paletteIdx = buffer.indices;
         // AIR entry — the offsets MUST match writeEntry/Rust parse_section
         // (PAL_STRIDE=24: 0=collider-count, 1-18=up to 3 cuboids, 19=friction,
         // 20=speed, 21=water, 22=fluid, 23=flags).
@@ -13884,21 +13896,27 @@ public final class CeHooks {
         outD[21] = 0.0; // water: NO
         outD[22] = 0.0; // fluid: NO
         outD[23] = 0.0; // flags: none
-        entryN = 1;
+        int entryN = 1;
+        BlockState previous = null;
+        int previousIndex = 0;
         try {
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         int local = x | (z << 4) | (y << 8);
                         BlockState st = section.getStates().get(x, y, z);
-                        Integer pi = paletteIdx.get(st);
-                        if (pi == null) {
-                            pi = entryN;
-                            paletteIdx.put(st, pi);
-                            writeEntry(outD, pi, st);
-                            entryN++;
+                        if (st != previous || previousIndex == 0) {
+                            Integer pi = paletteIdx.get(st);
+                            if (pi == null) {
+                                if (entryN == 256) return null;
+                                pi = entryN;
+                                writeEntry(outD, entryN++, st);
+                                paletteIdx.put(st, pi);
+                            }
+                            previous = st;
+                            previousIndex = pi;
                         }
-                        outBlocks[local] = pi;
+                        outBlocks[local] = previousIndex;
                     }
                 }
             }
@@ -13921,10 +13939,14 @@ public final class CeHooks {
                     }
                 }
             }
+            outBlocks[4096] = entryN;
+            return buffer.result;
         } catch (Throwable t) {
-            return 0;
+            return null;
+        } finally {
+            paletteIdx.clear();
+            buffer.packing = false;
         }
-        return 1;
     }
 
     private static final java.util.concurrent.Semaphore COMPLEX_DIAG =
