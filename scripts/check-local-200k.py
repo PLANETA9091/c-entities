@@ -11,30 +11,34 @@ def check(results, module, scale, stack, require_target=False, measure=300,
     spawned = sum(data["spawned"][k] for k in ("items", "stands", "zombies"))
     if spawned != scale or data["config"].get("item_stack_size") != stack:
         raise SystemExit("Wrong population or stale benchmark plugin")
-    if len(data["tick_ms"]) != measure or not data["samples"]:
+    samples = data["samples"]
+    minimum = data.get("minimum_live_entities")
+    if len(data["tick_ms"]) != measure or (not samples and minimum is None):
         raise SystemExit("Incomplete measurement window")
+    if (drop_height or require_target or scale >= 200000) and not samples:
+        raise SystemExit("Missing required population samples")
     if drop_height:
         if data["config"].get("item_drop_height") != drop_height:
             raise SystemExit("Wrong item drop height")
-        sampled = data["samples"]
-        if any(s.get("airborne_items", 0) <= 0 for s in sampled):
+        if any(s.get("airborne_items", 0) <= 0 for s in samples):
             raise SystemExit("No airborne items in at least one sample")
-        print(f"Airborne items across samples: {min(s['airborne_items'] for s in sampled)}.."
-              f"{max(s['airborne_items'] for s in sampled)}")
+        print(f"Airborne items across samples: {min(s['airborne_items'] for s in samples)}.."
+              f"{max(s['airborne_items'] for s in samples)}")
     if "BOT-SPAWNED" not in bot or not re.search(r"BOTCAD .*\bpos=[1-9]", bot):
         raise SystemExit("No moving entities observed by bot")
     if module == "on":
         stats = [line for line in server.splitlines() if "hooks@" in line]
         if not stats or "active=true" not in stats[-1] or "active=false" in server:
             raise SystemExit("Module was not continuously active")
-        lane = re.search(r" tc2=(\d+)/(\d+)/ok/", stats[-1])
-        if not lane or lane[1] == "0" or lane[1] != lane[2]:
-            raise SystemExit("Tracker rows are missing or unbalanced")
-    live = [s["entities"] for s in data["samples"]]
-    print(f"Spawned {spawned}, sampled live {min(live)}..{max(live)}, "
-          f"TPS {data['measured_tps']:.3f}, mean {data['mspt']['mean']} ms, "
-          f"p95 {data['mspt']['p95']} ms")
-    minimum = data.get("minimum_live_entities")
+        lane = re.search(r" tc2=(\d+)/(\d+)/(ok|arm|off)/", stats[-1])
+        if not lane or lane[1] != lane[2]:
+            raise SystemExit("Tracker rows are unbalanced")
+        if (require_target or scale >= 200000) and (lane[1] == "0" or lane[3] != "ok"):
+            raise SystemExit("Tracker send lane did not activate at full scale")
+    live = [s["entities"] for s in samples]
+    population = f"sampled live {min(live)}..{max(live)}, " if live else ""
+    print(f"Spawned {spawned}, {population}TPS {data['measured_tps']:.3f}, "
+          f"mean {data['mspt']['mean']} ms, p95 {data['mspt']['p95']} ms")
     if minimum is not None:
         print(f"Minimum live population across all measured ticks: {minimum}")
     if require_target:
@@ -53,7 +57,7 @@ def check(results, module, scale, stack, require_target=False, measure=300,
             failures.append(f"mean MSPT at most {target_mspt:g}")
         if failures:
             raise SystemExit("Target failed: require " + ", ".join(failures))
-    elif min(live) < 200000:
+    elif (minimum if minimum is not None else min(live)) < 200000:
         print("Fewer than 200k live entities sampled. This run cannot establish the live 200k target.")
 
 if __name__ == "__main__":

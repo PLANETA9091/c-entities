@@ -558,9 +558,13 @@ pub fn tick_item(
             out.set(TickOutcome::ABORTED | TickOutcome::VANILLA_NEXT);
             return out;
         }
-        collided = perform_collisions(mv, &box_now, &scratch.boxes);
-        let d = collided.0 * collided.0 + collided.1 * collided.1 + collided.2 * collided.2;
         let mv_sqr = mv.0 * mv.0 + mv.1 * mv.1 + mv.2 * mv.2;
+        let d = if scratch.boxes.is_empty() {
+            mv_sqr
+        } else {
+            collided = perform_collisions(mv, &box_now, &scratch.boxes);
+            collided.0 * collided.0 + collided.1 * collided.1 + collided.2 * collided.2
+        };
         if d > MOVE_EPS || mv_sqr - d < MOVE_EPS {
             new_pos = (st.x + collided.0, st.y + collided.1, st.z + collided.2);
             out.set(TickOutcome::MOVED);
@@ -793,15 +797,18 @@ fn item_tail(st: &mut ItemState, out: &mut TickOutcome, delta_pre_gravity: (f64,
     // (the activation's commonTick++ lands before tick()). The %4 MOVE
     // gate below stays on the PRE value (trace-proven zeroing at
     // body-tc where (body+id)%4==0, runs 40728505667/40728510142).
-    let floor_changed = out.has(TickOutcome::MOVED)
-        && (mth_floor(st.xo) != mth_floor(st.x)
-            || mth_floor(st.yo) != mth_floor(st.y)
-            || mth_floor(st.zo) != mth_floor(st.z));
-    let cadence: i32 = if floor_changed { 2 } else { 40 };
-    if st.tick_count % cadence == 0 {
-        out.set(TickOutcome::MERGE);
-        if floor_changed {
-            out.set(TickOutcome::MERGE2);
+    // Both merge cadences are even. Only an even tick can use the
+    // old-vs-new block comparison, including when both cadences fire.
+    if (st.tick_count & 1) == 0 {
+        let floor_changed = out.has(TickOutcome::MOVED)
+            && (mth_floor(st.xo) != mth_floor(st.x)
+                || mth_floor(st.yo) != mth_floor(st.y)
+                || mth_floor(st.zo) != mth_floor(st.z));
+        if floor_changed || st.tick_count % 40 == 0 {
+            out.set(TickOutcome::MERGE);
+            if floor_changed {
+                out.set(TickOutcome::MERGE2);
+            }
         }
     }
 
